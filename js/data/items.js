@@ -472,6 +472,23 @@ export const CONSUMABLES = {
       duration: 3,
       target: 'ally'
     }
+  },
+  elixir_reanimacao: {
+    id: 'elixir_reanimacao',
+    name: 'Elixir de Reanimação',
+    kind: 'consumable',
+    rarity: 'Rara',
+    price: 220,
+    iconKind: 'elixir',
+    usableInBattle: true,
+    usableOutOfBattle: true,
+    shortEffect: 'Reanima um tripulante desmaiado com 65% do HP máximo (ou cura 65% se estiver de pé).',
+    description: 'Tônico medicinal raro da Ilha de Drum preparado para levantar companheiros caídos em batalhas intensas.',
+    effect: {
+      revive: true,
+      healPct: 0.65,
+      target: 'ally'
+    }
   }
 };
 

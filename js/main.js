@@ -4,6 +4,7 @@ import { ISLAND_LIST } from './data/islands.js';
 import { EQUIPMENTS, EQUIPMENT_LIST } from './data/items.js';
 import { getAccessibleNodeIds } from './core/map_gen.js';
 import {
+  MAX_ACTIVE_CREW,
   createNewRun,
   recruitCharacter,
   useConsumableOutOfBattle,
@@ -13,13 +14,9 @@ import {
   clearSavedRun,
   computeCharacterStats,
   awardIslandBounties,
+  awardIslandXpBonus,
   loadBountyRank,
-  recordRunToBountyRank,
-  upgradeMemberMove,
-  learnHaki,
-  getNextMoveUpgrade,
-  getHakiCost,
-  getMemberActiveSpecial
+  recordRunToBountyRank
 } from './core/state.js';
 import { createBattleState } from './sim/battle_engine.js';
 import {
@@ -47,14 +44,14 @@ import {
 import { renderMapView } from './ui/map_view.js';
 import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
-import { renderCrewView, renderBagView } from './ui/crew_view.js';
-import { renderShopView, renderEventView } from './ui/shop_event_view.js';
+import { renderCrewView, renderBagView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
+import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
 
 const appRoot = document.getElementById('app');
 
 const appState = {
   run: null,
-  screen: 'home', // 'home' | 'map' | 'recruit' | 'battle' | 'shop' | 'event' | 'island_victory' | 'campaign_victory' | 'run_defeat'
+  screen: 'home', // 'home' | 'map' | 'recruit' | 'battle' | 'shop' | 'event' | 'treasure' | 'island_victory' | 'campaign_victory' | 'run_defeat'
   activeModal: null, // null | 'crew' | 'bag'
   activeNodeId: null,
   activeBattle: null,
@@ -63,10 +60,11 @@ const appState = {
   autoSpecial: true,
   selectedNodeId: null,
   selectedCrewUid: null,
+  selectedSynergyId: null,
   crewTab: 'roster',
   shopTab: 'tavern',
   dojoMemberUid: null,
-  islandBonusMode: null,
+  treasurePickMode: null,
   swapSourceUid: null,
   fruitPickerIndex: null,
   equipPickerIndex: null,
@@ -148,7 +146,7 @@ function renderTopBar() {
   if (!run) return '';
 
   const muted = isMuted();
-  const isDecisionScreen = ['recruit', 'event', 'shop', 'battle'].includes(appState.screen);
+  const isDecisionScreen = ['recruit', 'event', 'shop', 'battle', 'treasure'].includes(appState.screen);
 
   return `
     <header class="top-bar ${isDecisionScreen ? 'top-bar-minimal' : ''}">
@@ -320,26 +318,19 @@ function renderIslandVictoryView(container, run) {
   const nextIsland = ISLAND_LIST[run.islandIndex + 1];
 
   const bountyReport = awardIslandBounties(run, run.islandIndex);
-  if (!bountyReport.alreadyAwarded) {
+  const xpReport = awardIslandXpBonus(run, run.islandIndex);
+  if (!bountyReport.alreadyAwarded || !xpReport.alreadyAwarded) {
     saveRun(run);
   }
   const historyEntry = run.bountyHistory?.find((h) => h.islandIndex === run.islandIndex) || bountyReport;
   const awards = historyEntry?.awards || [];
-
-  if (!run.islandBonusClaimed || typeof run.islandBonusClaimed !== 'object') {
-    run.islandBonusClaimed = {};
-  }
-  const claimedBonus = run.islandBonusClaimed[run.islandIndex] || null;
-  const allCrew = [...(run.crew || []), ...(run.bench || [])];
-
-  const hakiEligible = allCrew.filter((m) => !m.haki?.armament || !m.haki?.observation);
-  const moveEligible = allCrew.filter((m) => Boolean(getNextMoveUpgrade(m)));
-  const bonusMode = claimedBonus ? null : appState.islandBonusMode;
+  const xpAmount = xpReport?.xpGained || (120 + run.islandIndex * 90);
+  const levelUps = (xpReport?.levelUps || []).filter((lu) => lu.newLevel > lu.oldLevel);
 
   const awardsHtml = awards.map((a) => {
     const tpl = CREW_POOL[a.charId];
     const transitionText = a.oldBounty > 0
-      ? `${formatBounty(a.oldBounty)} → ${formatBounty(a.newBounty)}`
+      ? `${formatBounty(a.oldBounty)} -> ${formatBounty(a.newBounty)}`
       : `${formatBounty(a.newBounty)}`;
     return `
       <div class="wanted-award-row">
@@ -355,78 +346,13 @@ function renderIslandVictoryView(container, run) {
     `;
   }).join('');
 
-  let bonusPickerHtml = '';
-  if (!claimedBonus && bonusMode === 'haki') {
-    bonusPickerHtml = `
-      <div class="bonus-picker-panel">
-        <div class="bonus-picker-head">
-          <strong>Escolha quem receberá o Treino de Haki Gratuito:</strong>
-          <button type="button" class="btn btn-xs btn-secondary" data-bonus-cancel="1">Voltar</button>
-        </div>
-        <div class="bonus-picker-list">
-          ${hakiEligible.map((m) => {
-            const tpl = CREW_POOL[m.charId];
-            return `
-              <div class="bonus-member-row">
-                <div class="bonus-member-info">
-                  <img class="picker-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="" />
-                  <strong>${esc(tpl?.shortName || m.charId)} (Nv.${m.level})</strong>
-                </div>
-                <div class="bonus-member-btns">
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-gold"
-                    data-claim-haki-uid="${esc(m.uid)}"
-                    data-claim-haki-kind="armament"
-                    ${m.haki?.armament ? 'disabled' : ''}
-                  >
-                    ${m.haki?.armament ? 'Armamento OK' : 'Armamento'}
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs btn-gold"
-                    data-claim-haki-uid="${esc(m.uid)}"
-                    data-claim-haki-kind="observation"
-                    ${m.haki?.observation ? 'disabled' : ''}
-                  >
-                    ${m.haki?.observation ? 'Observação OK' : 'Observação'}
-                  </button>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
+  const levelUpsHtml = levelUps.length > 0
+    ? `
+      <div class="victory-levelups-list">
+        ${levelUps.map((lu) => `<span class="victory-lvl-pill">${esc(lu.name)} subiu para Nv.${lu.newLevel}!</span>`).join('')}
       </div>
-    `;
-  } else if (!claimedBonus && bonusMode === 'move') {
-    bonusPickerHtml = `
-      <div class="bonus-picker-panel">
-        <div class="bonus-picker-head">
-          <strong>Escolha quem evoluirá a Técnica Especial de graça:</strong>
-          <button type="button" class="btn btn-xs btn-secondary" data-bonus-cancel="1">Voltar</button>
-        </div>
-        <div class="bonus-picker-list">
-          ${moveEligible.map((m) => {
-            const tpl = CREW_POOL[m.charId];
-            const cur = getMemberActiveSpecial(m);
-            const up = getNextMoveUpgrade(m);
-            return `
-              <div class="bonus-member-row">
-                <div class="bonus-member-info">
-                  <img class="picker-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="" />
-                  <div>
-                    <strong>${esc(tpl?.shortName || m.charId)}</strong>
-                    <span class="bonus-move-sub">${esc(cur.name)} → ${esc(up.nextMove.name)}</span>
-                  </div>
-                </div>
-                <button type="button" class="btn btn-xs btn-gold" data-claim-move-uid="${esc(m.uid)}">Evoluir Grátis</button>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      </div>
-    `;
-  }
+    `
+    : `<p class="muted-note">Todos os tripulantes acumularam experiência de combate nesta ilha.</p>`;
 
   container.innerHTML = `
     <div class="victory-screen">
@@ -434,7 +360,7 @@ function renderIslandVictoryView(container, run) {
         <div class="victory-kicker">Ilha Conquistada!</div>
         <h1 class="pixel-yellow-title">${esc(conqueredIsland.name)} Libertada!</h1>
         <p class="victory-desc">
-          O chefe da ilha caiu e o Governo Mundial atualizou os cartazes de procurado do seu bando!
+          O chefe da ilha caiu, o bando ganhou experiência de viagem e o Governo Mundial atualizou os cartazes de procurado!
         </p>
 
         <section class="wanted-ceremony-box">
@@ -446,154 +372,24 @@ function renderIslandVictoryView(container, run) {
         </section>
 
         <section class="island-bonus-section">
-          <h2 class="island-bonus-heading">Bônus de Conquista da Ilha</h2>
-          ${claimedBonus ? `
-            <div class="bonus-claimed-box">
-              <span class="bonus-claimed-badge">Bônus Resgatado</span>
-              <strong>${esc(claimedBonus.title)}</strong>
-              <p>
-                ${claimedBonus.equipId ? itemIconHtml('equipment', claimedBonus.equipId, 24) : ''}
-                <span>${esc(claimedBonus.summary)}</span>
-              </p>
-            </div>
-          ` : `
-            <div class="island-bonus-grid">
-              <article class="island-bonus-card">
-                <h3>Treino de Haki Gratuito</h3>
-                <p>Ensine Haki do Armamento ou da Observação a 1 tripulante sem gastar Berries.</p>
-                <button
-                  type="button"
-                  class="btn btn-xs ${bonusMode === 'haki' ? 'btn-secondary' : 'btn-gold'}"
-                  data-pick-bonus="haki"
-                  ${hakiEligible.length === 0 ? 'disabled' : ''}
-                >
-                  ${hakiEligible.length === 0 ? 'Todos já dominam Haki' : 'Escolher Tripulante'}
-                </button>
-              </article>
-
-              <article class="island-bonus-card">
-                <h3>Evolução de Técnica Gratuita</h3>
-                <p>Evolua o golpe especial de 1 tripulante no Dojo gratuitamente.</p>
-                <button
-                  type="button"
-                  class="btn btn-xs ${bonusMode === 'move' ? 'btn-secondary' : 'btn-gold'}"
-                  data-pick-bonus="move"
-                  ${moveEligible.length === 0 ? 'disabled' : ''}
-                >
-                  ${moveEligible.length === 0 ? 'Todos no nível máximo' : 'Escolher Tripulante'}
-                </button>
-              </article>
-
-              <article class="island-bonus-card">
-                <h3>Baú do Chefe</h3>
-                <p>Ganhe +250 Berries e 1 equipamento raro aleatório na bolsa agora mesmo.</p>
-                <button type="button" class="btn btn-xs btn-gold" data-pick-bonus="chest">
-                  Abrir Baú (+250 Berries)
-                </button>
-              </article>
-            </div>
-            ${bonusPickerHtml}
-          `}
+          <div class="bonus-claimed-box">
+            <span class="bonus-claimed-badge">Bônus de Ilha Conquistada</span>
+            <strong>+${xpAmount} XP para toda a tripulação!</strong>
+            ${levelUpsHtml}
+          </div>
         </section>
 
         <div class="victory-footer-cta">
-          ${!claimedBonus ? `<p class="bonus-required-note">Escolha 1 Bônus de Conquista acima antes de zarpar para ${esc(nextIsland?.name || 'a próxima ilha')}.</p>` : ''}
-          <button type="button" class="btn btn-gold" data-next-island="1" ${!claimedBonus ? 'disabled' : ''}>
-            Navegar para a Próxima Ilha!
+          <button type="button" class="btn btn-gold" data-next-island="1">
+            Navegar para ${esc(nextIsland?.name || 'a Próxima Ilha')}!
           </button>
         </div>
       </div>
     </div>
   `;
 
-  container.querySelectorAll('[data-pick-bonus]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const mode = btn.dataset.pickBonus;
-      if (mode === 'chest') {
-        const rarePool = EQUIPMENT_LIST.filter((e) => e.rarity === 'Rara');
-        const eqPool = rarePool.length > 0 ? rarePool : EQUIPMENT_LIST;
-        const pickedEq = eqPool[Math.floor(Math.random() * eqPool.length)];
-        run.berries += 250;
-        if (pickedEq) {
-          run.bag.equips.push(pickedEq.id);
-        }
-        run.islandBonusClaimed[run.islandIndex] = {
-          type: 'chest',
-          title: 'Baú do Chefe',
-          equipId: pickedEq?.id || null,
-          summary: pickedEq
-            ? `+250 Berries e ${pickedEq.name} (${pickedEq.rarity}) adicionados à bolsa!`
-            : '+250 Berries adicionados!'
-        };
-        appState.islandBonusMode = null;
-        playCoin();
-        saveRun(run);
-        showToast('Baú do Chefe aberto!', 'success');
-        render();
-        return;
-      }
-      playClick();
-      appState.islandBonusMode = appState.islandBonusMode === mode ? null : mode;
-      render();
-    });
-  });
-
-  container.querySelector('[data-bonus-cancel]')?.addEventListener('click', () => {
-    playClick();
-    appState.islandBonusMode = null;
-    render();
-  });
-
-  container.querySelectorAll('[data-claim-haki-uid]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const uid = btn.dataset.claimHakiUid;
-      const kind = btn.dataset.claimHakiKind;
-      const res = learnHaki(run, uid, kind, { free: true });
-      if (!res.ok) {
-        showToast(res.reason, 'error');
-        return;
-      }
-      const charName = CREW_POOL[res.member.charId]?.shortName || res.member.charId;
-      const hakiLabel = kind === 'armament' ? 'Haki do Armamento' : 'Haki da Observação';
-      run.islandBonusClaimed[run.islandIndex] = {
-        type: 'haki',
-        title: 'Treino de Haki Gratuito',
-        summary: `${charName} dominou ${hakiLabel}!`
-      };
-      appState.islandBonusMode = null;
-      playSpecial();
-      saveRun(run);
-      showToast(`${charName} dominou ${hakiLabel}!`, 'success');
-      render();
-    });
-  });
-
-  container.querySelectorAll('[data-claim-move-uid]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const uid = btn.dataset.claimMoveUid;
-      const res = upgradeMemberMove(run, uid, { free: true });
-      if (!res.ok) {
-        showToast(res.reason, 'error');
-        return;
-      }
-      const charName = CREW_POOL[res.member.charId]?.shortName || res.member.charId;
-      run.islandBonusClaimed[run.islandIndex] = {
-        type: 'move',
-        title: 'Evolução de Técnica Gratuita',
-        summary: `${charName} evoluiu seu golpe para ${res.nextMove.name}!`
-      };
-      appState.islandBonusMode = null;
-      playSpecial();
-      saveRun(run);
-      showToast(`${charName} aprendeu ${res.nextMove.name}!`, 'success');
-      render();
-    });
-  });
-
   container.querySelector('[data-next-island]')?.addEventListener('click', () => {
-    if (!run.islandBonusClaimed?.[run.islandIndex]) return;
     playClick();
-    appState.islandBonusMode = null;
     const res = advanceToNextIsland(run);
     saveRun(run);
     if (res.victory) {
@@ -782,6 +578,8 @@ function enterMapNode(nodeId) {
   if (!node) return;
   playClick();
   appState.activeModal = null;
+  appState.selectedCrewUid = null;
+  appState.selectedBagSlot = null;
   appState.activeNodeId = node.id;
 
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
@@ -795,6 +593,12 @@ function enterMapNode(nodeId) {
   }
   if (node.type === 'event') {
     appState.screen = 'event';
+    render();
+    return;
+  }
+  if (node.type === 'treasure') {
+    appState.treasurePickMode = null;
+    appState.screen = 'treasure';
     render();
     return;
   }
@@ -874,7 +678,7 @@ function renderActiveModal(modalLayer, run) {
           <div class="game-modal-actions">
             <button type="button" class="btn btn-xs ${isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="crew">
               ${iconSvg('crew', 14)}
-              <span>Bando (${crewCount}/4)</span>
+              <span>Bando (${crewCount}/${MAX_ACTIVE_CREW})</span>
             </button>
             <button type="button" class="btn btn-xs ${!isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="bag">
               ${iconSvg('bag', 14)}
@@ -961,11 +765,13 @@ function render() {
     ${showBar ? renderTopBar() : ''}
     <main class="app-main"></main>
     <div id="game-modal-layer"></div>
+    <div id="detail-modal-layer"></div>
   `;
   bindTopBarEvents();
 
   const mainEl = appRoot.querySelector('.app-main');
   const modalLayer = appRoot.querySelector('#game-modal-layer');
+  const detailModalLayer = appRoot.querySelector('#detail-modal-layer');
 
   if (appState.screen === 'map') {
     renderMapView(mainEl, run, appState, {
@@ -1014,6 +820,17 @@ function render() {
     if (newLeft && prevLeftScroll > 0) newLeft.scrollTop = prevLeftScroll;
     if (newRight && prevRightScroll > 0) newRight.scrollTop = prevRightScroll;
     renderActiveModal(modalLayer, run);
+    if (appState.selectedCrewUid) {
+      renderCrewDetailModal(detailModalLayer, run, appState, {
+        onSave: () => saveRun(run),
+        onRefresh: () => render()
+      });
+    } else if (appState.selectedBagSlot) {
+      renderBagDetailModal(detailModalLayer, run, appState, {
+        onSave: () => saveRun(run),
+        onRefresh: () => render()
+      });
+    }
     const newModalBody = modalLayer?.querySelector('.game-modal-body');
     if (newModalBody && prevModalScroll > 0) {
       newModalBody.scrollTop = prevModalScroll;
@@ -1135,6 +952,23 @@ function render() {
     return;
   }
 
+  if (appState.screen === 'treasure') {
+    const node = getActiveNode();
+    renderTreasureView(mainEl, run, node, appState, {
+      onSave: () => saveRun(run),
+      onRefresh: () => render(),
+      onCompleteTreasure: () => {
+        completeNodeAndSave(run, node, saveRun);
+        appState.treasurePickMode = null;
+        appState.selectedNodeId = null;
+        appState.activeNodeId = null;
+        appState.screen = 'map';
+        render();
+      }
+    });
+    return;
+  }
+
   if (appState.screen === 'island_victory') {
     renderIslandVictoryView(mainEl, run);
     return;
@@ -1152,10 +986,18 @@ function render() {
 
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && appState.activeModal) {
-      playClick();
-      appState.activeModal = null;
-      render();
+    if (e.key === 'Escape') {
+      if (appState.selectedCrewUid || appState.selectedBagSlot) {
+        playClick();
+        appState.selectedCrewUid = null;
+        appState.selectedBagSlot = null;
+        appState.bagTargetUid = null;
+        render();
+      } else if (appState.activeModal) {
+        playClick();
+        appState.activeModal = null;
+        render();
+      }
     }
   });
 }

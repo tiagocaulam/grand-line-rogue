@@ -1,6 +1,6 @@
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
-import { getRecruitCandidates, computeCharacterStats, createCrewMember } from '../core/state.js';
+import { getRecruitCandidates, markRecruitCandidatesSeen, computeCharacterStats, createCrewMember } from '../core/state.js';
 import {
   esc,
   getTypeMeta,
@@ -33,6 +33,7 @@ export function renderRecruitView(container, run, node, actions) {
   if (!node.payload) node.payload = {};
   if (!Array.isArray(node.payload.candidateIds)) {
     const picked = getRecruitCandidates(run, 3);
+    markRecruitCandidatesSeen(run, picked);
     node.payload.candidateIds = picked.map((c) => c.id);
     if (typeof actions.onSave === 'function') actions.onSave();
   }

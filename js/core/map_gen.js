@@ -9,6 +9,7 @@ const NODE_LABELS = {
   elite: 'Desafio de Elite',
   recruit: 'Porto de Recrutamento',
   event: 'Encontro no Mar',
+  treasure: 'Baú de Tesouro',
   shop: 'Taverna e Mercador',
   boss: 'Chefe da Ilha'
 };
@@ -50,7 +51,7 @@ function assignLayerTypes(layer, count, rng) {
   if (layer === 1) {
     const types = ['recruit', 'battle'];
     while (types.length < count) {
-      types.push(rng() < 0.6 ? 'battle' : 'event');
+      types.push(rng() < 0.65 ? 'treasure' : 'event');
     }
     // Embaralha mantendo diversidade
     for (let i = types.length - 1; i > 0; i -= 1) {
@@ -72,12 +73,12 @@ function assignLayerTypes(layer, count, rng) {
     return types;
   }
 
-  // Camadas 2 a 4: mistura balanceada sem repeticao excessiva
+  // Camadas 2 a 4: mistura balanceada com baus de tesouro no meio do mapa
   const basePool =
     layer === 2
-      ? ['battle', 'event', 'recruit', 'shop']
+      ? ['battle', 'event', 'recruit', 'treasure']
       : layer === 3
-        ? ['battle', 'event', 'elite', 'recruit']
+        ? ['battle', 'treasure', 'elite', 'recruit']
         : ['battle', 'elite', 'event', 'shop'];
 
   const types = [];
@@ -88,6 +89,7 @@ function assignLayerTypes(layer, count, rng) {
       const filtered = basePool.filter((t) => {
         if (t === 'shop' && (counts.shop || 0) >= 1) return false;
         if (t === 'recruit' && (counts.recruit || 0) >= 1) return false;
+        if (t === 'treasure' && (counts.treasure || 0) >= 1) return false;
         if (t === 'elite' && (counts.elite || 0) >= 2) return false;
         if (t === 'battle' && (counts.battle || 0) >= 2) return false;
         return true;
@@ -102,6 +104,9 @@ function assignLayerTypes(layer, count, rng) {
   if (!types.includes('battle') && !types.includes('elite')) {
     types[0] = 'battle';
   }
+  if (layer === 3 && !types.includes('treasure') && types.length >= 2) {
+    types[types.length - 1] = 'treasure';
+  }
 
   for (let i = types.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -110,9 +115,11 @@ function assignLayerTypes(layer, count, rng) {
   return types;
 }
 
-function buildPayload(type, island, rng) {
+function buildPayload(type, island, rng, layer = 2) {
   if (type === 'battle') {
-    const pick = pickRandom(island.commonEncounters, rng) || ['marine_fist', 'marine_sword'];
+    const useEarly = layer === 1 && Array.isArray(island.earlyEncounters) && island.earlyEncounters.length > 0;
+    const pool = useEarly ? island.earlyEncounters : island.commonEncounters;
+    const pick = pickRandom(pool, rng) || ['marine_fist'];
     return { enemyIds: [...pick], tier: 'common' };
   }
   if (type === 'elite') {
@@ -130,6 +137,9 @@ function buildPayload(type, island, rng) {
   }
   if (type === 'recruit') {
     return { candidatePool: [...(island.recruitPoolIds || [])] };
+  }
+  if (type === 'treasure') {
+    return { tier: island.shopTier || 1 };
   }
   if (type === 'shop') {
     return { shopTier: island.shopTier || 1 };
@@ -256,7 +266,7 @@ export function generateIslandMap(islandIndex = 0, rng = Math.random) {
         completed: layer === 0,
         nextIds: [],
         prevIds: [],
-        payload: buildPayload(type, island, rng)
+        payload: buildPayload(type, island, rng, layer)
       };
 
       layerNodes.push(node);

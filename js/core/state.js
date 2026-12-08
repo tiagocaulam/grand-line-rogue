@@ -7,6 +7,7 @@ import { generateIslandMap } from './map_gen.js';
 export const SAVE_KEY = 'glr_save_v1';
 export const SAVE_VERSION = 1;
 export const BOUNTY_RANK_KEY = 'glr_bounty_rank_v1';
+export const MAX_ACTIVE_CREW = 6;
 
 const MOVE_TIER_COSTS = [180, 340, 560];
 const HAKI_COSTS = {
@@ -669,6 +670,7 @@ export function createNewRun(starterId = 'luffy', rng = Math.random) {
       consumables: { carne_osso: 2 }
     },
     seenEventIds: [],
+    seenRecruitsOnIsland: {},
     stats: {
       battlesWon: 0,
       bossesDefeated: 0,
@@ -772,8 +774,8 @@ export function moveToActive(run, benchUid) {
   if (!run || !Array.isArray(run.crew) || !Array.isArray(run.bench)) {
     return { ok: false, reason: 'Estado da tripulacao invalido.' };
   }
-  if (run.crew.length >= 4) {
-    return { ok: false, reason: 'A equipe titular ja tem 4 tripulantes. Troque com alguem.' };
+  if (run.crew.length >= MAX_ACTIVE_CREW) {
+    return { ok: false, reason: `A linha de frente ja tem ${MAX_ACTIVE_CREW} tripulantes. Troque com alguem.` };
   }
   const idx = run.bench.findIndex((m) => m.uid === benchUid);
   if (idx === -1) {
@@ -810,7 +812,7 @@ export function recruitCharacter(run, charId, level = 1) {
   }
 
   const member = createCrewMember(charId, level);
-  if (run.crew.length < 4) {
+  if (run.crew.length < MAX_ACTIVE_CREW) {
     run.crew.push(member);
     return { ok: true, member, slot: 'crew' };
   }
@@ -818,12 +820,35 @@ export function recruitCharacter(run, charId, level = 1) {
   return { ok: true, member, slot: 'bench' };
 }
 
+export function markRecruitCandidatesSeen(run, candidates = []) {
+  if (!run) return;
+  if (!run.seenRecruitsOnIsland || typeof run.seenRecruitsOnIsland !== 'object') {
+    run.seenRecruitsOnIsland = {};
+  }
+  const key = String(run.islandIndex || 0);
+  if (!Array.isArray(run.seenRecruitsOnIsland[key])) {
+    run.seenRecruitsOnIsland[key] = [];
+  }
+  for (const c of candidates) {
+    const id = typeof c === 'string' ? c : c?.id;
+    const tpl = CREW_POOL[id];
+    if (tpl?.oncePerIsland && !run.seenRecruitsOnIsland[key].includes(id)) {
+      run.seenRecruitsOnIsland[key].push(id);
+    }
+  }
+}
+
 export function getRecruitCandidates(run, count = 3, rng = Math.random) {
-  const maxIsland = (run?.islandIndex || 0) + 1;
+  const islandIdx = run?.islandIndex || 0;
+  const maxIsland = islandIdx + 1;
   const ownedIds = new Set([...(run?.crew || []), ...(run?.bench || [])].map((m) => m.charId));
+  const seenOnceIds = new Set(run?.seenRecruitsOnIsland?.[String(islandIdx)] || []);
 
   const eligible = Object.values(CREW_POOL).filter(
-    (char) => (char.minIsland || 1) <= maxIsland && !ownedIds.has(char.id)
+    (char) =>
+      (char.minIsland || 1) <= maxIsland &&
+      !ownedIds.has(char.id) &&
+      !(char.oncePerIsland && seenOnceIds.has(char.id))
   );
 
   const shuffled = [...eligible];
@@ -848,6 +873,7 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
   const synergies = computeCrewSynergies(run.crew, run.bench);
   const healMult = synergies.summary.healMult || 1.0;
   const effect = item.effect || {};
+  const canRevive = Boolean(effect.revive);
   const healed = [];
 
   if (effect.target === 'party') {
@@ -855,15 +881,17 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
     for (const member of everyone) {
       const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
       member.maxHp = stats.maxHp;
+      // Itens de cura comuns NAO revivem aliados desmaiados (hp <= 0)
+      if (member.hp <= 0 && !canRevive) continue;
       if (member.hp < member.maxHp) {
         const prevHp = member.hp;
         const amount = Math.max(1, Math.round(member.maxHp * (effect.healPct || 0.35) * healMult));
         member.hp = Math.min(member.maxHp, member.hp + amount);
-        healed.push({ uid: member.uid, amount: member.hp - prevHp });
+        healed.push({ uid: member.uid, amount: member.hp - prevHp, revived: prevHp <= 0 && member.hp > 0 });
       }
     }
     if (healed.length === 0) {
-      return { ok: false, reason: 'Toda a tripulacao ja esta com o HP cheio.' };
+      return { ok: false, reason: 'Nenhum tripulante de pe precisa de cura (desmaiados exigem Taverna ou Elixir).' };
     }
   } else {
     const found = targetUid
@@ -875,13 +903,16 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
     const member = found.member;
     const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
     member.maxHp = stats.maxHp;
+    if (member.hp <= 0 && !canRevive) {
+      return { ok: false, reason: 'Pirata desmaiado! Itens comuns nao revivem. Use um Elixir de Reanimacao ou descanse na Taverna.' };
+    }
     if (member.hp >= member.maxHp) {
       return { ok: false, reason: 'Este tripulante ja esta com o HP cheio.' };
     }
     const prevHp = member.hp;
     const amount = Math.max(1, Math.round(member.maxHp * (effect.healPct || 0.5) * healMult));
     member.hp = Math.min(member.maxHp, member.hp + amount);
-    healed.push({ uid: member.uid, amount: member.hp - prevHp });
+    healed.push({ uid: member.uid, amount: member.hp - prevHp, revived: prevHp <= 0 && member.hp > 0 });
   }
 
   run.bag.consumables[itemId] = stock - 1;
@@ -889,6 +920,26 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
     delete run.bag.consumables[itemId];
   }
   return { ok: true, healed, doctorBonus: synergies.doctor };
+}
+
+export function awardIslandXpBonus(run, islandIndex = run?.islandIndex || 0) {
+  if (!run) return { type: 'island_xp', xpGained: 0, levelUps: [], alreadyAwarded: true };
+  if (!run.islandBonusClaimed || typeof run.islandBonusClaimed !== 'object') {
+    run.islandBonusClaimed = {};
+  }
+  const key = String(islandIndex);
+  if (run.islandBonusClaimed[key]?.type === 'island_xp') {
+    return { ...run.islandBonusClaimed[key], alreadyAwarded: true };
+  }
+  const bonusXp = 120 + islandIndex * 90;
+  const levelUps = grantXpToCrew(run, bonusXp);
+  const record = {
+    type: 'island_xp',
+    xpGained: bonusXp,
+    levelUps
+  };
+  run.islandBonusClaimed[key] = record;
+  return { ...record, alreadyAwarded: false };
 }
 
 export function grantXpToCrew(run, totalXp) {
@@ -1111,6 +1162,9 @@ export function loadRun() {
       migrateMember(member);
     }
 
+    if (!parsed.seenRecruitsOnIsland || typeof parsed.seenRecruitsOnIsland !== 'object') {
+      parsed.seenRecruitsOnIsland = {};
+    }
     if (parsed.map) {
       rehydrateMapReferences(parsed.map);
     }

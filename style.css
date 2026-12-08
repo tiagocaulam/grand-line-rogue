@@ -4619,3 +4619,270 @@ button {
     padding: 6px 5px;
   }
 }
+
+
+/* ===== V3: Modais de Detalhe, 6 Titulares, Sinergias, Dojo Diff, Tesouro, Cenas & Sprites de Ataque ===== */
+.crew-slots-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.detail-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: rgba(5, 11, 22, 0.78);
+  backdrop-filter: blur(3px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+}
+
+.detail-modal-dialog {
+  width: min(460px, 100%);
+  max-height: 88vh;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  border-color: var(--border-gold);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.65);
+}
+
+.detail-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-bottom: 1px solid #2b4a73;
+  padding-bottom: 8px;
+}
+
+.detail-modal-title {
+  margin: 0;
+  font-size: 0.96rem;
+  color: var(--gold);
+}
+
+.detail-modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Sinergias compactas clicaveis */
+.synergy-pills-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.synergy-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #12243d;
+  border: 1.5px solid #3c6294;
+  border-radius: 999px;
+  padding: 4px 10px;
+  color: #e4f0ff;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.synergy-pill-btn:hover,
+.synergy-pill-btn.is-active {
+  border-color: var(--gold);
+  background: #1c365a;
+  color: #ffffff;
+}
+
+.synergy-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(255, 211, 78, 0.18);
+  color: var(--gold);
+  font-size: 0.72rem;
+}
+
+.synergy-detail-box {
+  margin-top: 6px;
+  background: #0f1f36;
+  border: 1.5px solid var(--border-gold);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.synergy-detail-box .synergy-desc {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #dceaff;
+}
+
+/* Haki explicito no perfil */
+.crew-haki-details {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: #0f1e34;
+  border: 1px solid #2b4a73;
+  border-radius: 7px;
+  padding: 7px 9px;
+}
+
+.haki-detail-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.76rem;
+  color: #dcebff;
+  flex-wrap: wrap;
+}
+
+/* Projetil pixel art na batalha */
+.vfx-sprite-projectile {
+  position: absolute;
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+  pointer-events: none;
+  z-index: 30;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.75));
+}
+
+.vfx-sprite-projectile.is-enemy-shot svg {
+  transform: scaleX(-1);
+}
+
+.vfx-sprite-projectile .attack-pixel-svg {
+  image-rendering: pixelated;
+  display: block;
+}
+
+/* Dojo comparativo de tecnica */
+.dojo-diff-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 6px 0;
+}
+
+.dojo-diff-pill {
+  background: #173a2c;
+  border: 1px solid #3ec884;
+  color: #b7ffda;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+
+/* Ilustracao tematica de eventos (?) */
+.event-scene-wrap {
+  width: 100%;
+  height: 140px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid #355883;
+  background: #0c1a2e;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.event-scene-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* Baú de Tesouro no Mapa */
+.treasure-card-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.treasure-dual-btns {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: auto;
+}
+
+.treasure-sub {
+  font-size: 0.76rem;
+  color: #9df5c4;
+}
+
+/* Level-ups na vitoria da ilha */
+.victory-levelups-list {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.victory-lvl-pill {
+  background: #173a2c;
+  border: 1px solid #3ec884;
+  color: #c2ffdf;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+/* Ajuste fino para 5-6 integrantes em batalha */
+.combatants-col {
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .crew-slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .detail-modal-backdrop {
+    padding: 8px;
+  }
+
+  .detail-modal-dialog {
+    padding: 11px;
+    max-height: 90vh;
+  }
+
+  .combatants-col {
+    gap: 4px;
+  }
+
+  .combatant-card {
+    padding: 5px;
+    gap: 5px;
+  }
+
+  .combatant-sprite {
+    width: 32px;
+    height: 32px;
+  }
+}

@@ -3,6 +3,7 @@ import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import {
+  MAX_ACTIVE_CREW,
   xpToNext,
   computeCharacterStats,
   computeCrewSynergies,
@@ -93,7 +94,7 @@ export function renderCrewView(container, run, state, actions) {
     };
 
     const activeTilesHtml = (run.crew || []).map((m) => renderMemberTile(m, 'crew')).join('');
-    const emptyActiveCount = Math.max(0, 4 - (run.crew || []).length);
+    const emptyActiveCount = Math.max(0, MAX_ACTIVE_CREW - (run.crew || []).length);
     const emptyActiveSlotsHtml = Array.from({ length: emptyActiveCount }, () => `
       <div class="crew-slot-empty" data-drop-zone="crew">
         <span>Vazio</span>
@@ -104,139 +105,45 @@ export function renderCrewView(container, run, state, actions) {
       ? run.bench.map((m) => renderMemberTile(m, 'bench')).join('')
       : `<div class="crew-drop-placeholder" data-drop-zone="bench">Arraste um titular aqui para enviar ao Convés</div>`;
 
-    let profileHtml = '';
-    if (selectedUid) {
-      const inCrew = (run.crew || []).find((m) => m.uid === selectedUid);
-      const member = inCrew || (run.bench || []).find((m) => m.uid === selectedUid);
-      const zone = inCrew ? 'crew' : 'bench';
-      if (member) {
-        const tpl = CREW_POOL[member.charId];
-        const stats = computeCharacterStats(member, run.crew, run.bench);
-        const maxHp = Math.max(1, stats.maxHp);
-        const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
-        const nextXp = xpToNext(member.level);
-        const xpPct = Math.max(0, Math.min(100, Math.round((member.xp / Math.max(1, nextXp)) * 100)));
-        const typeMeta = getTypeMeta(tpl?.type || 'STR');
-        const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
-        const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
-        const activeSpecial = getMemberActiveSpecial(member);
-        const hasArm = Boolean(member.haki?.armament);
-        const hasObs = Boolean(member.haki?.observation);
-        const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : '฿ 0';
-        const isSwapSelected = swapSourceUid === member.uid;
-        const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
-
-        profileHtml = `
-          <article class="crew-profile-panel pixel-panel">
-            <div class="crew-profile-top">
-              <div class="crew-card-head">
-                <img class="crew-card-avatar" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.name || member.charId)}" />
-                <div class="crew-card-title-col">
-                  <div class="crew-card-name-row">
-                    <h3 class="crew-card-name">${esc(tpl?.name || member.charId)}</h3>
-                    <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
-                  </div>
-                  <div class="crew-card-sub">
-                    <span>Nv. ${member.level} | ${esc(tpl?.role || 'Pirata')}</span>
-                    <strong class="crew-bounty-val">${esc(bountyLabel)}</strong>
-                  </div>
-                  <div class="hp-bar-track">
-                    <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
-                  </div>
-                  <div class="crew-hp-xp-row">
-                    <span>HP ${member.hp}/${maxHp}</span>
-                    <span>XP ${member.xp}/${nextXp} (${xpPct}%)</span>
-                  </div>
-                </div>
-              </div>
-              <button type="button" class="btn btn-xs btn-secondary crew-profile-close" data-close-crew-profile="1" aria-label="Fechar perfil">Fechar</button>
-            </div>
-
-            <div class="crew-stats-grid">
-              <div class="mini-stat"><span>ATQ</span><strong>${stats.atk}</strong></div>
-              <div class="mini-stat"><span>DEF</span><strong>${stats.def}</strong></div>
-              <div class="mini-stat"><span>VEL</span><strong>${stats.spd}</strong></div>
-              <div class="mini-stat"><span>VON</span><strong>${stats.wil}</strong></div>
-              <div class="mini-stat"><span>CRIT</span><strong>${Math.round(stats.critChance * 100)}%</strong></div>
-              <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
-            </div>
-
-            <div class="crew-special-box">
-              <div class="crew-special-head">
-                <span>Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))})</span>
-                <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
-              </div>
-              <div class="crew-special-name">${esc(activeSpecial.name)}</div>
-            </div>
-
-            ${(hasArm || hasObs) ? `
-              <div class="crew-haki-row">
-                ${hasArm ? `<span class="haki-badge is-armament">Haki Armamento</span>` : ''}
-                ${hasObs ? `<span class="haki-badge is-observation">Haki Observação</span>` : ''}
-              </div>
-            ` : ''}
-
-            <div class="crew-gear-rows">
-              <div class="crew-gear-tag">
-                ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
-                <span>${fruit ? esc(fruit.name) : 'Sem Akuma no Mi'}</span>
-              </div>
-              <div class="crew-gear-tag">
-                ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
-                <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
-                ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
-                ${equip ? `<button type="button" class="btn btn-xs btn-secondary crew-unequip-btn" data-unequip-uid="${esc(member.uid)}">Guardar</button>` : ''}
-              </div>
-            </div>
-
-            ${tpl?.boardPassive ? `
-              <div class="crew-passive-note">
-                <strong>No Navio:</strong> ${esc(tpl.boardPassive)}
-              </div>
-            ` : ''}
-
-            <div class="crew-card-actions">
-              ${canSwapTarget
-                ? `<button type="button" class="btn btn-xs btn-gold" data-swap-with="${esc(member.uid)}">Trocar com Selecionado</button>`
-                : `<button type="button" class="btn btn-xs ${isSwapSelected ? 'btn-gold' : 'btn-secondary'}" data-select-swap="${esc(member.uid)}">
-                    ${isSwapSelected ? 'Cancelar Troca' : 'Trocar Posição'}
-                  </button>`
-              }
-              ${zone === 'crew'
-                ? (run.crew.length > 1
-                    ? `<button type="button" class="btn btn-xs btn-secondary" data-to-bench="${esc(member.uid)}">Enviar ao Convés</button>`
-                    : `<span class="crew-lock-note">Titular obrigatório</span>`)
-                : (run.crew.length < 4
-                    ? `<button type="button" class="btn btn-xs btn-gold" data-to-active="${esc(member.uid)}">Mover para Frente</button>`
-                    : `<span class="crew-lock-note">Linha de frente cheia (4/4)</span>`)
-              }
-            </div>
-          </article>
-        `;
-      }
+    const selectedSyn = synergies.find((s) => s.id === state.selectedSynergyId) || null;
+    if (state.selectedSynergyId && !selectedSyn) {
+      state.selectedSynergyId = null;
     }
 
     const synHtml = synergies.length > 0
-      ? synergies.map((s) => `
-          <div class="synergy-chip">
+      ? `
+        <div class="synergy-pills-wrap">
+          ${synergies.map((s) => {
+            const isSel = selectedSyn?.id === s.id;
+            return `
+              <button type="button" class="synergy-pill-btn ${isSel ? 'is-active' : ''}" data-synergy-id="${esc(s.id)}">
+                <span class="synergy-pill-name">${esc(s.name)}</span>
+                <strong class="synergy-pill-count">${s.count || 1}</strong>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        ${selectedSyn ? `
+          <div class="synergy-detail-box">
             <div class="synergy-head-row">
-              <span class="synergy-name">${esc(s.name)}</span>
-              ${s.fromBench ? `<span class="synergy-bench-badge">(Convés)</span>` : ''}
+              <strong class="synergy-name">${esc(selectedSyn.name)} (${selectedSyn.count || 1})</strong>
+              ${selectedSyn.fromBench ? `<span class="synergy-bench-badge">Ativa do Convés</span>` : ''}
             </div>
-            <span class="synergy-desc">${esc(s.description)}</span>
+            <p class="synergy-desc">${esc(selectedSyn.description)}</p>
           </div>
-        `).join('')
+        ` : `<p class="muted-note">Toque em uma sinergia acima para ver o bônus.</p>`}
+      `
       : `<p class="muted-note">Combine funções como Cozinheiro, Navegador, Médico, Atirador ou Espadachins para ativar sinergias.</p>`;
 
     return `
       <div class="crew-roster-layout">
         <p class="crew-roster-hint">
-          ${swapSourceUid ? 'Toque em outro pirata para trocar de posição.' : 'Toque para abrir o perfil ou arraste para mover entre Linha de Frente e Convés.'}
+          ${swapSourceUid ? 'Toque em outro pirata para trocar de posição.' : 'Toque em um pirata para abrir o perfil ou arraste para mover entre Linha de Frente e Convés.'}
         </p>
 
         <section class="crew-section">
           <div class="section-heading-row">
-            <h2 class="section-title">Linha de Frente (${run.crew.length}/4)</h2>
+            <h2 class="section-title">Linha de Frente (${run.crew.length}/${MAX_ACTIVE_CREW})</h2>
           </div>
           <div class="crew-slots-grid" data-drop-zone="crew">
             ${activeTilesHtml}${emptyActiveSlotsHtml}
@@ -250,11 +157,9 @@ export function renderCrewView(container, run, state, actions) {
           </div>
         </section>
 
-        ${profileHtml}
-
         <section class="crew-section pixel-panel crew-synergies-box">
-          <h2 class="section-title">Sinergias Ativas</h2>
-          <div class="synergy-list synergy-list-grid">${synHtml}</div>
+          <h2 class="section-title">Sinergias Ativas (${synergies.length})</h2>
+          ${synHtml}
         </section>
       </div>
     `;
@@ -588,6 +493,7 @@ export function renderCrewView(container, run, state, actions) {
         return;
       }
       playClick();
+      state.selectedBagSlot = null;
       state.selectedCrewUid = state.selectedCrewUid === uid ? null : uid;
       actions.onRefresh();
     });
@@ -727,6 +633,15 @@ export function renderCrewView(container, run, state, actions) {
     });
   });
 
+  container.querySelectorAll('[data-synergy-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      const synId = btn.dataset.synergyId;
+      state.selectedSynergyId = state.selectedSynergyId === synId ? null : synId;
+      actions.onRefresh();
+    });
+  });
+
   container.querySelector('[data-close-crew-profile]')?.addEventListener('click', () => {
     playClick();
     state.selectedCrewUid = null;
@@ -862,7 +777,6 @@ export function renderBagView(container, run, state, actions) {
   const consumables = Object.entries(run.bag?.consumables || {}).filter(([, qty]) => qty > 0);
   const bagEquips = run.bag?.equips || [];
   const bagFruits = run.bag?.fruits || [];
-  const allMembers = [...(run.crew || []), ...(run.bench || [])];
 
   // Valida slot selecionado para nao apontar para item consumido/removido
   let sel = state.selectedBagSlot || null;
@@ -932,7 +846,262 @@ export function renderBagView(container, run, state, actions) {
     `;
   }).join('');
 
-  // Garante um pirata alvo valido quando um item individual esta selecionado
+  container.innerHTML = `
+    <div class="bag-screen">
+      <section class="bag-section-compact">
+        <h2 class="bag-section-title">Suprimentos (${consumables.reduce((s, [, q]) => s + q, 0)})</h2>
+        ${consumables.length > 0
+          ? `<div class="bag-icon-grid">${consSlots}</div>`
+          : `<p class="muted-note">Nenhum consumível na mochila.</p>`}
+      </section>
+
+      <section class="bag-section-compact">
+        <h2 class="bag-section-title">Equipamentos (${bagEquips.length})</h2>
+        ${bagEquips.length > 0
+          ? `<div class="bag-icon-grid">${equipSlots}</div>`
+          : `<p class="muted-note">Nenhum equipamento guardado.</p>`}
+      </section>
+
+      <section class="bag-section-compact">
+        <h2 class="bag-section-title">Akuma no Mi (${bagFruits.length})</h2>
+        ${bagFruits.length > 0
+          ? `<div class="bag-icon-grid">${fruitSlots}</div>`
+          : `<p class="muted-note">Nenhuma Akuma no Mi guardada.</p>`}
+      </section>
+
+      <p class="muted-note">Toque em qualquer item acima para abrir as opções e escolher o pirata.</p>
+    </div>
+  `;
+
+  container.querySelectorAll('[data-bag-slot-kind]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      const kind = btn.dataset.bagSlotKind;
+      const id = btn.dataset.bagSlotId;
+      const index = btn.dataset.bagSlotIdx !== undefined ? Number(btn.dataset.bagSlotIdx) : null;
+      const same = sel && sel.kind === kind && sel.id === id && sel.index === index;
+      state.selectedCrewUid = null;
+      state.selectedBagSlot = same ? null : { kind, id, index };
+      state.bagTargetUid = null;
+      actions.onRefresh();
+    });
+  });
+}
+
+export function renderCrewDetailModal(container, run, state, actions) {
+  if (!container) return;
+  const selectedUid = state.selectedCrewUid || null;
+  if (!selectedUid) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const inCrew = (run.crew || []).find((m) => m.uid === selectedUid);
+  const member = inCrew || (run.bench || []).find((m) => m.uid === selectedUid);
+  if (!member) {
+    state.selectedCrewUid = null;
+    container.innerHTML = '';
+    return;
+  }
+
+  const zone = inCrew ? 'crew' : 'bench';
+  const swapSourceUid = state.swapSourceUid || null;
+  const tpl = CREW_POOL[member.charId];
+  const stats = computeCharacterStats(member, run.crew, run.bench);
+  const maxHp = Math.max(1, stats.maxHp);
+  const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
+  const nextXp = xpToNext(member.level);
+  const xpPct = Math.max(0, Math.min(100, Math.round((member.xp / Math.max(1, nextXp)) * 100)));
+  const typeMeta = getTypeMeta(tpl?.type || 'STR');
+  const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
+  const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
+  const activeSpecial = getMemberActiveSpecial(member);
+  const hasArm = Boolean(member.haki?.armament);
+  const hasObs = Boolean(member.haki?.observation);
+  const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : '฿ 0';
+  const isSwapSelected = swapSourceUid === member.uid;
+  const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
+
+  container.innerHTML = `
+    <div class="detail-modal-backdrop" data-close-detail="1">
+      <article class="detail-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="Perfil de ${esc(tpl?.name || member.charId)}">
+        <div class="crew-profile-top">
+          <div class="crew-card-head">
+            <img class="crew-card-avatar" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.name || member.charId)}" />
+            <div class="crew-card-title-col">
+              <div class="crew-card-name-row">
+                <h3 class="crew-card-name">${esc(tpl?.name || member.charId)}</h3>
+                <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
+              </div>
+              <div class="crew-card-sub">
+                <span>Nv. ${member.level} | ${esc(tpl?.role || 'Pirata')} (${zone === 'crew' ? 'Linha de Frente' : 'Convés'})</span>
+                <strong class="crew-bounty-val">${esc(bountyLabel)}</strong>
+              </div>
+              <div class="hp-bar-track">
+                <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
+              </div>
+              <div class="crew-hp-xp-row">
+                <span>HP ${member.hp}/${maxHp}${member.hp <= 0 ? ' (DESNORTEADO)' : ''}</span>
+                <span>XP ${member.xp}/${nextXp} (${xpPct}%)</span>
+              </div>
+            </div>
+          </div>
+          <button type="button" class="btn btn-xs btn-danger crew-profile-close" data-close-detail="1" aria-label="Fechar perfil">Fechar</button>
+        </div>
+
+        <div class="crew-stats-grid">
+          <div class="mini-stat"><span>ATQ</span><strong>${stats.atk}</strong></div>
+          <div class="mini-stat"><span>DEF</span><strong>${stats.def}</strong></div>
+          <div class="mini-stat"><span>VEL</span><strong>${stats.spd}</strong></div>
+          <div class="mini-stat"><span>VON</span><strong>${stats.wil}</strong></div>
+          <div class="mini-stat"><span>CRIT</span><strong>${Math.round(stats.critChance * 100)}%</strong></div>
+          <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
+        </div>
+
+        <div class="crew-special-box">
+          <div class="crew-special-head">
+            <span>Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))}${activeSpecial.aoe ? ', Área' : ''})</span>
+            <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
+          </div>
+          <div class="crew-special-name">${esc(activeSpecial.name)}</div>
+        </div>
+
+        ${(hasArm || hasObs) ? `
+          <div class="crew-haki-details">
+            ${hasArm ? `<div class="haki-detail-line"><span class="haki-badge is-armament">Armamento</span><span>+14% ATQ, +10% DEF e perfura esquiva Logia.</span></div>` : ''}
+            ${hasObs ? `<div class="haki-detail-line"><span class="haki-badge is-observation">Observação</span><span>+14% Esquiva, +10% Crítico e +12% Velocidade.</span></div>` : ''}
+          </div>
+        ` : ''}
+
+        <div class="crew-gear-rows">
+          <div class="crew-gear-tag">
+            ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
+            <span>${fruit ? esc(fruit.name) : 'Sem Akuma no Mi'}</span>
+          </div>
+          <div class="crew-gear-tag">
+            ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
+            <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
+            ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+            ${equip ? `<button type="button" class="btn btn-xs btn-secondary crew-unequip-btn" data-detail-unequip="${esc(member.uid)}">Guardar</button>` : ''}
+          </div>
+        </div>
+
+        ${tpl?.boardPassive ? `
+          <div class="crew-passive-note">
+            <strong>No Navio:</strong> ${esc(tpl.boardPassive)}
+          </div>
+        ` : ''}
+
+        <div class="crew-card-actions">
+          ${canSwapTarget
+            ? `<button type="button" class="btn btn-xs btn-gold" data-detail-swap-with="${esc(member.uid)}">Trocar com Selecionado</button>`
+            : `<button type="button" class="btn btn-xs ${isSwapSelected ? 'btn-gold' : 'btn-secondary'}" data-detail-select-swap="${esc(member.uid)}">
+                ${isSwapSelected ? 'Cancelar Troca' : 'Trocar Posição'}
+              </button>`
+          }
+          ${zone === 'crew'
+            ? (run.crew.length > 1
+                ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-to-bench="${esc(member.uid)}">Enviar ao Convés</button>`
+                : `<span class="crew-lock-note">Titular obrigatório</span>`)
+            : (run.crew.length < MAX_ACTIVE_CREW
+                ? `<button type="button" class="btn btn-xs btn-gold" data-detail-to-active="${esc(member.uid)}">Mover para Frente</button>`
+                : `<span class="crew-lock-note">Linha de frente cheia (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW})</span>`)
+          }
+        </div>
+      </article>
+    </div>
+  `;
+
+  const closeModal = () => {
+    playClick();
+    state.selectedCrewUid = null;
+    actions.onRefresh();
+  };
+
+  container.querySelector('.detail-modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  container.querySelectorAll('[data-close-detail]').forEach((el) => {
+    if (el.classList.contains('detail-modal-backdrop')) return;
+    el.addEventListener('click', closeModal);
+  });
+
+  container.querySelector('[data-detail-unequip]')?.addEventListener('click', (e) => {
+    const res = equipItemToMember(run, e.currentTarget.dataset.detailUnequip, null);
+    if (res.ok) {
+      playClick();
+      actions.onSave();
+      showToast('Equipamento guardado na bolsa.', 'info');
+    }
+    actions.onRefresh();
+  });
+
+  container.querySelector('[data-detail-select-swap]')?.addEventListener('click', (e) => {
+    playClick();
+    const uid = e.currentTarget.dataset.detailSelectSwap;
+    state.swapSourceUid = state.swapSourceUid === uid ? null : uid;
+    state.selectedCrewUid = null;
+    actions.onRefresh();
+  });
+
+  container.querySelector('[data-detail-swap-with]')?.addEventListener('click', (e) => {
+    const targetUid = e.currentTarget.dataset.detailSwapWith;
+    const res = swapCrewMember(run, state.swapSourceUid, targetUid);
+    state.swapSourceUid = null;
+    if (res.ok) {
+      playClick();
+      actions.onSave();
+      showToast('Formação do bando atualizada!', 'success');
+    } else {
+      showToast(res.reason, 'error');
+    }
+    actions.onRefresh();
+  });
+
+  container.querySelector('[data-detail-to-bench]')?.addEventListener('click', (e) => {
+    const res = moveToBench(run, e.currentTarget.dataset.detailToBench);
+    state.swapSourceUid = null;
+    if (res.ok) {
+      playClick();
+      actions.onSave();
+      showToast('Enviado para o Convés!', 'info');
+    } else {
+      showToast(res.reason, 'error');
+    }
+    actions.onRefresh();
+  });
+
+  container.querySelector('[data-detail-to-active]')?.addEventListener('click', (e) => {
+    const res = moveToActive(run, e.currentTarget.dataset.detailToActive);
+    state.swapSourceUid = null;
+    if (res.ok) {
+      playClick();
+      actions.onSave();
+      showToast('Movido para a Linha de Frente!', 'success');
+    } else {
+      showToast(res.reason, 'error');
+    }
+    actions.onRefresh();
+  });
+}
+
+export function renderBagDetailModal(container, run, state, actions) {
+  if (!container) return;
+  let sel = state.selectedBagSlot || null;
+  const bagEquips = run.bag?.equips || [];
+  const bagFruits = run.bag?.fruits || [];
+  if (sel) {
+    if (sel.kind === 'consumable' && !(run.bag?.consumables?.[sel.id] > 0)) sel = null;
+    else if (sel.kind === 'equipment' && bagEquips[sel.index] !== sel.id) sel = null;
+    else if (sel.kind === 'fruit' && bagFruits[sel.index] !== sel.id) sel = null;
+    state.selectedBagSlot = sel;
+  }
+  if (!sel) {
+    container.innerHTML = '';
+    return;
+  }
+
+  const allMembers = [...(run.crew || []), ...(run.bench || [])];
   const resolveTargetMember = (filterFn = null) => {
     const validList = filterFn ? allMembers.filter(filterFn) : allMembers;
     let chosen = allMembers.find((m) => m.uid === state.bagTargetUid) || null;
@@ -966,165 +1135,191 @@ export function renderBagView(container, run, state, actions) {
     </div>
   `;
 
-  let inspectHtml = '';
-  if (sel?.kind === 'consumable') {
+  let bodyHtml = '';
+  let modalTitle = 'Usar Item';
+
+  if (sel.kind === 'consumable') {
     const item = CONSUMABLES[sel.id];
     const qty = run.bag?.consumables?.[sel.id] || 0;
     const isParty = item.effect?.target === 'party';
-    const targetMember = (!isParty && item.usableOutOfBattle) ? resolveTargetMember() : null;
+    const isRevive = Boolean(item.effect?.revive);
+    modalTitle = `${item.name} (x${qty})`;
+
+    const targetMember = (!isParty && item.usableOutOfBattle)
+      ? resolveTargetMember(isRevive ? (m) => m.hp <= 0 : (m) => m.hp > 0)
+      : null;
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const targetStats = targetMember ? computeCharacterStats(targetMember, run.crew, run.bench) : null;
     const synergies = computeCrewSynergies(run.crew, run.bench);
     const healMult = synergies.doctor ? (synergies.summary?.healMult || 1.35) : 1;
-    const estHeal = (targetMember && targetStats && item.effect?.healPct)
-      ? Math.min(targetStats.maxHp - targetMember.hp, Math.max(1, Math.round(targetStats.maxHp * item.effect.healPct * healMult)))
-      : 0;
 
-    inspectHtml = `
-      <div class="bag-inspect-panel pixel-panel">
-        <div class="bag-inspect-head">
-          ${itemIconHtml('consumable', sel.id, 30)}
-          <div class="bag-inspect-meta">
-            <strong>${esc(item.name)} (x${qty})</strong>
-            <p>${esc(item.shortEffect)}</p>
-          </div>
-        </div>
-        ${!item.usableOutOfBattle
-          ? `<span class="muted-tag">Uso exclusivo durante combates.</span>`
-          : isParty
-            ? `<button type="button" class="btn btn-xs btn-gold btn-block" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>`
-            : `
-              <div class="bag-target-label">Escolha quem vai receber:</div>
-              ${renderPirateTargetGrid(targetMember?.uid, (m) => {
-                const st = computeCharacterStats(m, run.crew, run.bench);
-                return `<span class="bag-target-pill">${m.hp}/${st.maxHp}</span>`;
-              })}
-              ${targetMember ? `
-                <div class="bag-buff-preview">
-                  <strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong>:
-                  ${targetMember.hp >= targetStats.maxHp
-                    ? 'HP já está cheio.'
-                    : `Recupera +${estHeal} HP (${targetMember.hp} -> ${targetMember.hp + estHeal}/${targetStats.maxHp}).`}
-                </div>
-                <button type="button" class="btn btn-xs btn-gold btn-block" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(targetMember.uid)}" ${targetMember.hp >= targetStats.maxHp ? 'disabled' : ''}>
-                  Usar em ${esc(targetTpl?.shortName || targetMember.charId)}
-                </button>
-              ` : ''}
-            `
+    let previewText = '';
+    let canUse = false;
+    let actionLabel = 'Usar';
+
+    if (targetMember && targetStats) {
+      if (isRevive) {
+        if (targetMember.hp > 0) {
+          previewText = `${targetTpl?.shortName || targetMember.charId} não está desnorteado.`;
+          canUse = false;
+          actionLabel = 'Alvo já está de pé';
+        } else {
+          const revHp = Math.min(targetStats.maxHp, Math.max(1, Math.round(targetStats.maxHp * (item.effect.healPct || 0.65) * healMult)));
+          previewText = `Reanima ${targetTpl?.shortName || targetMember.charId} com ${revHp}/${targetStats.maxHp} HP!`;
+          canUse = true;
+          actionLabel = `Reanimar ${targetTpl?.shortName || targetMember.charId}`;
         }
+      } else if (targetMember.hp <= 0) {
+        previewText = `${targetTpl?.shortName || targetMember.charId} está desnorteado. Itens comuns de cura não reanimam aliados caídos (use a Taverna ou Elixir de Reanimação).`;
+        canUse = false;
+        actionLabel = 'Não revive aliados caídos';
+      } else if (targetMember.hp >= targetStats.maxHp) {
+        previewText = `${targetTpl?.shortName || targetMember.charId} já está com HP cheio.`;
+        canUse = false;
+        actionLabel = 'HP já está cheio';
+      } else {
+        const estHeal = Math.min(targetStats.maxHp - targetMember.hp, Math.max(1, Math.round(targetStats.maxHp * (item.effect?.healPct || 0.45) * healMult)));
+        previewText = `Recupera +${estHeal} HP (${targetMember.hp} -> ${targetMember.hp + estHeal}/${targetStats.maxHp}).`;
+        canUse = true;
+        actionLabel = `Usar em ${targetTpl?.shortName || targetMember.charId}`;
+      }
+    }
+
+    bodyHtml = `
+      <div class="bag-inspect-head">
+        ${itemIconHtml('consumable', sel.id, 34)}
+        <div class="bag-inspect-meta">
+          <strong>${esc(item.name)} (x${qty})</strong>
+          <p>${esc(item.shortEffect)}</p>
+        </div>
       </div>
+      ${!item.usableOutOfBattle
+        ? `<p class="bag-buff-muted">Uso exclusivo durante combates.</p>`
+        : isParty
+          ? `
+            <div class="bag-buff-preview">
+              Cura todos os piratas conscientes do bando. Aliados desnorteados (0 HP) não são reanimados por comida.
+            </div>
+            <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>
+          `
+          : `
+            <div class="bag-target-label">${isRevive ? 'Escolha quem vai reanimar:' : 'Escolha quem vai receber:'}</div>
+            ${renderPirateTargetGrid(
+              targetMember?.uid,
+              (m) => {
+                const st = computeCharacterStats(m, run.crew, run.bench);
+                if (m.hp <= 0) return `<span class="bag-target-pill is-lock">CAÍDO</span>`;
+                return `<span class="bag-target-pill">${m.hp}/${st.maxHp}</span>`;
+              },
+              (m) => (isRevive ? m.hp > 0 : m.hp <= 0)
+            )}
+            ${targetMember ? `
+              <div class="bag-buff-preview">${esc(previewText)}</div>
+              <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(targetMember.uid)}" ${canUse ? '' : 'disabled'}>
+                ${esc(actionLabel)}
+              </button>
+            ` : ''}
+          `
+      }
     `;
-  } else if (sel?.kind === 'equipment') {
+  } else if (sel.kind === 'equipment') {
     const eq = EQUIPMENTS[sel.id];
+    modalTitle = eq.name;
     const targetMember = resolveTargetMember((m) => isEquipAffinityMatch(m.charId, eq));
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const hasAff = targetMember ? isEquipAffinityMatch(targetMember.charId, eq) : false;
     const prevEq = targetMember?.equipId ? EQUIPMENTS[targetMember.equipId] : null;
 
-    inspectHtml = `
-      <div class="bag-inspect-panel pixel-panel">
-        <div class="bag-inspect-head">
-          ${itemIconHtml('equipment', sel.id, 30)}
-          <div class="bag-inspect-meta">
-            <strong>${esc(eq.name)} (${esc(eq.rarity)})</strong>
-            <p>${esc(eq.shortEffect)}</p>
-          </div>
+    bodyHtml = `
+      <div class="bag-inspect-head">
+        ${itemIconHtml('equipment', sel.id, 34)}
+        <div class="bag-inspect-meta">
+          <strong>${esc(eq.name)} (${esc(eq.rarity)})</strong>
+          <p>${esc(eq.shortEffect)}</p>
         </div>
-        <div class="bag-target-label">Escolha quem vai equipar:</div>
-        ${renderPirateTargetGrid(targetMember?.uid, (m) => (
-          isEquipAffinityMatch(m.charId, eq) ? `<span class="bag-target-pill is-aff">AFIN</span>` : ''
-        ))}
-        ${targetMember ? `
-          <div class="bag-buff-preview">
-            <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}</div>
-            ${hasAff && eq.classBonusText
-              ? `<div class="bag-buff-aff">Bônus de Afinidade ativo: ${esc(eq.classBonusText)}</div>`
-              : eq.classBonusText
-                ? `<div class="bag-buff-muted">${esc(eq.classBonusText)}</div>`
-                : ''}
-            ${prevEq ? `<div class="bag-buff-muted">Substitui ${esc(prevEq.name)} (volta para a bolsa).</div>` : ''}
-          </div>
-          <button type="button" class="btn btn-xs btn-gold btn-block" data-bag-equip-idx="${sel.index}" data-bag-equip-uid="${esc(targetMember.uid)}">
-            Equipar em ${esc(targetTpl?.shortName || targetMember.charId)}
-          </button>
-        ` : ''}
       </div>
+      <div class="bag-target-label">Escolha quem vai equipar:</div>
+      ${renderPirateTargetGrid(targetMember?.uid, (m) => (
+        isEquipAffinityMatch(m.charId, eq) ? `<span class="bag-target-pill is-aff">AFIN</span>` : ''
+      ))}
+      ${targetMember ? `
+        <div class="bag-buff-preview">
+          <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}</div>
+          ${hasAff && eq.classBonusText
+            ? `<div class="bag-buff-aff">Bônus de Afinidade ativo: ${esc(eq.classBonusText)}</div>`
+            : eq.classBonusText
+              ? `<div class="bag-buff-muted">${esc(eq.classBonusText)}</div>`
+              : ''}
+          ${prevEq ? `<div class="bag-buff-muted">Substitui ${esc(prevEq.name)} (volta para a bolsa).</div>` : ''}
+        </div>
+        <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-equip-idx="${sel.index}" data-bag-equip-uid="${esc(targetMember.uid)}">
+          Equipar em ${esc(targetTpl?.shortName || targetMember.charId)}
+        </button>
+      ` : ''}
     `;
-  } else if (sel?.kind === 'fruit') {
+  } else if (sel.kind === 'fruit') {
     const fruit = FRUITS[sel.id];
+    modalTitle = fruit.name;
     const targetMember = resolveTargetMember((m) => canEatFruit(m).ok);
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const check = targetMember ? canEatFruit(targetMember) : { ok: false, reason: '' };
 
-    inspectHtml = `
-      <div class="bag-inspect-panel pixel-panel">
-        <div class="bag-inspect-head">
-          ${itemIconHtml('fruit', sel.id, 32)}
-          <div class="bag-inspect-meta">
-            <strong>${esc(fruit.name)} (${esc(fruit.category)})</strong>
-            <p>${esc(fruit.shortEffect)}</p>
-          </div>
+    bodyHtml = `
+      <div class="bag-inspect-head">
+        ${itemIconHtml('fruit', sel.id, 36)}
+        <div class="bag-inspect-meta">
+          <strong>${esc(fruit.name)} (${esc(fruit.category)})</strong>
+          <p>${esc(fruit.shortEffect)}</p>
         </div>
-        <div class="bag-target-label">Escolha quem vai comer (irreversível):</div>
-        ${renderPirateTargetGrid(
-          targetMember?.uid,
-          (m) => (!canEatFruit(m).ok ? `<span class="bag-target-pill is-lock">1 MAX</span>` : ''),
-          (m) => !canEatFruit(m).ok
-        )}
-        ${targetMember ? `
-          <div class="bag-buff-preview">
-            ${check.ok
-              ? `<div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> ganha: ${esc(fruit.shortEffect)}</div>
-                 <div class="bag-buff-aff">Especial da fruta: ${esc(fruit.specialMove.name)}</div>`
-              : `<div class="bag-buff-blocked">${esc(check.reason)}</div>`
-            }
-          </div>
-          <button type="button" class="btn btn-xs btn-gold btn-block" data-bag-fruit-idx="${sel.index}" data-bag-fruit-uid="${esc(targetMember.uid)}" ${check.ok ? '' : 'disabled'}>
-            ${check.ok ? `Dar fruta para ${esc(targetTpl?.shortName || targetMember.charId)}` : 'Já possui Akuma no Mi'}
-          </button>
-        ` : ''}
       </div>
+      <div class="bag-target-label">Escolha quem vai comer (irreversível):</div>
+      ${renderPirateTargetGrid(
+        targetMember?.uid,
+        (m) => (!canEatFruit(m).ok ? `<span class="bag-target-pill is-lock">1 MAX</span>` : ''),
+        (m) => !canEatFruit(m).ok
+      )}
+      ${targetMember ? `
+        <div class="bag-buff-preview">
+          ${check.ok
+            ? `<div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> ganha: ${esc(fruit.shortEffect)}</div>
+               <div class="bag-buff-aff">Especial da fruta: ${esc(fruit.specialMove.name)}</div>`
+            : `<div class="bag-buff-blocked">${esc(check.reason)}</div>`
+          }
+        </div>
+        <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-fruit-idx="${sel.index}" data-bag-fruit-uid="${esc(targetMember.uid)}" ${check.ok ? '' : 'disabled'}>
+          ${check.ok ? `Dar fruta para ${esc(targetTpl?.shortName || targetMember.charId)}` : 'Já possui Akuma no Mi'}
+        </button>
+      ` : ''}
     `;
   }
 
   container.innerHTML = `
-    <div class="bag-screen">
-      <section class="bag-section-compact">
-        <h2 class="bag-section-title">Suprimentos (${consumables.reduce((s, [, q]) => s + q, 0)})</h2>
-        ${consumables.length > 0
-          ? `<div class="bag-icon-grid">${consSlots}</div>`
-          : `<p class="muted-note">Nenhum consumível na mochila.</p>`}
-      </section>
-
-      <section class="bag-section-compact">
-        <h2 class="bag-section-title">Equipamentos (${bagEquips.length})</h2>
-        ${bagEquips.length > 0
-          ? `<div class="bag-icon-grid">${equipSlots}</div>`
-          : `<p class="muted-note">Nenhum equipamento guardado.</p>`}
-      </section>
-
-      <section class="bag-section-compact">
-        <h2 class="bag-section-title">Akuma no Mi (${bagFruits.length})</h2>
-        ${bagFruits.length > 0
-          ? `<div class="bag-icon-grid">${fruitSlots}</div>`
-          : `<p class="muted-note">Nenhuma Akuma no Mi guardada.</p>`}
-      </section>
-
-      ${inspectHtml || `<p class="muted-note">Toque em qualquer ícone acima para usar, equipar ou comer.</p>`}
+    <div class="detail-modal-backdrop" data-close-detail="1">
+      <article class="detail-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="${esc(modalTitle)}">
+        <div class="detail-modal-head">
+          <h3 class="detail-modal-title">${esc(modalTitle)}</h3>
+          <button type="button" class="btn btn-xs btn-danger" data-close-detail="1">Fechar</button>
+        </div>
+        <div class="detail-modal-content">
+          ${bodyHtml}
+        </div>
+      </article>
     </div>
   `;
 
-  container.querySelectorAll('[data-bag-slot-kind]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      playClick();
-      const kind = btn.dataset.bagSlotKind;
-      const id = btn.dataset.bagSlotId;
-      const index = btn.dataset.bagSlotIdx !== undefined ? Number(btn.dataset.bagSlotIdx) : null;
-      const same = sel && sel.kind === kind && sel.id === id && sel.index === index;
-      state.selectedBagSlot = same ? null : { kind, id, index };
-      state.bagTargetUid = null;
-      actions.onRefresh();
-    });
+  const closeModal = () => {
+    playClick();
+    state.selectedBagSlot = null;
+    state.bagTargetUid = null;
+    actions.onRefresh();
+  };
+
+  container.querySelector('.detail-modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+  container.querySelectorAll('[data-close-detail]').forEach((el) => {
+    if (el.classList.contains('detail-modal-backdrop')) return;
+    el.addEventListener('click', closeModal);
   });
 
   container.querySelectorAll('[data-bag-pick-uid]').forEach((btn) => {
@@ -1143,6 +1338,7 @@ export function renderBagView(container, run, state, actions) {
       playHeal();
       actions.onSave();
       showToast(`${item?.name || 'Item'} utilizado em todo o bando!`, 'success');
+      if (!(run.bag?.consumables?.[itemId] > 0)) state.selectedBagSlot = null;
     } else {
       showToast(res.reason, 'error');
     }
@@ -1157,7 +1353,8 @@ export function renderBagView(container, run, state, actions) {
       if (res.ok) {
         playHeal();
         actions.onSave();
-        showToast('Tripulante recuperado!', 'success');
+        showToast(res.revived ? 'Tripulante reanimado!' : 'Tripulante recuperado!', 'success');
+        if (!(run.bag?.consumables?.[itemId] > 0)) state.selectedBagSlot = null;
       } else {
         showToast(res.reason, 'error');
       }

@@ -1,5 +1,6 @@
 import { ISLAND_LIST } from '../data/islands.js';
 import { ENEMY_POOL } from '../data/characters.js';
+import { MAX_ACTIVE_CREW } from '../core/state.js';
 import { getAccessibleNodeIds } from '../core/map_gen.js';
 import {
   esc,
@@ -25,6 +26,7 @@ function getNodeMiniTag(node, leadEnemy) {
   if (node.type === 'elite') return leadEnemy?.shortName || 'ELITE';
   if (node.type === 'battle') return leadEnemy?.shortName || 'COMBATE';
   if (node.type === 'recruit') return 'RECRUTAR';
+  if (node.type === 'treasure') return 'TESOURO';
   if (node.type === 'shop') return 'TAVERNA';
   if (node.type === 'event') return '';
   if (node.type === 'start') return 'PORTO';
@@ -34,6 +36,7 @@ function getNodeMiniTag(node, leadEnemy) {
 function getNodeTooltip(node, island, leadEnemy) {
   if (!node) return '';
   if (node.type === 'recruit') return 'Recrutar Companheiro';
+  if (node.type === 'treasure') return 'Baú de Tesouro Pirata';
   if (node.type === 'shop') return 'Taverna e Mercador';
   if (node.type === 'event') return 'Evento Misterioso';
   if (node.type === 'start') return `Porto de ${island.name}`;
@@ -58,6 +61,7 @@ function getNodeDescription(node, island) {
     return `Chefe final da ilha: ${bossName}.`;
   }
   if (node.type === 'recruit') return 'Escolha 1 entre 3 piratas para fortalecer o bando.';
+  if (node.type === 'treasure') return 'Escolha um tesouro raro: treino de Haki, evolução de golpe ou item de classe.';
   if (node.type === 'event') return 'Situação imprevisível em alto mar com escolhas e riscos.';
   if (node.type === 'shop') return 'Descanse na taverna ou compre itens e Akuma no Mi.';
   return '';
@@ -201,7 +205,7 @@ export function renderMapView(container, run, state, actions) {
     <div class="map-layout">
       <aside class="map-sidebar map-sidebar-left pixel-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Bando (${crewCount}/4)</h2>
+          <h2 class="panel-title">Bando (${crewCount}/${MAX_ACTIVE_CREW})</h2>
         </div>
         <div class="sidebar-crew-mount"></div>
       </aside>
@@ -232,7 +236,7 @@ export function renderMapView(container, run, state, actions) {
           <button type="button" class="btn btn-xs map-dock-btn ${isCrewOpen ? 'btn-gold' : 'btn-secondary'}" data-open-crew="1">
             ${iconSvg('crew', 16)}
             <span>Bando</span>
-            <span class="nav-count-badge">${crewCount}/4</span>
+            <span class="nav-count-badge">${crewCount}/${MAX_ACTIVE_CREW}</span>
           </button>
           <button type="button" class="btn btn-xs map-dock-btn ${isBagOpen ? 'btn-gold' : 'btn-secondary'}" data-open-bag="1">
             ${iconSvg('bag', 16)}

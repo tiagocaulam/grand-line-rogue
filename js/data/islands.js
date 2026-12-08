@@ -11,6 +11,12 @@ export const ISLANDS = {
     bossId: 'morgan',
     mapBg: PIXEL_MAPS.shells_town,
     oceanBg: PIXEL_MAPS.oceanBg,
+    earlyEncounters: [
+      ['marine_fist'],
+      ['marine_sword'],
+      ['marine_gun'],
+      ['mountain_bandit']
+    ],
     commonEncounters: [
       ['marine_fist', 'marine_sword'],
       ['marine_sword', 'marine_gun'],
@@ -23,7 +29,7 @@ export const ISLANDS = {
       ['helmeppo', 'marine_sword', 'marine_gun']
     ],
     bossEncounter: ['morgan', 'marine_sword'],
-    recruitPoolIds: ['nami', 'coby', 'yosaku', 'johnny', 'gaimon'],
+    recruitPoolIds: ['nami', 'coby', 'yosaku', 'johnny', 'gaimon', 'fullbody_ally', 'helmeppo_ally', 'higuma_ally'],
     shopTier: 1
   },
   orange_town: {
@@ -47,7 +53,7 @@ export const ISLANDS = {
       ['cabaji', 'buggy_bearded']
     ],
     bossEncounter: ['buggy', 'cabaji'],
-    recruitPoolIds: ['nami', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'patty', 'carne', 'alvida_smooth'],
+    recruitPoolIds: ['nami', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'patty', 'carne', 'alvida_smooth', 'mohji_ally', 'cabaji_ally', 'smoker_ally'],
     shopTier: 2
   },
   syrup_village: {
@@ -71,7 +77,7 @@ export const ISLANDS = {
       ['django', 'blackcat_halberd', 'blackcat_gun']
     ],
     bossEncounter: ['kuro', 'django'],
-    recruitPoolIds: ['usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'alvida_smooth', 'patty', 'carne'],
+    recruitPoolIds: ['usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'alvida_smooth', 'patty', 'carne', 'smoker_ally', 'django_ally', 'pearl_ally'],
     shopTier: 3
   }
 };

@@ -11,6 +11,7 @@ import { EVENTS } from '../js/data/events.js';
 import { PIXEL_MAPS } from '../js/data/assets.js';
 import {
   BOUNTY_RANK_KEY,
+  MAX_ACTIVE_CREW,
   createNewRun,
   createCrewMember,
   computeCrewSynergies,
@@ -27,9 +28,11 @@ import {
   swapCrewMember,
   recruitCharacter,
   getRecruitCandidates,
+  markRecruitCandidatesSeen,
   useConsumableOutOfBattle,
   grantXpToCrew,
   awardIslandBounties,
+  awardIslandXpBonus,
   loadBountyRank,
   recordRunToBountyRank,
   advanceToNextIsland
@@ -102,9 +105,9 @@ function testDataIntegrity() {
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'style.css')), 'style.css ausente');
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'js', 'main.js')), 'js/main.js ausente');
 
-  // STARTER_IDS e CREW_POOL (16 personagens V2)
+  // STARTER_IDS e CREW_POOL (24 personagens V3)
   assert.deepEqual(STARTER_IDS, ['luffy', 'zoro', 'sanji']);
-  assert.equal(Object.keys(CREW_POOL).length, 16, 'CREW_POOL deve conter exatamente 16 personagens');
+  assert.equal(Object.keys(CREW_POOL).length, 24, 'CREW_POOL deve conter exatamente 24 personagens');
   for (const sid of STARTER_IDS) {
     assert.ok(CREW_POOL[sid], `Starter ausente em CREW_POOL: ${sid}`);
   }
@@ -253,12 +256,14 @@ function testZeroClonesAndSynergies() {
   assert.equal(recruitCharacter(run, 'zoro', 1).ok, true);
   assert.equal(recruitCharacter(run, 'nami', 1).ok, true);
   assert.equal(recruitCharacter(run, 'sanji', 1).ok, true);
-  assert.equal(run.crew.length, 4);
+  assert.equal(recruitCharacter(run, 'usopp', 1).ok, true);
+  assert.equal(recruitCharacter(run, 'chopper', 1).ok, true);
+  assert.equal(run.crew.length, MAX_ACTIVE_CREW);
 
-  const usoppRes = recruitCharacter(run, 'usopp', 1);
-  assert.equal(usoppRes.ok, true);
-  assert.equal(usoppRes.slot, 'bench');
-  assert.equal(recruitCharacter(run, 'usopp', 1).ok, false, 'Nao pode recrutar duplicata que esta no bench');
+  const johnnyRes = recruitCharacter(run, 'johnny', 1);
+  assert.equal(johnnyRes.ok, true);
+  assert.equal(johnnyRes.slot, 'bench');
+  assert.equal(recruitCharacter(run, 'johnny', 1).ok, false, 'Nao pode recrutar duplicata que esta no bench');
   assert.equal(recruitCharacter(run, 'zoro', 1).ok, false, 'Nao pode recrutar duplicata que esta na crew');
 
   run.islandIndex = 2;
@@ -274,7 +279,7 @@ function testZeroClonesAndSynergies() {
   assert.equal(syn.cook, true);
   assert.equal(syn.navigator, true);
   assert.equal(syn.strawhats, true);
-  assert.equal(syn.swordsmen, false);
+  assert.equal(syn.swordsmen, true);
 
   const swordsRun = createNewRun('zoro', makeRng(304));
   recruitCharacter(swordsRun, 'yosaku', 1);
@@ -457,7 +462,9 @@ function testV2BenchPassives() {
   recruitCharacter(runBase, 'zoro', 2);
   recruitCharacter(runBase, 'sanji', 2);
   recruitCharacter(runBase, 'usopp', 2);
-  assert.equal(runBase.crew.length, 4);
+  recruitCharacter(runBase, 'johnny', 2);
+  recruitCharacter(runBase, 'yosaku', 2);
+  assert.equal(runBase.crew.length, MAX_ACTIVE_CREW);
   assert.equal(runBase.bench.length, 0);
 
   const luffyNoBench = computeCharacterStats(runBase.crew[0], runBase.crew, runBase.bench);
@@ -485,6 +492,8 @@ function testV2BenchPassives() {
   recruitCharacter(runNoBench, 'zoro', 2);
   recruitCharacter(runNoBench, 'sanji', 2);
   recruitCharacter(runNoBench, 'usopp', 2);
+  recruitCharacter(runNoBench, 'johnny', 2);
+  recruitCharacter(runNoBench, 'yosaku', 2);
 
   const bNoBench = createBattleState(runNoBench, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(852) });
   const bWithBench = createBattleState(runBase, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(852) });
@@ -1009,6 +1018,11 @@ function simulateSingleRun(starterId, seed) {
       resolveRecruitNodeBot(run, nextNode, rng);
     } else if (nextNode.type === 'shop') {
       resolveShopNodeBot(run, nextNode, island, rng);
+    } else if (nextNode.type === 'treasure') {
+      const rarePool = EQUIPMENT_LIST.filter((e) => e.rarity === 'Rara');
+      const eq = rarePool[Math.floor(rng() * rarePool.length)] || EQUIPMENT_LIST[0];
+      if (eq) run.bag.equips.push(eq.id);
+      run.berries += 100;
     } else if (nextNode.type === 'event') {
       battleEnemies = resolveEventNodeBot(run, rng);
       battleTier = 'common';
@@ -1036,9 +1050,7 @@ function simulateSingleRun(starterId, seed) {
     if (nextNode.type === 'boss') {
       clearedIsland[islandIdx] = true;
       awardIslandBounties(run, islandIdx);
-      if (islandIdx < ISLAND_LIST.length - 1) {
-        claimPostIslandBonusBot(run, islandIdx, rng);
-      }
+      awardIslandXpBonus(run, islandIdx);
       const adv = advanceToNextIsland(run, rng);
       if (adv.victory) {
         break;
@@ -1126,6 +1138,56 @@ function runStatisticalSimulation() {
   console.log('=== APROVADO EM TODOS OS CRITERIOS V2 DE BALANCEAMENTO ===\n');
 }
 
+function testV3Features() {
+  console.log('10b. Testando recursos V3 (6 titulares, oncePerIsland, tesouro, 1v1 inicial, cura sem reviver e elixir)...');
+  assert.equal(MAX_ACTIVE_CREW, 6, 'MAX_ACTIVE_CREW deve ser 6');
+  assert.ok(CONSUMABLES.elixir_reanimacao?.effect?.revive, 'elixir_reanimacao deve ter effect.revive');
+
+  // 1) oncePerIsland
+  const run = createNewRun('luffy', makeRng(9001));
+  markRecruitCandidatesSeen(run, [CREW_POOL.alvida_smooth, CREW_POOL.smoker_ally]);
+  for (let i = 0; i < 15; i += 1) {
+    const cands = getRecruitCandidates(run, 5, makeRng(9100 + i));
+    assert.ok(!cands.some((c) => c.id === 'alvida_smooth'), 'alvida_smooth nao pode reaparecer na mesma ilha');
+    assert.ok(!cands.some((c) => c.id === 'smoker_ally'), 'smoker_ally nao pode reaparecer na mesma ilha');
+  }
+
+  // 2) Mapa com 1v1 na Camada 1 de Shells Town e bau de tesouro
+  let foundTreasure = false;
+  for (let s = 0; s < 10; s += 1) {
+    const map = generateIslandMap(0, makeRng(9200 + s));
+    const layer1Battles = map.nodes.filter((n) => n.layer === 1 && n.type === 'battle');
+    for (const b of layer1Battles) {
+      assert.equal(b.payload.enemyIds.length, 1, 'Batalha na Camada 1 de Shells Town deve ser duelo 1v1');
+    }
+    if (map.nodes.some((n) => n.type === 'treasure')) foundTreasure = true;
+  }
+  assert.equal(foundTreasure, true, 'Mapas gerados devem conter nos de Bau de Tesouro');
+
+  // 3) Cura comum nao revive desnorteado, Elixir revive
+  recruitCharacter(run, 'zoro', 1);
+  const zoro = run.crew[1];
+  zoro.hp = 0;
+  run.bag.consumables.carne_gigante = 2;
+  run.bag.consumables.elixir_reanimacao = 1;
+  const failHeal = useConsumableOutOfBattle(run, 'carne_gigante', zoro.uid);
+  assert.equal(failHeal.ok, false, 'carne_gigante nao pode reviver aliado com 0 HP');
+  assert.equal(zoro.hp, 0, 'HP do aliado caido deve continuar 0');
+
+  const okRevive = useConsumableOutOfBattle(run, 'elixir_reanimacao', zoro.uid);
+  assert.equal(okRevive.ok, true, 'elixir_reanimacao deve reviver aliado com 0 HP');
+  assert.ok(zoro.hp > 0, 'Aliado reanimado deve recuperar HP > 0');
+
+  // 4) awardIslandXpBonus nao duplica
+  const xp1 = awardIslandXpBonus(run, 0);
+  assert.equal(xp1.alreadyAwarded, false);
+  assert.ok(xp1.xpGained > 0);
+  const xp2 = awardIslandXpBonus(run, 0);
+  assert.equal(xp2.alreadyAwarded, true);
+
+  console.log('   OK: Recursos V3 validados com sucesso.');
+}
+
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
@@ -1136,4 +1198,5 @@ testV2BenchPassives();
 testV2DojoAndHaki();
 testUiHelpers();
 testMapGeneration();
+testV3Features();
 runStatisticalSimulation();

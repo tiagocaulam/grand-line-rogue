@@ -111,6 +111,8 @@ function itemBadgeSvg(iconKind) {
       return `<svg ${base}><circle cx="11" cy="14" r="6" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/><path d="M15.5 9.5L18 6" stroke="#d97706" stroke-width="2"/><circle cx="19" cy="5" r="1.8" fill="#facc15"/></svg>`;
     case 'pill':
       return `<svg ${base}><circle cx="12" cy="12" r="6.5" fill="#facc15" stroke="#fef08a" stroke-width="1.8"/><path d="M7.5 12h9" stroke="#854d0e" stroke-width="1.6"/><circle cx="10" cy="9.5" r="1.1" fill="#ffffff" fill-opacity="0.7"/></svg>`;
+    case 'elixir':
+      return `<svg ${base}><path d="M9 4h6v3l3 5v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-6l3-5V4z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.7"/><path d="M12 11v5M9.5 13.5h5" stroke="#ffffff" stroke-width="2"/><rect x="9" y="3" width="6" height="2" rx="1" fill="#f5c542"/></svg>`;
     default:
       return `<svg ${base}><circle cx="12" cy="12" r="7" fill="#334155" stroke="#93c5fd" stroke-width="1.8"/></svg>`;
   }
@@ -228,6 +230,22 @@ export function mapSpriteSvg(kind, size = 44) {
     </svg>`;
   }
 
+  if (kind === 'treasure') {
+    // Bau de tesouro pirata pixel art 16x16
+    return `<svg ${base}>
+      <rect x="2" y="4" width="12" height="1" fill="#231206"/>
+      <rect x="1" y="5" width="14" height="8" fill="#231206"/>
+      <rect x="2" y="5" width="12" height="3" fill="#a85a1c"/>
+      <rect x="3" y="5" width="10" height="1" fill="#d97f2b"/>
+      <rect x="2" y="8" width="12" height="1" fill="#f5c542"/>
+      <rect x="2" y="9" width="12" height="4" fill="#7c3f11"/>
+      <rect x="4" y="5" width="1" height="8" fill="#f5c542"/>
+      <rect x="11" y="5" width="1" height="8" fill="#f5c542"/>
+      <rect x="7" y="8" width="2" height="2" fill="#ffe98a"/>
+      <rect x="2" y="13" width="12" height="1" fill="#231206"/>
+    </svg>`;
+  }
+
   if (kind === 'event') {
     // Interrogacao pixel art grande estilo Pokelike
     return `<svg ${base}>
@@ -260,6 +278,180 @@ export function mapSpriteSvg(kind, size = 44) {
     <rect x="2" y="13" width="4" height="1" fill="#7cd9ff"/>
     <rect x="10" y="13" width="3" height="1" fill="#7cd9ff"/>
   </svg>`;
+}
+
+export function attackSpriteSvg(dmgKind, actorType = 'STR', actorRole = '', size = 28) {
+  const s = Number(size || 28);
+  const base = `width="${s}" height="${s}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"`;
+
+  if (dmgKind === 'slash') {
+    // Corte em formato de meia-lua brilhante pixel art
+    return `<svg ${base}>
+      <rect x="5" y="1" width="4" height="1" fill="#a5f3fc"/>
+      <rect x="8" y="2" width="3" height="1" fill="#ffffff"/>
+      <rect x="9" y="3" width="3" height="2" fill="#38bdf8"/>
+      <rect x="10" y="4" width="2" height="2" fill="#ffffff"/>
+      <rect x="11" y="5" width="2" height="6" fill="#22d3ee"/>
+      <rect x="10" y="6" width="2" height="4" fill="#ffffff"/>
+      <rect x="9" y="11" width="3" height="2" fill="#38bdf8"/>
+      <rect x="7" y="13" width="4" height="1" fill="#a5f3fc"/>
+      <rect x="4" y="14" width="4" height="1" fill="#0284c7"/>
+    </svg>`;
+  }
+
+  if (dmgKind === 'pierce' || dmgKind === 'shot') {
+    // Bala de canhao pequena pixel art com faisca
+    return `<svg ${base}>
+      <rect x="11" y="2" width="2" height="2" fill="#facc15"/>
+      <rect x="10" y="3" width="2" height="2" fill="#f97316"/>
+      <rect x="9" y="4" width="2" height="2" fill="#92400e"/>
+      <rect x="5" y="5" width="5" height="1" fill="#0f172a"/>
+      <rect x="4" y="6" width="7" height="5" fill="#1e293b"/>
+      <rect x="3" y="7" width="9" height="3" fill="#1e293b"/>
+      <rect x="5" y="6" width="2" height="2" fill="#94a3b8"/>
+      <rect x="5" y="11" width="5" height="1" fill="#0f172a"/>
+    </svg>`;
+  }
+
+  if (dmgKind === 'fire' || dmgKind === 'explosive') {
+    // Bola de fogo pixel art
+    return `<svg ${base}>
+      <rect x="7" y="1" width="2" height="2" fill="#ef4444"/>
+      <rect x="5" y="3" width="6" height="2" fill="#f97316"/>
+      <rect x="3" y="5" width="10" height="5" fill="#f97316"/>
+      <rect x="4" y="10" width="8" height="3" fill="#ef4444"/>
+      <rect x="6" y="5" width="4" height="4" fill="#fde047"/>
+      <rect x="7" y="6" width="2" height="2" fill="#ffffff"/>
+    </svg>`;
+  }
+
+  if (dmgKind === 'electric') {
+    // Raio pixel art
+    return `<svg ${base}>
+      <rect x="8" y="1" width="4" height="2" fill="#facc15"/>
+      <rect x="6" y="3" width="4" height="2" fill="#fde047"/>
+      <rect x="4" y="5" width="8" height="2" fill="#ffffff"/>
+      <rect x="7" y="7" width="4" height="2" fill="#facc15"/>
+      <rect x="5" y="9" width="4" height="2" fill="#fde047"/>
+      <rect x="4" y="11" width="3" height="3" fill="#eab308"/>
+    </svg>`;
+  }
+
+  if (dmgKind === 'dark') {
+    // Orbe sombrio Yami pixel art
+    return `<svg ${base}>
+      <rect x="5" y="3" width="6" height="10" fill="#3b0764"/>
+      <rect x="3" y="5" width="10" height="6" fill="#581c87"/>
+      <rect x="5" y="5" width="6" height="6" fill="#090412"/>
+      <rect x="6" y="6" width="2" height="2" fill="#c084fc"/>
+    </svg>`;
+  }
+
+  if (dmgKind === 'heal') {
+    // Cruz de cura pixel art
+    return `<svg ${base}>
+      <rect x="6" y="2" width="4" height="12" fill="#16a34a"/>
+      <rect x="2" y="6" width="12" height="4" fill="#16a34a"/>
+      <rect x="7" y="3" width="2" height="10" fill="#86efac"/>
+      <rect x="3" y="7" width="10" height="2" fill="#86efac"/>
+    </svg>`;
+  }
+
+  // Impacto: se for Cozinheiro ou DEX -> Pe / Chute pixel art; senao -> Soco / Punho pixel art!
+  if (actorRole === 'Cozinheiro' || actorType === 'DEX') {
+    return `<svg ${base}>
+      <rect x="4" y="2" width="4" height="7" fill="#1e293b"/>
+      <rect x="5" y="3" width="2" height="5" fill="#334155"/>
+      <rect x="4" y="9" width="9" height="4" fill="#0f172a"/>
+      <rect x="5" y="10" width="7" height="2" fill="#f5c542"/>
+      <rect x="12" y="9" width="2" height="3" fill="#ef4444"/>
+    </svg>`;
+  }
+
+  // Punho / Soco fisico pixel art
+  return `<svg ${base}>
+    <rect x="3" y="4" width="9" height="8" fill="#7f1d1d"/>
+    <rect x="4" y="5" width="7" height="6" fill="#f59e0b"/>
+    <rect x="5" y="5" width="5" height="2" fill="#fde68a"/>
+    <rect x="11" y="5" width="2" height="6" fill="#ef4444"/>
+    <rect x="2" y="6" width="2" height="4" fill="#fca5a5"/>
+    <rect x="6" y="8" width="4" height="2" fill="#d97706"/>
+  </svg>`;
+}
+
+export function eventSceneSvg(eventId) {
+  const id = String(eventId || '');
+  // Cenas tematicas de local/item para eventos '?' (sem retratos de personagens soltos)
+  const wrap = (bg1, bg2, inner) => `
+    <svg class="event-scene-svg" viewBox="0 0 180 96" aria-hidden="true">
+      <defs>
+        <linearGradient id="evg_${esc(id)}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${bg1}"/>
+          <stop offset="100%" stop-color="${bg2}"/>
+        </linearGradient>
+      </defs>
+      <rect width="180" height="96" rx="8" fill="url(#evg_${esc(id)})"/>
+      ${inner}
+    </svg>
+  `;
+
+  if (id.includes('bau') || id.includes('tesouro') || id.includes('cobi')) {
+    return wrap('#0c3b5e', '#081e36', `
+      <path d="M0 72 Q45 64 90 72 T180 72 L180 96 L0 96 Z" fill="#134e6f"/>
+      <rect x="62" y="42" width="56" height="32" rx="4" fill="#8b4513" stroke="#f5c542" stroke-width="3"/>
+      <line x1="62" y1="54" x2="118" y2="54" stroke="#f5c542" stroke-width="3"/>
+      <rect x="85" y="50" width="10" height="9" rx="2" fill="#ffe98a"/>
+      <circle cx="48" cy="34" r="3" fill="#fde047"/><circle cx="132" cy="28" r="2.5" fill="#fde047"/>
+    `);
+  }
+  if (id.includes('carne') || id.includes('saque') || id.includes('taverna')) {
+    return wrap('#451a03', '#1c0a00', `
+      <rect x="18" y="64" width="144" height="16" rx="3" fill="#78350f"/>
+      <ellipse cx="76" cy="54" rx="22" ry="13" fill="#b45309" stroke="#fdba74" stroke-width="2"/>
+      <line x1="44" y1="54" x2="56" y2="54" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
+      <rect x="114" y="34" width="20" height="30" rx="3" fill="#15803d" stroke="#86efac" stroke-width="2"/>
+      <rect x="119" y="24" width="10" height="10" fill="#15803d"/>
+      <rect x="118" y="46" width="12" height="10" rx="1" fill="#fef3c7"/>
+    `);
+  }
+  if (id.includes('fruta')) {
+    return wrap('#1e1b4b', '#090d24', `
+      <path d="M0 68 Q45 58 90 68 T180 68 L180 96 L0 96 Z" fill="#1d4ed8" fill-opacity="0.6"/>
+      <circle cx="90" cy="48" r="20" fill="#7e22ce" stroke="#e9d5ff" stroke-width="2.5"/>
+      <path d="M90 28 C90 16 102 14 106 20" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round"/>
+      <path d="M80 46 a6 6 0 1 1 8 6" fill="none" stroke="#f3e8ff" stroke-width="2"/>
+      <path d="M94 52 a5 5 0 1 1 6 5" fill="none" stroke="#f3e8ff" stroke-width="2"/>
+    `);
+  }
+  if (id.includes('espada') || id.includes('santuario') || id.includes('treino')) {
+    return wrap('#1e293b', '#0f172a', `
+      <path d="M48 74 L132 22" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
+      <path d="M132 74 L48 22" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
+      <circle cx="90" cy="48" r="14" fill="none" stroke="#f5c542" stroke-width="2.5"/>
+    `);
+  }
+  if (id.includes('kairoseki') || id.includes('marinha') || id.includes('nezumi')) {
+    return wrap('#0f2942', '#081526', `
+      <rect x="34" y="26" width="112" height="52" rx="6" fill="#1e3a5f" stroke="#93c5fd" stroke-width="2"/>
+      <circle cx="72" cy="52" r="12" fill="none" stroke="#7dd3fc" stroke-width="4"/>
+      <circle cx="108" cy="52" r="12" fill="none" stroke="#7dd3fc" stroke-width="4"/>
+      <line x1="84" y1="52" x2="96" y2="52" stroke="#e0f2fe" stroke-width="4"/>
+    `);
+  }
+  if (id.includes('mapa')) {
+    return wrap('#3b2313', '#1c1008', `
+      <rect x="36" y="18" width="108" height="60" rx="5" fill="#e9d8b4" stroke="#8b5a2b" stroke-width="3"/>
+      <path d="M52 60 Q78 30 104 48 T130 34" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-dasharray="4 3"/>
+      <path d="M124 28 L136 40 M136 28 L124 40" stroke="#dc2626" stroke-width="3"/>
+    `);
+  }
+  // Alvo / oceano generico
+  return wrap('#0e3a5c', '#071c33', `
+    <circle cx="90" cy="46" r="24" fill="#1e293b" stroke="#f5c542" stroke-width="3"/>
+    <circle cx="90" cy="46" r="14" fill="#dc2626"/>
+    <circle cx="90" cy="46" r="5" fill="#fef08a"/>
+    <path d="M0 78 Q45 70 90 78 T180 78 L180 96 L0 96 Z" fill="#1d4ed8" fill-opacity="0.5"/>
+  `);
 }
 
 let toastTimer = null;

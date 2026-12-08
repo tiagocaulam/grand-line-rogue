@@ -21,7 +21,8 @@ import {
   getTypeMeta,
   getPortraitAttrs,
   iconSvg,
-  itemIconHtml
+  itemIconHtml,
+  attackSpriteSvg
 } from './helpers.js';
 
 const SPEED_DELAYS = {
@@ -68,7 +69,7 @@ export function renderBattleView(container, run, node, battle, actions) {
   let destroyed = false;
   let timerId = null;
   let speed = actions.getSpeed ? actions.getSpeed() : 1;
-  let autoSpecial = actions.getAutoSpecial ? actions.getAutoSpecial() : true;
+  const autoSpecial = true;
   let queuedAction = null;
   let selectedTargetUid = null;
   let awaitingManualSpecialUid = null;
@@ -141,10 +142,6 @@ export function renderBattleView(container, run, node, battle, actions) {
             <button type="button" class="btn btn-xs ${speed === 2 ? 'btn-gold' : 'btn-secondary'}" data-speed="2">2x</button>
             <button type="button" class="btn btn-xs ${speed === 4 ? 'btn-gold' : 'btn-secondary'}" data-speed="4">4x</button>
           </div>
-
-          <button type="button" class="btn btn-xs ${autoSpecial ? 'btn-gold' : 'btn-secondary'}" data-toggle-auto="1">
-            Auto-Especial: ${autoSpecial ? 'ON' : 'OFF'}
-          </button>
 
           <button type="button" class="btn btn-xs btn-secondary" data-open-battle-bag="1">
             ${iconSvg('bag', 14)}
@@ -277,28 +274,27 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, 950);
   }
 
-  function spawnProjectile(fromUid, toUid, dmgKind) {
+  function spawnProjectile(fromUid, toUid, dmgKind, actorType = 'STR', actorRole = '') {
     const from = getCardCenter(fromUid);
     const to = getCardCenter(toUid);
     if (!from || !to || !vfxLayer) return;
-    const color = DMG_COLORS[dmgKind] || DMG_COLORS.impact;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const flipX = dx < 0 ? -1 : 1;
     const proj = document.createElement('div');
-    proj.className = `vfx-projectile vfx-kind-${dmgKind || 'impact'}`;
-    proj.style.background = color;
-    proj.style.boxShadow = `0 0 12px ${color}`;
+    proj.className = `vfx-projectile vfx-sprite-projectile vfx-kind-${dmgKind || 'impact'}`;
+    proj.innerHTML = attackSpriteSvg(dmgKind, actorType, actorRole, 30);
     proj.style.left = `${from.x}px`;
     proj.style.top = `${from.y}px`;
     vfxLayer.appendChild(proj);
 
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const travelMs = Math.max(140, Math.min(340, SPEED_DELAYS[speed] * 0.45));
+    const travelMs = Math.max(160, Math.min(360, SPEED_DELAYS[speed] * 0.48));
 
     if (typeof proj.animate === 'function') {
       const anim = proj.animate(
         [
-          { transform: 'translate(-50%, -50%) scale(0.7)', opacity: 0.95 },
-          { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(1.25)`, opacity: 1 }
+          { transform: `translate(-50%, -50%) scaleX(${flipX}) scale(0.8)`, opacity: 0.95 },
+          { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scaleX(${flipX}) scale(1.22)`, opacity: 1 }
         ],
         { duration: travelMs, easing: 'ease-out', fill: 'forwards' }
       );
@@ -308,10 +304,10 @@ export function renderBattleView(container, run, node, battle, actions) {
     }
   }
 
-  function triggerHitEffects(actorUid, hit, dmgKind, actorType) {
+  function triggerHitEffects(actorUid, hit, dmgKind, actorType, actorRole = '') {
     const targetRef = cardRefs.get(hit.targetUid);
     if (actorUid && hit.targetUid && actorUid !== hit.targetUid) {
-      spawnProjectile(actorUid, hit.targetUid, dmgKind);
+      spawnProjectile(actorUid, hit.targetUid, dmgKind, actorType, actorRole);
     }
 
     if (targetRef) {
@@ -366,7 +362,8 @@ export function renderBattleView(container, run, node, battle, actions) {
 
     if (pendingAllyItemId) {
       const item = CONSUMABLES[pendingAllyItemId];
-      const aliveAllies = battle.allies.filter((a) => a.hp > 0);
+      const canRevive = Boolean(item?.effect?.revive);
+      const validAllies = battle.allies.filter((a) => canRevive || a.hp > 0);
       bagDrawer.classList.remove('is-hidden');
       bagDrawer.innerHTML = `
         <div class="bag-drawer-head">
@@ -374,9 +371,9 @@ export function renderBattleView(container, run, node, battle, actions) {
           <button type="button" class="btn btn-xs btn-secondary" data-cancel-target="1">Voltar</button>
         </div>
         <div class="bag-target-grid">
-          ${aliveAllies.map((a) => `
-            <button type="button" class="btn btn-xs btn-gold" data-pick-ally="${esc(a.uid)}">
-              ${esc(a.shortName)} (${a.hp}/${a.maxHp})
+          ${validAllies.map((a) => `
+            <button type="button" class="btn btn-xs ${a.hp <= 0 ? 'btn-danger' : 'btn-gold'}" data-pick-ally="${esc(a.uid)}">
+              ${esc(a.shortName)} (${a.hp <= 0 ? 'Desmaiado' : `${a.hp}/${a.maxHp}`})
             </button>
           `).join('')}
         </div>
@@ -599,7 +596,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       }
 
       for (const hit of step.hits || []) {
-        triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type);
+        triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role);
       }
 
       const lastLog = battle.log[battle.log.length - 1] || `${step.actor.shortName} usou ${step.moveName}!`;
@@ -680,18 +677,6 @@ export function renderBattleView(container, run, node, battle, actions) {
         b.className = `btn btn-xs ${active ? 'btn-gold' : 'btn-secondary'}`;
       });
     });
-  });
-
-  const autoBtn = container.querySelector('[data-toggle-auto="1"]');
-  autoBtn?.addEventListener('click', () => {
-    playClick();
-    autoSpecial = !autoSpecial;
-    if (actions.setAutoSpecial) actions.setAutoSpecial(autoSpecial);
-    autoBtn.textContent = `Auto-Especial: ${autoSpecial ? 'ON' : 'OFF'}`;
-    autoBtn.className = `btn btn-xs ${autoSpecial ? 'btn-gold' : 'btn-secondary'}`;
-    if (autoSpecial && awaitingManualSpecialUid) {
-      runNextStep({ type: 'special' });
-    }
   });
 
   container.querySelector('[data-open-battle-bag="1"]')?.addEventListener('click', () => {

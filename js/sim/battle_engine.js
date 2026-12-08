@@ -570,13 +570,15 @@ function resolveConsumableInBattle(battle, actor, itemId, targetUid) {
     return { moveName: item.name, dmgKind: eff.dmgKind || 'explosive', targets: foes.filter((u) => u.hp > 0), hits };
   }
 
+  const canRevive = Boolean(eff.revive);
   const targetList =
     eff.target === 'party'
-      ? friends.filter((u) => u.hp > 0)
-      : [findCombatant(battle, targetUid) || actor].filter((u) => u && u.hp > 0);
+      ? friends.filter((u) => canRevive || u.hp > 0)
+      : [findCombatant(battle, targetUid) || actor].filter((u) => u && (canRevive || u.hp > 0));
 
   for (const ally of targetList) {
     let healAmount = 0;
+    const wasDown = ally.hp <= 0;
     if (eff.healPct) {
       const prev = ally.hp;
       const rawHeal = Math.max(1, Math.round(ally.maxHp * eff.healPct * healMult));
@@ -602,9 +604,9 @@ function resolveConsumableInBattle(battle, actor, itemId, targetUid) {
       crit: false,
       typeMult: 1,
       isKill: false,
-      revived: false,
+      revived: wasDown && ally.hp > 0,
       statusApplied: null,
-      tags: ['CURA']
+      tags: [wasDown && ally.hp > 0 ? 'REANIMADO!' : 'CURA']
     });
   }
 
