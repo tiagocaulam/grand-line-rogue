@@ -952,6 +952,8 @@ function render() {
   }
 
   const prevModalScroll = appRoot.querySelector('.game-modal-body')?.scrollTop || 0;
+  const prevLeftScroll = appRoot.querySelector('.map-sidebar-left')?.scrollTop || 0;
+  const prevRightScroll = appRoot.querySelector('.map-sidebar-right')?.scrollTop || 0;
   const run = appState.run;
   const showBar = !['island_victory', 'campaign_victory', 'run_defeat'].includes(appState.screen);
   appRoot.innerHTML = `
@@ -966,6 +968,8 @@ function render() {
 
   if (appState.screen === 'map') {
     renderMapView(mainEl, run, appState, {
+      onSave: () => saveRun(run),
+      onRefresh: () => render(),
       onSelectNode: () => {
         playClick();
         render();
@@ -1004,6 +1008,10 @@ function render() {
         }
       }
     });
+    const newLeft = mainEl?.querySelector('.map-sidebar-left');
+    const newRight = mainEl?.querySelector('.map-sidebar-right');
+    if (newLeft && prevLeftScroll > 0) newLeft.scrollTop = prevLeftScroll;
+    if (newRight && prevRightScroll > 0) newRight.scrollTop = prevRightScroll;
     renderActiveModal(modalLayer, run);
     const newModalBody = modalLayer?.querySelector('.game-modal-body');
     if (newModalBody && prevModalScroll > 0) {

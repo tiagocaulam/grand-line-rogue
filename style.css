@@ -64,7 +64,7 @@ button {
 .app-main {
   flex: 1;
   width: 100%;
-  max-width: 1180px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 14px 16px 28px;
 }
@@ -334,7 +334,7 @@ button {
 }
 
 .map-action-dock {
-  display: grid;
+  display: none;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding: 6px;
@@ -604,17 +604,21 @@ button {
 /* Map Layout */
 .map-layout {
   display: grid;
-  grid-template-columns: 270px minmax(320px, 440px) 270px;
+  grid-template-columns: minmax(300px, 370px) minmax(350px, 430px) minmax(280px, 340px);
   justify-content: center;
   align-items: start;
-  gap: 16px;
+  gap: 14px;
 }
 
 .map-sidebar {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 12px;
+  gap: 10px;
+  padding: 10px;
+  position: sticky;
+  top: 56px;
+  max-height: calc(100vh - 76px);
+  overflow-y: auto;
 }
 
 .map-sidebar-right {
@@ -625,7 +629,86 @@ button {
 }
 
 .map-sidebar-right > .pixel-panel {
-  padding: 12px;
+  padding: 10px;
+}
+
+/* Ajustes compactos para menus de Bando e Bolsa embutidos nas laterais desktop */
+.map-sidebar .subtab-bar {
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.map-sidebar .subtab-btn {
+  padding: 5px 7px;
+  font-size: 0.74rem;
+}
+
+.map-sidebar .crew-roster-layout {
+  gap: 10px;
+}
+
+.map-sidebar .section-title {
+  font-size: 0.88rem;
+}
+
+.map-sidebar .crew-slots-grid {
+  gap: 5px;
+  padding: 5px;
+}
+
+.map-sidebar .crew-tile-avatar-wrap {
+  width: 42px;
+  height: 42px;
+}
+
+.map-sidebar .crew-slot-empty {
+  min-height: 78px;
+}
+
+.map-sidebar .crew-tile-name {
+  font-size: 0.66rem;
+}
+
+.map-sidebar .crew-profile-panel {
+  padding: 9px;
+  gap: 8px;
+}
+
+.map-sidebar .crew-card-avatar {
+  width: 44px;
+  height: 44px;
+}
+
+.map-sidebar .bag-icon-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.map-sidebar .bag-slot-btn {
+  padding: 12px 4px 6px;
+}
+
+.map-sidebar .bag-slot-label {
+  font-size: 0.66rem;
+}
+
+.map-sidebar .wanted-posters-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.map-sidebar .wanted-poster-mini .wanted-frame {
+  height: 74px;
+}
+
+.map-sidebar .wanted-poster-mini .wanted-portrait {
+  max-height: 66px;
+}
+
+.map-sidebar .fruits-grid,
+.map-sidebar .equip-bag-grid {
+  grid-template-columns: 1fr;
+  gap: 8px;
 }
 
 .panel-header {
@@ -3882,6 +3965,10 @@ button {
 
   .map-sidebar {
     display: none;
+  }
+
+  .map-action-dock {
+    display: grid;
   }
 
   .wanted-layout,

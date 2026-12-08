@@ -1,19 +1,15 @@
 import { ISLAND_LIST } from '../data/islands.js';
-import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
-import { FRUITS } from '../data/fruits.js';
-import { CONSUMABLES } from '../data/items.js';
+import { ENEMY_POOL } from '../data/characters.js';
 import { getAccessibleNodeIds } from '../core/map_gen.js';
-import { computeCrewSynergies, computeCharacterStats } from '../core/state.js';
 import {
   esc,
   formatBerries,
   formatBounty,
-  getTypeMeta,
   getPortraitAttrs,
   iconSvg,
-  mapSpriteSvg,
-  itemIconHtml
+  mapSpriteSvg
 } from './helpers.js';
+import { renderCrewView, renderBagView } from './crew_view.js';
 
 function getLeadEnemy(node, island) {
   if (!node) return null;
@@ -67,17 +63,10 @@ function getNodeDescription(node, island) {
   return '';
 }
 
-function getHpClass(ratio) {
-  if (ratio > 0.5) return 'hp-high';
-  if (ratio > 0.25) return 'hp-mid';
-  return 'hp-low';
-}
-
 export function renderMapView(container, run, state, actions) {
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const map = run.map;
   const accessibleIds = new Set(getAccessibleNodeIds(map, run.currentNodeId));
-  const synergies = computeCrewSynergies(run.crew, run.bench);
 
   // Mantem no selecionado apenas quando o jogador clicar explicitamente (sem auto-abrir ao carregar o mapa)
   let selectedId = state.selectedNodeId;
@@ -184,71 +173,6 @@ export function renderMapView(container, run, state, actions) {
     `;
   }).join('');
 
-  // Painel esquerdo: Bando ativo (clicavel para abrir modal da equipe)
-  const crewCards = (run.crew || []).map((member) => {
-    const tpl = CREW_POOL[member.charId];
-    const stats = computeCharacterStats(member, run.crew, run.bench);
-    const maxHp = Math.max(1, stats.maxHp);
-    const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
-    const typeMeta = getTypeMeta(tpl?.type || 'STR');
-    const fruitName = member.fruitId ? FRUITS[member.fruitId]?.name : null;
-
-    return `
-      <button type="button" class="side-crew-card side-crew-btn" data-open-crew="1">
-        <div class="side-crew-avatar">
-          <img class="side-crew-img" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.shortName || member.charId)}" />
-        </div>
-        <div class="side-crew-info">
-          <div class="side-crew-head">
-            <span class="side-crew-name">${esc(tpl?.shortName || member.charId)}</span>
-            <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
-          </div>
-          <div class="side-crew-sub">
-            <span>Nv. ${member.level}</span>
-            <span>HP ${member.hp}/${maxHp}</span>
-          </div>
-          <div class="hp-bar-track hp-bar-sm">
-            <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
-          </div>
-          ${fruitName ? `<div class="side-crew-fruit">${esc(fruitName)}</div>` : ''}
-        </div>
-      </button>
-    `;
-  }).join('');
-
-  // Painel direito: Sinergias + Bolsa rapida + Progresso das 3 Ilhas
-  const synergyItems = synergies.length > 0
-    ? synergies.map((s) => `
-        <div class="synergy-chip">
-          <div class="synergy-head-row">
-            <span class="synergy-name">${esc(s.name)}</span>
-            ${s.fromBench ? `<span class="synergy-bench-badge">(Convés)</span>` : ''}
-          </div>
-          <span class="synergy-desc">${esc(s.description)}</span>
-        </div>
-      `).join('')
-    : `<p class="muted-note">Recrute aliados com funções variadas para ativar sinergias de bordo.</p>`;
-
-  const bagEntries = Object.entries(run.bag?.consumables || {}).filter(([, qty]) => qty > 0);
-  const bagQuickHtml = bagEntries.length > 0
-    ? bagEntries.map(([itemId, qty]) => {
-        const item = CONSUMABLES[itemId];
-        if (!item) return '';
-        return `
-          <div class="quick-bag-row">
-            <div class="quick-bag-meta">
-              ${itemIconHtml('consumable', itemId, 20)}
-              <span class="quick-bag-name">${esc(item.name)}</span>
-              <span class="quick-bag-qty">x${qty}</span>
-            </div>
-            ${item.usableOutOfBattle
-              ? `<button type="button" class="btn btn-xs btn-gold" data-quick-use="${esc(itemId)}">Usar</button>`
-              : `<span class="quick-bag-tag">Em batalha</span>`}
-          </div>
-        `;
-      }).join('')
-    : `<p class="muted-note">Nenhum consumível na bolsa.</p>`;
-
   const islandProgressHtml = ISLAND_LIST.map((isl, idx) => {
     const done = idx < run.islandIndex;
     const current = idx === run.islandIndex;
@@ -277,10 +201,9 @@ export function renderMapView(container, run, state, actions) {
     <div class="map-layout">
       <aside class="map-sidebar map-sidebar-left pixel-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Bando Ativo (${crewCount}/4)</h2>
-          <button type="button" class="btn btn-xs btn-secondary" data-open-crew="1">Gerenciar</button>
+          <h2 class="panel-title">Bando (${crewCount}/4)</h2>
         </div>
-        <div class="side-crew-list">${crewCards}</div>
+        <div class="sidebar-crew-mount"></div>
       </aside>
 
       <section class="map-center-col">
@@ -324,19 +247,11 @@ export function renderMapView(container, run, state, actions) {
       </section>
 
       <aside class="map-sidebar map-sidebar-right">
-        <div class="pixel-panel">
+        <div class="pixel-panel sidebar-bag-panel">
           <div class="panel-header">
-            <h2 class="panel-title">Sinergias de Bordo</h2>
+            <h2 class="panel-title">Bolsa & Itens (${bagTotalCount})</h2>
           </div>
-          <div class="synergy-list">${synergyItems}</div>
-        </div>
-
-        <div class="pixel-panel">
-          <div class="panel-header">
-            <h2 class="panel-title">Bolsa Rápida</h2>
-            <button type="button" class="btn btn-xs btn-secondary" data-open-bag="1">Abrir</button>
-          </div>
-          <div class="quick-bag-list">${bagQuickHtml}</div>
+          <div class="sidebar-bag-mount"></div>
         </div>
 
         <div class="pixel-panel">
@@ -348,6 +263,28 @@ export function renderMapView(container, run, state, actions) {
       </aside>
     </div>
   `;
+
+  // Monta menus interativos de Bando (esquerda) e Bolsa/Itens (direita) no desktop
+  const crewMount = container.querySelector('.sidebar-crew-mount');
+  if (crewMount) {
+    renderCrewView(crewMount, run, state, {
+      onSave: actions.onSave,
+      onRefresh: actions.onRefresh
+    });
+  }
+
+  const bagMount = container.querySelector('.sidebar-bag-mount');
+  if (bagMount) {
+    renderBagView(bagMount, run, state, {
+      onSave: actions.onSave,
+      onRefresh: actions.onRefresh,
+      onGoMap: () => {},
+      onOpenCrewTab: (tab) => {
+        state.crewTab = tab;
+        actions.onRefresh();
+      }
+    });
+  }
 
   // Listeners dos nos (toggle no clique do icone; clicar fora fecha o popover)
   container.querySelectorAll('[data-node-id]').forEach((nodeEl) => {
