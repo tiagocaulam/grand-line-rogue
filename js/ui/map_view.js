@@ -77,13 +77,13 @@ export function renderMapView(container, run, state, actions) {
   const accessibleIds = new Set(getAccessibleNodeIds(map, run.currentNodeId));
   const synergies = computeCrewSynergies(run.crew, run.bench);
 
-  // Mantem no selecionado valido ou pre-seleciona o primeiro acessivel para facilitar clique rapido
+  // Mantem no selecionado apenas quando o jogador clicar explicitamente (sem auto-abrir ao carregar o mapa)
   let selectedId = state.selectedNodeId;
   if (!selectedId || !map.nodeById?.[selectedId]) {
-    selectedId = Array.from(accessibleIds)[0] || map.currentNodeId;
-    state.selectedNodeId = selectedId;
+    selectedId = null;
+    state.selectedNodeId = null;
   }
-  const selectedNode = map.nodeById?.[selectedId] || null;
+  const selectedNode = selectedId ? (map.nodeById?.[selectedId] || null) : null;
 
   // Linhas SVG entre nos conectados
   const edgeLines = [];
@@ -318,19 +318,33 @@ export function renderMapView(container, run, state, actions) {
     </div>
   `;
 
-  // Listeners dos nos
+  // Listeners dos nos (toggle no clique do icone; clicar fora fecha o popover)
   container.querySelectorAll('[data-node-id]').forEach((nodeEl) => {
     const nodeId = nodeEl.dataset.nodeId;
-    nodeEl.addEventListener('click', () => {
-      state.selectedNodeId = nodeId;
-      actions.onSelectNode(nodeId);
+    const triggerEl = nodeEl.querySelector('.map-node-trigger') || nodeEl;
+    triggerEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      state.selectedNodeId = state.selectedNodeId === nodeId ? null : nodeId;
+      actions.onSelectNode(state.selectedNodeId);
     });
-    nodeEl.addEventListener('dblclick', () => {
+    triggerEl.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
       if (accessibleIds.has(nodeId)) {
         actions.onEnterNode(nodeId);
       }
     });
   });
+
+  const mapBoardEl = container.querySelector('.map-board');
+  if (mapBoardEl) {
+    mapBoardEl.addEventListener('click', (e) => {
+      if (e.target.closest('.map-node')) return;
+      if (state.selectedNodeId !== null) {
+        state.selectedNodeId = null;
+        actions.onSelectNode(null);
+      }
+    });
+  }
 
   const enterBtn = container.querySelector('[data-enter-node]');
   if (enterBtn) {

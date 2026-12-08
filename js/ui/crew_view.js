@@ -375,44 +375,40 @@ export function renderCrewView(container, run, state, actions) {
       `;
     }).join('');
 
-    const individualBountiesHtml = allMembers.map((m) => {
+    const individualPostersHtml = allMembers.map((m) => {
       const tpl = CREW_POOL[m.charId];
-      const val = m.bounty > 0 ? formatBounty(m.bounty) : 'Sem recompensa ainda';
+      const val = m.bounty > 0 ? formatBounty(m.bounty) : '฿ 0';
       return `
-        <div class="wanted-member-row">
-          <div class="wanted-member-left">
-            <img class="wanted-member-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
-            <div>
-              <strong>${esc(tpl?.shortName || m.charId)}</strong>
-              <span>Nv. ${m.level} | ${esc(tpl?.role || 'Pirata')}</span>
-            </div>
+        <div class="wanted-poster wanted-poster-mini">
+          <div class="wanted-header">WANTED</div>
+          <div class="wanted-sub">DEAD OR ALIVE</div>
+          <div class="wanted-frame">
+            <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
           </div>
-          <strong class="wanted-member-bounty">${esc(val)}</strong>
+          <div class="wanted-name">${esc((tpl?.shortName || m.charId).toUpperCase())}</div>
+          <div class="wanted-crew-name">${esc(tpl?.role || 'Pirata')} Nv.${m.level}</div>
+          <div class="wanted-bounty">${esc(val)}</div>
         </div>
       `;
     }).join('');
 
     return `
-      <div class="wanted-layout">
-        <div class="wanted-poster">
-          <div class="wanted-header">WANTED</div>
-          <div class="wanted-sub">DEAD OR ALIVE</div>
-          <div class="wanted-frame">
-            <img class="wanted-portrait" ${getPortraitAttrs(capTpl?.images?.full || capTpl?.images?.thumb, capTpl?.name || 'Capitão', capTpl?.type)} alt="${esc(capTpl?.name || 'Capitão')}" />
+      <div class="wanted-layout-v2">
+        <div class="wanted-crew-total-banner pixel-panel">
+          <div>
+            <span class="wanted-total-kicker">${esc(crewTitle)} (${allMembers.length} piratas)</span>
+            <strong>Recompensa Total do Bando</strong>
           </div>
-          <div class="wanted-name">${esc((capTpl?.name || 'Capitão Pirata').toUpperCase())}</div>
-          <div class="wanted-crew-name">${esc(crewTitle)}</div>
-          <div class="wanted-bounty">${esc(formatBounty(run.bounty))}</div>
-          <div class="wanted-footer">EAST BLUE ROGUE MARINES</div>
+          <div class="wanted-total-amount">${esc(formatBounty(run.bounty))}</div>
+        </div>
+
+        <div class="wanted-posters-grid">
+          ${individualPostersHtml}
         </div>
 
         <div class="wanted-progress pixel-panel">
           <h2 class="section-title">Selos do East Blue</h2>
           <div class="wanted-stamps-list">${stamps}</div>
-
-          <h3 class="wanted-sub-heading">Recompensas Individuais do Bando</h3>
-          <div class="wanted-members-list">${individualBountiesHtml}</div>
-
           <div class="wanted-run-stats">
             <div><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
             <div><span>Chefes Derrotados</span><strong>${run.stats?.bossesDefeated || 0}/3</strong></div>
@@ -590,99 +586,212 @@ export function renderCrewView(container, run, state, actions) {
 
 export function renderBagView(container, run, state, actions) {
   const consumables = Object.entries(run.bag?.consumables || {}).filter(([, qty]) => qty > 0);
+  const bagEquips = run.bag?.equips || [];
+  const bagFruits = run.bag?.fruits || [];
   const allMembers = [...(run.crew || []), ...(run.bench || [])];
-  const pendingHealId = state.pendingBagItemId || null;
 
-  const consHtml = consumables.length > 0
-    ? consumables.map(([itemId, qty]) => {
-        const item = CONSUMABLES[itemId];
-        if (!item) return '';
-        const isPicking = pendingHealId === itemId;
-        return `
-          <article class="bag-item-card pixel-panel">
-            <div class="bag-item-top-row">
-              ${itemIconHtml('consumable', itemId, 28)}
-              <div class="bag-item-head">
-                <h3>${esc(item.name)}</h3>
-                <span class="qty-badge">x${qty}</span>
-              </div>
-            </div>
-            <p class="bag-item-desc">${esc(item.shortEffect)}</p>
-            <div class="bag-item-actions">
-              ${item.usableOutOfBattle
-                ? `<button type="button" class="btn btn-xs btn-gold" data-bag-use="${esc(itemId)}">${isPicking ? 'Cancelar' : 'Usar Agora'}</button>`
-                : `<span class="muted-tag">Uso apenas em combate</span>`
-              }
-            </div>
-            ${isPicking ? `
-              <div class="equip-picker-grid">
-                ${allMembers.map((m) => {
-                  const tpl = CREW_POOL[m.charId];
-                  const stats = computeCharacterStats(m, run.crew, run.bench);
-                  return `
-                    <button type="button" class="btn btn-xs btn-secondary" data-bag-target-item="${esc(itemId)}" data-bag-target-uid="${esc(m.uid)}">
-                      ${esc(tpl?.shortName || m.charId)} (${m.hp}/${stats.maxHp})
-                    </button>
-                  `;
-                }).join('')}
-              </div>
-            ` : ''}
-          </article>
-        `;
-      }).join('')
-    : `<div class="pixel-panel muted-box">Nenhum consumível na bolsa.</div>`;
+  // Valida slot selecionado para nao apontar para item consumido/removido
+  let sel = state.selectedBagSlot || null;
+  if (sel) {
+    if (sel.kind === 'consumable' && !(run.bag?.consumables?.[sel.id] > 0)) sel = null;
+    else if (sel.kind === 'equipment' && bagEquips[sel.index] !== sel.id) sel = null;
+    else if (sel.kind === 'fruit' && bagFruits[sel.index] !== sel.id) sel = null;
+    state.selectedBagSlot = sel;
+  }
+
+  const consSlots = consumables.map(([itemId, qty]) => {
+    const item = CONSUMABLES[itemId];
+    if (!item) return '';
+    const isSel = sel?.kind === 'consumable' && sel.id === itemId;
+    return `
+      <button
+        type="button"
+        class="bag-slot-btn ${isSel ? 'is-selected' : ''}"
+        data-bag-slot-kind="consumable"
+        data-bag-slot-id="${esc(itemId)}"
+        title="${esc(item.name)}"
+      >
+        <span class="bag-slot-badge">x${qty}</span>
+        ${itemIconHtml('consumable', itemId, 30)}
+        <span class="bag-slot-label">${esc(item.name)}</span>
+      </button>
+    `;
+  }).join('');
+
+  const equipSlots = bagEquips.map((equipId, idx) => {
+    const eq = EQUIPMENTS[equipId];
+    if (!eq) return '';
+    const isSel = sel?.kind === 'equipment' && sel.index === idx;
+    return `
+      <button
+        type="button"
+        class="bag-slot-btn ${isSel ? 'is-selected' : ''}"
+        data-bag-slot-kind="equipment"
+        data-bag-slot-id="${esc(equipId)}"
+        data-bag-slot-idx="${idx}"
+        title="${esc(eq.name)}"
+      >
+        <span class="bag-slot-badge rarity-tag-${esc(eq.rarity.toLowerCase())}">${esc(eq.rarity.slice(0, 3).toUpperCase())}</span>
+        ${itemIconHtml('equipment', equipId, 30)}
+        <span class="bag-slot-label">${esc(eq.name)}</span>
+      </button>
+    `;
+  }).join('');
+
+  const fruitSlots = bagFruits.map((fruitId, idx) => {
+    const fruit = FRUITS[fruitId];
+    if (!fruit) return '';
+    const isSel = sel?.kind === 'fruit' && sel.index === idx;
+    return `
+      <button
+        type="button"
+        class="bag-slot-btn is-fruit-slot ${isSel ? 'is-selected' : ''}"
+        data-bag-slot-kind="fruit"
+        data-bag-slot-id="${esc(fruitId)}"
+        data-bag-slot-idx="${idx}"
+        title="${esc(fruit.name)}"
+      >
+        <span class="bag-slot-badge rarity-tag-${esc(fruit.rarity.toLowerCase())}">${esc(fruit.category.slice(0, 4).toUpperCase())}</span>
+        ${itemIconHtml('fruit', fruitId, 32)}
+        <span class="bag-slot-label">${esc(fruit.name)}</span>
+      </button>
+    `;
+  }).join('');
+
+  let inspectHtml = '';
+  if (sel?.kind === 'consumable') {
+    const item = CONSUMABLES[sel.id];
+    const qty = run.bag?.consumables?.[sel.id] || 0;
+    inspectHtml = `
+      <div class="bag-inspect-panel pixel-panel">
+        <div class="bag-inspect-head">
+          ${itemIconHtml('consumable', sel.id, 30)}
+          <div class="bag-inspect-meta">
+            <strong>${esc(item.name)} (x${qty})</strong>
+            <p>${esc(item.shortEffect)}</p>
+          </div>
+        </div>
+        <div class="bag-inspect-actions">
+          ${item.usableOutOfBattle
+            ? (item.effect?.target === 'party'
+                ? `<button type="button" class="btn btn-xs btn-gold" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>`
+                : allMembers.map((m) => {
+                    const tpl = CREW_POOL[m.charId];
+                    const stats = computeCharacterStats(m, run.crew, run.bench);
+                    return `
+                      <button type="button" class="btn btn-xs btn-secondary" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(m.uid)}">
+                        ${esc(tpl?.shortName || m.charId)} (${m.hp}/${stats.maxHp})
+                      </button>
+                    `;
+                  }).join(''))
+            : `<span class="muted-tag">Uso exclusivo durante combates.</span>`
+          }
+        </div>
+      </div>
+    `;
+  } else if (sel?.kind === 'equipment') {
+    const eq = EQUIPMENTS[sel.id];
+    inspectHtml = `
+      <div class="bag-inspect-panel pixel-panel">
+        <div class="bag-inspect-head">
+          ${itemIconHtml('equipment', sel.id, 30)}
+          <div class="bag-inspect-meta">
+            <strong>${esc(eq.name)} (${esc(eq.rarity)})</strong>
+            <p>${esc(eq.shortEffect)}</p>
+            ${eq.classBonusText ? `<span class="equip-affinity-note">${esc(eq.classBonusText)}</span>` : ''}
+          </div>
+        </div>
+        <div class="bag-inspect-actions">
+          ${allMembers.map((m) => {
+            const tpl = CREW_POOL[m.charId];
+            const isAffinity = isEquipAffinityMatch(m.charId, eq);
+            return `
+              <button type="button" class="btn btn-xs ${isAffinity ? 'btn-affinity-pick' : 'btn-secondary'}" data-bag-equip-idx="${sel.index}" data-bag-equip-uid="${esc(m.uid)}">
+                <span>Equipar em ${esc(tpl?.shortName || m.charId)}</span>
+                ${isAffinity ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  } else if (sel?.kind === 'fruit') {
+    const fruit = FRUITS[sel.id];
+    inspectHtml = `
+      <div class="bag-inspect-panel pixel-panel">
+        <div class="bag-inspect-head">
+          ${itemIconHtml('fruit', sel.id, 32)}
+          <div class="bag-inspect-meta">
+            <strong>${esc(fruit.name)} (${esc(fruit.category)})</strong>
+            <p>${esc(fruit.shortEffect)}</p>
+          </div>
+        </div>
+        <div class="bag-inspect-actions">
+          ${allMembers.map((m) => {
+            const tpl = CREW_POOL[m.charId];
+            const check = canEatFruit(m);
+            return `
+              <button type="button" class="btn btn-xs ${check.ok ? 'btn-gold' : 'btn-secondary'}" data-bag-fruit-idx="${sel.index}" data-bag-fruit-uid="${esc(m.uid)}" ${check.ok ? '' : 'disabled'}>
+                ${check.ok ? `Dar para ${esc(tpl?.shortName || m.charId)}` : `${esc(tpl?.shortName || m.charId)} (Já tem fruta)`}
+              </button>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  }
 
   container.innerHTML = `
     <div class="bag-screen">
-      <section class="crew-section">
-        <h2 class="section-title">Suprimentos & Consumíveis</h2>
-        <div class="bag-cards-grid">${consHtml}</div>
+      <section class="bag-section-compact">
+        <h2 class="bag-section-title">Suprimentos (${consumables.reduce((s, [, q]) => s + q, 0)})</h2>
+        ${consumables.length > 0
+          ? `<div class="bag-icon-grid">${consSlots}</div>`
+          : `<p class="muted-note">Nenhum consumível na mochila.</p>`}
       </section>
 
-      <section class="bag-shortcuts-row">
-        <div class="pixel-panel bag-shortcut-card">
-          <h3>Akuma no Mi Guardadas: ${(run.bag?.fruits || []).length}</h3>
-          <p>Gerencie frutas e escolha quem vai comer na aba de Akuma no Mi.</p>
-          <button type="button" class="btn btn-xs btn-gold" data-open-crew-tab="fruits">Abrir Akuma no Mi</button>
-        </div>
-        <div class="pixel-panel bag-shortcut-card">
-          <h3>Equipamentos Guardados: ${(run.bag?.equips || []).length}</h3>
-          <p>Equipe espadas, roupas e acessórios nos seus tripulantes.</p>
-          <button type="button" class="btn btn-xs btn-gold" data-open-crew-tab="equips">Abrir Equipamentos</button>
-        </div>
+      <section class="bag-section-compact">
+        <h2 class="bag-section-title">Equipamentos (${bagEquips.length})</h2>
+        ${bagEquips.length > 0
+          ? `<div class="bag-icon-grid">${equipSlots}</div>`
+          : `<p class="muted-note">Nenhum equipamento guardado.</p>`}
       </section>
+
+      <section class="bag-section-compact">
+        <h2 class="bag-section-title">Akuma no Mi (${bagFruits.length})</h2>
+        ${bagFruits.length > 0
+          ? `<div class="bag-icon-grid">${fruitSlots}</div>`
+          : `<p class="muted-note">Nenhuma Akuma no Mi guardada.</p>`}
+      </section>
+
+      ${inspectHtml || `<p class="muted-note">Toque em qualquer ícone acima para usar, equipar ou comer.</p>`}
     </div>
   `;
 
-  container.querySelectorAll('[data-open-crew-tab]').forEach((btn) => {
+  container.querySelectorAll('[data-bag-slot-kind]').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClick();
-      actions.onOpenCrewTab(btn.dataset.openCrewTab);
+      const kind = btn.dataset.bagSlotKind;
+      const id = btn.dataset.bagSlotId;
+      const index = btn.dataset.bagSlotIdx !== undefined ? Number(btn.dataset.bagSlotIdx) : null;
+      const same = sel && sel.kind === kind && sel.id === id && sel.index === index;
+      state.selectedBagSlot = same ? null : { kind, id, index };
+      actions.onRefresh();
     });
   });
 
-  container.querySelectorAll('[data-bag-use]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const itemId = btn.dataset.bagUse;
-      const item = CONSUMABLES[itemId];
-      if (!item) return;
-      if (item.effect?.target === 'party') {
-        const res = useConsumableOutOfBattle(run, itemId, null);
-        state.pendingBagItemId = null;
-        if (res.ok) {
-          playHeal();
-          actions.onSave();
-          showToast(`${item.name} utilizado em todo o bando!`, 'success');
-        } else {
-          showToast(res.reason, 'error');
-        }
-        actions.onRefresh();
-      } else {
-        playClick();
-        state.pendingBagItemId = state.pendingBagItemId === itemId ? null : itemId;
-        actions.onRefresh();
-      }
-    });
+  container.querySelector('[data-bag-party-use]')?.addEventListener('click', (e) => {
+    const itemId = e.currentTarget.dataset.bagPartyUse;
+    const item = CONSUMABLES[itemId];
+    const res = useConsumableOutOfBattle(run, itemId, null);
+    if (res.ok) {
+      playHeal();
+      actions.onSave();
+      showToast(`${item?.name || 'Item'} utilizado em todo o bando!`, 'success');
+    } else {
+      showToast(res.reason, 'error');
+    }
+    actions.onRefresh();
   });
 
   container.querySelectorAll('[data-bag-target-uid]').forEach((btn) => {
@@ -690,11 +799,48 @@ export function renderBagView(container, run, state, actions) {
       const itemId = btn.dataset.bagTargetItem;
       const uid = btn.dataset.bagTargetUid;
       const res = useConsumableOutOfBattle(run, itemId, uid);
-      state.pendingBagItemId = null;
       if (res.ok) {
         playHeal();
         actions.onSave();
         showToast('Tripulante recuperado!', 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-bag-equip-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.bagEquipIdx);
+      const uid = btn.dataset.bagEquipUid;
+      const equipId = run.bag?.equips?.[idx];
+      if (!equipId) return;
+      const res = equipItemToMember(run, uid, equipId);
+      state.selectedBagSlot = null;
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        showToast(`${EQUIPMENTS[equipId]?.name} equipado!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-bag-fruit-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.bagFruitIdx);
+      const uid = btn.dataset.bagFruitUid;
+      const fruitId = run.bag?.fruits?.[idx];
+      if (!fruitId) return;
+      const res = eatDevilFruit(run, uid, fruitId);
+      state.selectedBagSlot = null;
+      if (res.ok) {
+        playSpecial();
+        actions.onSave();
+        showToast(`${CREW_POOL[res.member.charId]?.shortName} comeu a ${res.fruit.name}!`, 'success');
       } else {
         showToast(res.reason, 'error');
       }

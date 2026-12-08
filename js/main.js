@@ -69,7 +69,8 @@ const appState = {
   swapSourceUid: null,
   fruitPickerIndex: null,
   equipPickerIndex: null,
-  pendingBagItemId: null
+  pendingBagItemId: null,
+  selectedBagSlot: null
 };
 
 function renderBountyRankBoard(rankList, highlightRunId = null, title = 'Mural de Recompensas (Top 10)') {
@@ -183,19 +184,21 @@ function renderTopBar() {
         <nav class="top-bar-nav" aria-label="Navegação principal">
           <button type="button" class="btn btn-xs ${appState.activeModal === 'crew' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="crew">
             ${iconSvg('crew', 15)}
-            <span>Bando (${crewCount}/4)</span>
+            <span class="hide-xs">Bando</span>
+            <span class="nav-count-badge">${crewCount}/4</span>
           </button>
-          <button type="button" class="btn btn-xs ${appState.activeModal === 'bag' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="bag">
+          <button type="button" class="btn btn-xs ${appState.activeModal === 'bag' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="bag" aria-label="Mochila (${bagCount})">
             ${iconSvg('bag', 15)}
-            <span>Bolsa (${bagCount})</span>
+            <span class="hide-xs">Bolsa</span>
+            <span class="nav-count-badge">${bagCount}</span>
           </button>
           <button type="button" class="btn btn-xs btn-icon ${muted ? 'btn-secondary' : 'btn-gold'}" data-toggle-sound="1" title="${muted ? 'Ativar Som' : 'Silenciar Som'}" aria-label="${muted ? 'Ativar Som' : 'Silenciar Som'}">
             ${iconSvg(muted ? 'sound_off' : 'sound_on', 15)}
             <span class="hide-xs">${muted ? 'Mudo' : 'Som'}</span>
           </button>
-          <button type="button" class="btn btn-xs btn-danger" data-new-run="1">
+          <button type="button" class="btn btn-xs btn-danger" data-new-run="1" title="Nova Run" aria-label="Nova Run">
             ${iconSvg('restart', 15)}
-            <span>Nova Run</span>
+            <span class="hide-xs">Nova Run</span>
           </button>
         </nav>
       </div>
@@ -235,43 +238,36 @@ function renderHomeView(container) {
 
     return `
       <article class="starter-card pixel-panel">
-        <div class="starter-portrait-stage">
-          <img class="starter-portrait" ${getPortraitAttrs(tpl.images?.full || tpl.images?.thumb, tpl.name, tpl.type)} alt="${esc(tpl.name)}" />
+        <div class="starter-avatar-stage">
+          <div class="starter-avatar-box">
+            <img class="starter-avatar-img" ${getPortraitAttrs(tpl.images?.thumb || tpl.images?.full, tpl.shortName, tpl.type)} alt="${esc(tpl.shortName)}" />
+          </div>
+          <span class="type-pill type-pill-xs starter-type-badge" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
         </div>
 
         <div class="starter-body">
-          <div class="starter-title-row">
-            <h2 class="starter-name">${esc(tpl.name)}</h2>
-            <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
-          </div>
+          <h2 class="starter-name">${esc(tpl.shortName)}</h2>
+          <div class="starter-role-line">${esc(tpl.className)}</div>
 
-          <div class="starter-role-row">
-            <span class="role-pill">${esc(tpl.role)}</span>
-            <span class="starter-class">${esc(tpl.className)}</span>
-          </div>
-
-          <div class="starter-stats-mini">
-            <div><span>HP</span><strong>${stats.maxHp}</strong></div>
-            <div><span>ATQ</span><strong>${stats.atk}</strong></div>
-            <div><span>DEF</span><strong>${stats.def}</strong></div>
-            <div><span>VEL</span><strong>${stats.spd}</strong></div>
+          <div class="starter-stats-vertical">
+            <div class="starter-stat-row"><span>HP</span><strong>${stats.maxHp}</strong></div>
+            <div class="starter-stat-row"><span>ATQ</span><strong>${stats.atk}</strong></div>
+            <div class="starter-stat-row"><span>DEF</span><strong>${stats.def}</strong></div>
+            <div class="starter-stat-row"><span>VEL</span><strong>${stats.spd}</strong></div>
           </div>
 
           <div class="starter-special-box">
-            <div class="starter-special-head">
-              <span>Técnica Especial</span>
-              <span>${esc(getDmgKindLabel(tpl.specialMove.dmgKind))}</span>
-            </div>
+            <span class="starter-special-kicker">${esc(getDmgKindLabel(tpl.specialMove.dmgKind))}</span>
             <strong>${esc(tpl.specialMove.name)}</strong>
           </div>
 
-          <div class="recruit-fruit-tag ${nativeFruit ? 'has-fruit' : 'free-slot'}">
-            ${iconSvg('fruit', 14)}
-            <span>${nativeFruit ? `Nativa: ${esc(nativeFruit.name)}` : 'Slot Akuma no Mi Livre'}</span>
+          <div class="starter-fruit-line ${nativeFruit ? 'has-fruit' : 'free-slot'}">
+            ${iconSvg('fruit', 12)}
+            <span>${nativeFruit ? esc(nativeFruit.name) : 'Slot Fruta Livre'}</span>
           </div>
 
-          <button type="button" class="btn btn-gold btn-block" data-start-captain="${esc(charId)}">
-            Zarpar como Capitão!
+          <button type="button" class="btn btn-gold btn-xs btn-block" data-start-captain="${esc(charId)}">
+            Zarpar
           </button>
         </div>
       </article>
@@ -658,56 +654,54 @@ function renderCampaignVictoryView(container, run) {
     ? 'Bando do Chapéu de Palha'
     : `Bando de ${capTpl?.shortName || 'Piratas'}`;
 
+  const individualPostersHtml = allCrew.map((m) => {
+    const tpl = CREW_POOL[m.charId];
+    return `
+      <div class="wanted-poster wanted-poster-mini">
+        <div class="wanted-header">WANTED</div>
+        <div class="wanted-sub">DEAD OR ALIVE</div>
+        <div class="wanted-frame">
+          <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+        </div>
+        <div class="wanted-name">${esc((tpl?.shortName || m.charId).toUpperCase())}</div>
+        <div class="wanted-crew-name">${esc(tpl?.role || 'Pirata')} Nv.${m.level}</div>
+        <div class="wanted-bounty">${esc(formatBounty(m.bounty))}</div>
+      </div>
+    `;
+  }).join('');
+
   container.innerHTML = `
     <div class="victory-screen campaign-victory-screen">
       <div class="campaign-hero-card pixel-panel">
         <div class="victory-kicker">Campanha Completa</div>
         <h1 class="pixel-yellow-title">Conquista do East Blue!</h1>
         <p class="victory-desc">
-          Morgan, Buggy e o Capitão Kuro caíram diante do seu bando! O navio agora está pronto para cruzar a Reverse Mountain rumo à Grand Line.
+          Morgan, Buggy e o Capitão Kuro caíram diante do ${esc(crewTitle)}! O navio agora está pronto para cruzar a Reverse Mountain rumo à Grand Line.
         </p>
 
-        <div class="campaign-grid">
-          <div class="wanted-poster">
-            <div class="wanted-header">WANTED</div>
-            <div class="wanted-sub">DEAD OR ALIVE</div>
-            <div class="wanted-frame">
-              <img class="wanted-portrait" ${getPortraitAttrs(capTpl?.images?.full || capTpl?.images?.thumb, capTpl?.name || 'Capitão', capTpl?.type)} alt="${esc(capTpl?.name || 'Capitão')}" />
-            </div>
-            <div class="wanted-name">${esc((capTpl?.name || 'Capitão Pirata').toUpperCase())}</div>
-            <div class="wanted-crew-name">${esc(crewTitle)}</div>
-            <div class="wanted-bounty">${esc(formatBounty(run.bounty))}</div>
-            <div class="wanted-footer">HERÓIS DO EAST BLUE</div>
+        <div class="wanted-crew-total-banner">
+          <div>
+            <span class="wanted-total-kicker">${esc(crewTitle)}</span>
+            <strong>Recompensa Total do Bando</strong>
           </div>
-
-          <div class="campaign-stats-col">
-            <div class="campaign-stats-grid">
-              <div class="stat-tile"><span>Recompensa Final</span><strong>${esc(formatBounty(run.bounty))}</strong></div>
-              <div class="stat-tile"><span>Berries Restantes</span><strong>${esc(formatBerries(run.berries))}</strong></div>
-              <div class="stat-tile"><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
-              <div class="stat-tile"><span>Dano Total Causado</span><strong>${run.stats?.totalDamage || 0}</strong></div>
-            </div>
-
-            <div class="campaign-crew-box">
-              <h3>Tripulação Campeã (${allCrew.length})</h3>
-              <div class="victory-crew-row">
-                ${allCrew.map((m) => {
-                  const tpl = CREW_POOL[m.charId];
-                  return `
-                    <div class="victory-crew-chip">
-                      <img ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
-                      <span>${esc(tpl?.shortName || m.charId)} Nv.${m.level} (${esc(formatBounty(m.bounty))})</span>
-                    </div>
-                  `;
-                }).join('')}
-              </div>
-            </div>
-
-            <button type="button" class="btn btn-gold btn-block" data-campaign-restart="1">
-              Nova Aventura
-            </button>
-          </div>
+          <div class="wanted-total-amount">${esc(formatBounty(run.bounty))}</div>
         </div>
+
+        <div class="campaign-stats-grid">
+          <div class="stat-tile"><span>Recompensa Total</span><strong>${esc(formatBounty(run.bounty))}</strong></div>
+          <div class="stat-tile"><span>Berries Restantes</span><strong>${esc(formatBerries(run.berries))}</strong></div>
+          <div class="stat-tile"><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
+          <div class="stat-tile"><span>Dano Total</span><strong>${run.stats?.totalDamage || 0}</strong></div>
+        </div>
+
+        <div class="campaign-posters-section">
+          <h3>Cartazes Individuais da Tripulação (${allCrew.length})</h3>
+          <div class="wanted-posters-grid">${individualPostersHtml}</div>
+        </div>
+
+        <button type="button" class="btn btn-gold btn-block" data-campaign-restart="1">
+          Nova Aventura
+        </button>
       </div>
 
       ${renderBountyRankBoard(rankList, run.runId)}

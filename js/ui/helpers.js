@@ -148,7 +148,7 @@ export function iconSvg(name, size = 18) {
     case 'crew':
       return `<svg ${common}><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`;
     case 'bag':
-      return `<svg ${common}><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/><line x1="9" y1="12" x2="15" y2="12"/></svg>`;
+      return `<svg ${common}><path d="M5 9a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9z"/><path d="M9 5V3.5a1.5 1.5 0 0 1 3 0V5"/><path d="M8 13h8v5H8z"/><line x1="10" y1="13" x2="14" y2="13"/></svg>`;
     case 'sound_on':
       return `<svg ${common}><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`;
     case 'sound_off':
