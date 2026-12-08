@@ -1,0 +1,1015 @@
+import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
+import { FRUITS } from '../data/fruits.js';
+import { CONSUMABLES, EQUIPMENT_LIST } from '../data/items.js';
+import { ISLAND_LIST } from '../data/islands.js';
+import { computeCharacterStats, computeCrewSynergies, grantXpToCrew } from '../core/state.js';
+
+const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
+
+let battleUidCounter = 1;
+
+function nextBattleUid(prefix) {
+  battleUidCounter += 1;
+  return `${prefix}_${battleUidCounter}`;
+}
+
+function clamp(val, min, max) {
+  return Math.max(min, Math.min(max, val));
+}
+
+function getRng(battle) {
+  return typeof battle?.rng === 'function' ? battle.rng : Math.random;
+}
+
+/**
+ * Multiplicador de tipo elemental (OPTC).
+ * STR > DEX > QCK > STR (1.25 / 0.85); PSY <-> INT (1.20); neutro 1.0.
+ */
+export function getTypeMultiplier(atkType, defType) {
+  if (!atkType || !defType) return 1.0;
+  if (
+    (atkType === 'STR' && defType === 'DEX') ||
+    (atkType === 'DEX' && defType === 'QCK') ||
+    (atkType === 'QCK' && defType === 'STR')
+  ) {
+    return 1.25;
+  }
+  if (
+    (atkType === 'DEX' && defType === 'STR') ||
+    (atkType === 'QCK' && defType === 'DEX') ||
+    (atkType === 'STR' && defType === 'QCK')
+  ) {
+    return 0.85;
+  }
+  if (
+    (atkType === 'PSY' && defType === 'INT') ||
+    (atkType === 'INT' && defType === 'PSY')
+  ) {
+    return 1.20;
+  }
+  return 1.0;
+}
+
+function getEffectiveSpd(unit) {
+  let spd = unit.spd * (1 + (unit.tempSpdBonus || 0));
+  if (unit.statuses?.slow > 0 || unit.statuses?.chill > 0) {
+    spd *= 0.72;
+  }
+  return Math.max(1, spd);
+}
+
+function buildCombatantFromAlly(member, synergies) {
+  const tpl = CREW_POOL[member.charId];
+  const stats = computeCharacterStats(member, { synergies });
+  const fp = stats.fruit?.passive || {};
+  const maxHp = stats.maxHp;
+  const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
+
+  return {
+    uid: member.uid,
+    charId: member.charId,
+    name: tpl?.name || member.charId,
+    shortName: tpl?.shortName || member.charId,
+    side: 'ally',
+    type: tpl?.type || 'STR',
+    role: tpl?.role || 'Lutador',
+    level: member.level || 1,
+    hp: clamp(member.hp, 1, maxHp),
+    maxHp,
+    shield: startShield,
+    atk: stats.atk,
+    def: stats.def,
+    spd: stats.spd,
+    wil: stats.wil,
+    critChance: stats.critChance,
+    evasion: stats.evasion,
+    will: 15,
+    fruitId: member.fruitId || null,
+    equipId: member.equipId || null,
+    hasHaki: stats.hasHaki,
+    seastoneAttack: stats.seastoneAttack,
+    berryBonus: stats.berryBonus,
+    skillPowerBonus: stats.skillPowerBonus,
+    splashPct: stats.splashPct,
+    dmgKind: stats.dmgKind,
+    logiaDodge: fp.logiaDodge || 0,
+    slashResist: fp.slashResist || 0,
+    impactResist: fp.impactResist || 0,
+    electricResist: fp.electricResist || 0,
+    thornsPct: fp.thornsPct || 0,
+    revivePct: fp.revivePct || 0,
+    regenPct: fp.regenPct || 0,
+    nullifyEnemyFruit: Boolean(fp.nullifyEnemyFruit),
+    damageTakenMult: fp.damageTakenMult || 1.0,
+    revivedOnce: false,
+    basicMove: tpl?.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
+    specialMove:
+      member.fruitId && member.fruitId !== tpl?.nativeFruitId && stats.fruit?.specialMove
+        ? stats.fruit.specialMove
+        : tpl?.specialMove || stats.fruit?.specialMove || { name: 'Tecnica Especial', dmgKind: 'impact', power: 1.5, target: 'single' },
+    images: tpl?.images || null,
+    statuses: {},
+    tempAtkBonus: 0,
+    tempDefBonus: 0,
+    tempSpdBonus: 0,
+    tempBuffTurns: 0
+  };
+}
+
+function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false) {
+  if (typeof opts.enemyLevel === 'number') {
+    return Math.max(1, Math.round(opts.enemyLevel));
+  }
+  const island = ISLAND_LIST[clamp(islandIndex, 0, ISLAND_LIST.length - 1)];
+  const [minLvl, maxLvl] = island?.levelRange || [1, 4];
+  const tier = opts.tier || tpl.tier || 'common';
+  if (tpl.isBoss) return Math.min(maxLvl, minLvl + 2);
+  if (hasBossInEncounter) return minLvl;
+  if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1);
+  return minLvl;
+}
+
+function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = false) {
+  const enemyId = typeof spec === 'string' ? spec : spec.id;
+  const tpl = ENEMY_POOL[enemyId];
+  if (!tpl) {
+    throw new Error(`Inimigo desconhecido: ${enemyId}`);
+  }
+  const level = typeof spec === 'object' && spec.level ? spec.level : resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter);
+  const fruitId = (typeof spec === 'object' && spec.fruitId !== undefined) ? spec.fruitId : (tpl.nativeFruitId || null);
+  const equipId = (typeof spec === 'object' && spec.equipId) ? spec.equipId : null;
+
+  const stats = computeCharacterStats({ charId: enemyId, level, fruitId, equipId });
+  const fp = stats.fruit?.passive || {};
+  const maxHp = stats.maxHp;
+  const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
+
+  return {
+    uid: nextBattleUid(`enemy_${enemyId}`),
+    charId: enemyId,
+    name: tpl.name,
+    shortName: tpl.shortName || tpl.name,
+    side: 'enemy',
+    type: tpl.type || 'STR',
+    tier: tpl.tier || 'common',
+    isElite: Boolean(tpl.isElite),
+    isBoss: Boolean(tpl.isBoss),
+    level,
+    hp: maxHp,
+    maxHp,
+    shield: startShield,
+    atk: stats.atk,
+    def: stats.def,
+    spd: stats.spd,
+    wil: stats.wil,
+    critChance: stats.critChance,
+    evasion: stats.evasion,
+    will: 10,
+    fruitId,
+    equipId,
+    hasHaki: stats.hasHaki,
+    seastoneAttack: stats.seastoneAttack,
+    berryBonus: 0,
+    skillPowerBonus: stats.skillPowerBonus,
+    splashPct: stats.splashPct,
+    dmgKind: stats.dmgKind,
+    logiaDodge: fp.logiaDodge || 0,
+    slashResist: fp.slashResist || 0,
+    impactResist: fp.impactResist || 0,
+    electricResist: fp.electricResist || 0,
+    thornsPct: fp.thornsPct || 0,
+    revivePct: fp.revivePct || 0,
+    regenPct: fp.regenPct || 0,
+    nullifyEnemyFruit: Boolean(fp.nullifyEnemyFruit),
+    damageTakenMult: fp.damageTakenMult || 1.0,
+    revivedOnce: false,
+    basicMove: tpl.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
+    specialMove: tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' },
+    images: tpl.images || null,
+    rewardBerries: Math.round((tpl.rewardBerries || 30) * (1 + (level - 1) * 0.08)),
+    rewardXp: Math.round((tpl.rewardXp || 20) * (1 + (level - 1) * 0.1)),
+    rewardBounty: tpl.rewardBounty || 20000,
+    statuses: {},
+    tempAtkBonus: 0,
+    tempDefBonus: 0,
+    tempSpdBonus: 0,
+    tempBuffTurns: 0
+  };
+}
+
+function buildTurnQueue(battle) {
+  const alive = [...battle.allies, ...battle.enemies].filter((u) => u.hp > 0);
+  alive.sort((a, b) => {
+    const diff = getEffectiveSpd(b) - getEffectiveSpd(a);
+    if (Math.abs(diff) > 0.001) return diff;
+    if (a.side !== b.side) return a.side === 'ally' ? -1 : 1;
+    return a.uid.localeCompare(b.uid);
+  });
+  return alive.map((u) => u.uid);
+}
+
+function findCombatant(battle, uid) {
+  return battle.allies.find((u) => u.uid === uid) || battle.enemies.find((u) => u.uid === uid) || null;
+}
+
+function checkBattleOutcome(battle) {
+  const alliesAlive = battle.allies.some((u) => u.hp > 0);
+  const enemiesAlive = battle.enemies.some((u) => u.hp > 0);
+  if (!enemiesAlive) {
+    battle.status = 'victory';
+    battle.winner = 'allies';
+    return true;
+  }
+  if (!alliesAlive) {
+    battle.status = 'defeat';
+    battle.winner = 'enemies';
+    return true;
+  }
+  return false;
+}
+
+function ensureQueueReady(battle) {
+  if (battle.status !== 'ongoing') return;
+  battle.turnQueue = battle.turnQueue.filter((uid) => {
+    const u = findCombatant(battle, uid);
+    return u && u.hp > 0;
+  });
+  if (battle.turnQueue.length === 0) {
+    battle.turnCount += 1;
+    battle.turnQueue = buildTurnQueue(battle);
+  }
+}
+
+function popNextActor(battle) {
+  while (battle.status === 'ongoing') {
+    if (battle.turnQueue.length === 0) {
+      battle.turnCount += 1;
+      battle.turnQueue = buildTurnQueue(battle);
+      if (battle.turnQueue.length === 0) return null;
+    }
+    const uid = battle.turnQueue.shift();
+    const unit = findCombatant(battle, uid);
+    if (unit && unit.hp > 0) {
+      return unit;
+    }
+  }
+  return null;
+}
+
+function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, isSplash = false) {
+  const tags = [];
+  const typeMult = getTypeMultiplier(actor.type, target.type);
+  const nullifyTargetFruit = Boolean(actor.fruitId === 'yami_yami' || actor.nullifyEnemyFruit);
+
+  const rawAtk = actor.atk * (1 + (actor.tempAtkBonus || 0));
+  const rawDef = target.def * (1 + (target.tempDefBonus || 0));
+  let dmg = Math.max(4, rawAtk * powerMult * (100 / (100 + rawDef * 2.2)));
+  dmg *= typeMult;
+
+  let crit = false;
+  if (!isSplash && rng() < actor.critChance) {
+    crit = true;
+    dmg *= 1.5;
+  }
+
+  dmg *= 0.93 + rng() * 0.14;
+
+  // Pedra do Mar (Kairoseki) causa +30% de dano contra usuarios de Akuma no Mi
+  if (actor.seastoneAttack && target.fruitId) {
+    dmg *= 1.30;
+    tags.push('KAIROSEKI');
+  }
+
+  // Checagem de intangibilidade Logia (Mera Mera)
+  if (
+    !isSplash &&
+    !nullifyTargetFruit &&
+    !actor.hasHaki &&
+    !actor.seastoneAttack &&
+    target.logiaDodge > 0 &&
+    rng() < target.logiaDodge
+  ) {
+    battle.log.push(`${target.shortName} dissipou o golpe em chamas (Logia)!`);
+    return {
+      targetUid: target.uid,
+      damage: 0,
+      blocked: 0,
+      dodged: false,
+      logiaImmune: true,
+      crit: false,
+      typeMult,
+      isKill: false,
+      revived: false,
+      statusApplied: null,
+      tags: ['INTANGIVEL LOGIA']
+    };
+  }
+
+  // Esquiva normal
+  if (!isSplash && rng() < target.evasion) {
+    battle.log.push(`${target.shortName} desviou do ataque de ${actor.shortName}!`);
+    return {
+      targetUid: target.uid,
+      damage: 0,
+      blocked: 0,
+      dodged: true,
+      logiaImmune: false,
+      crit: false,
+      typeMult,
+      isKill: false,
+      revived: false,
+      statusApplied: null,
+      tags: ['ESQUIVA']
+    };
+  }
+
+  // Passivas defensivas de Akuma no Mi (anuladas se atacante tiver Yami Yami)
+  if (!nullifyTargetFruit) {
+    if (dmgKind === 'slash' && target.slashResist > 0) {
+      dmg *= 1 - target.slashResist;
+      if (target.fruitId === 'bara_bara') {
+        tags.push('IMUNE BARA BARA!');
+      }
+    }
+    if (dmgKind === 'impact' && target.impactResist > 0) {
+      dmg *= 1 - target.impactResist;
+    }
+    if ((dmgKind === 'electric' || dmgKind === 'elemental') && target.electricResist > 0) {
+      dmg *= 1 - target.electricResist;
+      tags.push('ISOLANTE');
+    }
+  } else if (target.fruitId) {
+    tags.push('YAMI ANULA');
+  }
+
+  // Desvantagem da Yami Yami: sofre dano ampliado
+  if (target.damageTakenMult > 1) {
+    dmg *= target.damageTakenMult;
+  }
+
+  let finalDamage = Math.max(0, Math.round(dmg));
+  if (finalDamage === 0 && !(dmgKind === 'electric' && target.electricResist >= 1 && !nullifyTargetFruit)) {
+    finalDamage = 1;
+  }
+
+  let blocked = 0;
+  let hpDamage = finalDamage;
+  if (target.shield > 0 && hpDamage > 0) {
+    blocked = Math.min(target.shield, hpDamage);
+    target.shield -= blocked;
+    hpDamage -= blocked;
+  }
+
+  target.hp = Math.max(0, target.hp - hpDamage);
+
+  if (actor.side === 'ally') {
+    battle.totalAllyDamage += finalDamage;
+  }
+
+  // Acorda alvo em sono ao sofrer dano
+  if (hpDamage > 0 && target.statuses.sleep > 0) {
+    delete target.statuses.sleep;
+    tags.push('ACORDOU');
+  }
+
+  // Ganho de vontade ao receber golpe (menor em inimigos para evitar spam de AoE)
+  if (target.hp > 0 && hpDamage > 0) {
+    const hitWill = target.side === 'enemy' ? 6 : 10;
+    target.will = Math.min(100, target.will + hitWill);
+  }
+
+  // Toge Toge: reflete dano fisico
+  if (
+    !isSplash &&
+    !nullifyTargetFruit &&
+    target.thornsPct > 0 &&
+    PHYSICAL_KINDS.has(dmgKind) &&
+    finalDamage > 0 &&
+    actor.hp > 0
+  ) {
+    const reflected = Math.max(1, Math.round(finalDamage * target.thornsPct));
+    actor.hp = Math.max(0, actor.hp - reflected);
+    tags.push(`ESPINHOS -${reflected}`);
+    battle.log.push(`Espinhos de ${target.shortName} refletiram ${reflected} de dano em ${actor.shortName}!`);
+  }
+
+  // Yomi Yomi: revive uma vez
+  let revived = false;
+  let isKill = target.hp <= 0;
+  if (isKill && !nullifyTargetFruit && target.revivePct > 0 && !target.revivedOnce) {
+    target.revivedOnce = true;
+    target.hp = Math.max(1, Math.round(target.maxHp * target.revivePct));
+    revived = true;
+    isKill = false;
+    tags.push('REVIVEU YOMI YOMI!');
+    battle.log.push(`${target.shortName} retornou do submundo com ${target.hp} HP!`);
+  }
+
+  // Aplicacao de status negativo
+  let statusApplied = null;
+  if (!isSplash && target.hp > 0 && move) {
+    if (move.statusEffect) {
+      const chance = move.statusChance ?? 0.55;
+      if (rng() < chance) {
+        let statusName = move.statusEffect;
+        if (actor.charId === 'django' && statusName === 'stun') {
+          statusName = 'sleep';
+        }
+        const dur = statusName === 'burn' || statusName === 'bleed' ? 3 : statusName === 'slow' || statusName === 'chill' ? 2 : 1;
+        target.statuses[statusName] = Math.max(target.statuses[statusName] || 0, dur);
+        statusApplied = statusName;
+      }
+    }
+    if (move.debuffSpd && target.hp > 0) {
+      target.statuses.slow = Math.max(target.statuses.slow || 0, 2);
+      if (!statusApplied) statusApplied = 'slow';
+    }
+  }
+
+  return {
+    targetUid: target.uid,
+    damage: finalDamage,
+    blocked,
+    dodged: false,
+    logiaImmune: false,
+    crit,
+    typeMult,
+    isKill,
+    revived,
+    statusApplied,
+    isSplash,
+    tags
+  };
+}
+
+/**
+ * Cria o estado completo de uma batalha a partir da run e dos inimigos selecionados.
+ */
+export function createBattleState(run, enemySpecs, opts = {}) {
+  const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+  const islandIndex = typeof opts.islandIndex === 'number' ? opts.islandIndex : (run?.islandIndex || 0);
+  const activeCrew = (run?.crew || []).filter((m) => m.hp > 0);
+  const synergies = computeCrewSynergies(run?.crew || []);
+
+  const allies = activeCrew.map((member) => buildCombatantFromAlly(member, synergies));
+  const specsList = enemySpecs || [];
+  const hasBossInEncounter = specsList.some((spec) => {
+    const id = typeof spec === 'string' ? spec : spec.id;
+    return Boolean(ENEMY_POOL[id]?.isBoss);
+  });
+  const enemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter));
+
+  const battle = {
+    islandIndex,
+    tier: opts.tier || (enemies.some((e) => e.isBoss) ? 'boss' : enemies.some((e) => e.isElite) ? 'elite' : 'common'),
+    allies,
+    enemies,
+    synergies: synergies.summary,
+    turnQueue: [],
+    turnCount: 1,
+    log: [],
+    openingHits: [],
+    status: 'ongoing',
+    winner: null,
+    consumables: { ...(run?.bag?.consumables || {}) },
+    usedConsumables: {},
+    totalAllyDamage: 0,
+    finalized: false
+  };
+
+  Object.defineProperty(battle, 'rng', {
+    value: rng,
+    writable: true,
+    enumerable: false
+  });
+
+  // Sinergia de Atirador: disparo gratuito de abertura
+  if (synergies.sniper && enemies.length > 0) {
+    const sniper = allies.find((a) => a.role === 'Atirador' && a.hp > 0);
+    if (sniper) {
+      const target = enemies[0];
+      const openingMove = { name: 'Disparo de Cobertura', dmgKind: 'pierce', power: 0.7 };
+      const hit = applyDamageHit(battle, sniper, target, openingMove, 'pierce', 0.7, rng, false);
+      battle.openingHits.push({ actorUid: sniper.uid, moveName: openingMove.name, hit });
+      battle.log.push(`Cobertura de Atirador: ${sniper.shortName} abriu fogo em ${target.shortName} causando ${hit.damage} de dano!`);
+    }
+  }
+
+  checkBattleOutcome(battle);
+  if (battle.status === 'ongoing') {
+    battle.turnQueue = buildTurnQueue(battle);
+  }
+
+  return battle;
+}
+
+function chooseAutoTarget(actor, candidates, rng) {
+  const alive = candidates.filter((u) => u.hp > 0);
+  if (alive.length === 0) return null;
+  if (actor.side === 'ally' || rng() < 0.6) {
+    // Prioriza oponente com menor percentual de HP, desempatando pelo menor HP absoluto
+    const sorted = [...alive].sort((a, b) => {
+      const pctDiff = a.hp / a.maxHp - b.hp / b.maxHp;
+      if (Math.abs(pctDiff) > 0.04) return pctDiff;
+      return a.hp - b.hp;
+    });
+    return sorted[0];
+  }
+  return alive[Math.floor(rng() * alive.length)];
+}
+
+function resolveConsumableInBattle(battle, actor, itemId, targetUid) {
+  const item = CONSUMABLES[itemId];
+  const stock = battle.consumables?.[itemId] || 0;
+  if (!item || !item.usableInBattle || stock <= 0) {
+    return null;
+  }
+
+  battle.consumables[itemId] = stock - 1;
+  battle.usedConsumables[itemId] = (battle.usedConsumables[itemId] || 0) + 1;
+
+  const healMult = battle.synergies?.doctor ? 1.30 : 1.0;
+  const eff = item.effect || {};
+  const hits = [];
+  const friends = actor.side === 'ally' ? battle.allies : battle.enemies;
+  const foes = actor.side === 'ally' ? battle.enemies : battle.allies;
+
+  if (eff.target === 'enemies') {
+    for (const enemy of foes.filter((u) => u.hp > 0)) {
+      const dmg = Math.max(1, Math.round(eff.battleDamage || 40));
+      enemy.hp = Math.max(0, enemy.hp - dmg);
+      if (actor.side === 'ally') battle.totalAllyDamage += dmg;
+      hits.push({
+        targetUid: enemy.uid,
+        damage: dmg,
+        blocked: 0,
+        dodged: false,
+        logiaImmune: false,
+        crit: false,
+        typeMult: 1,
+        isKill: enemy.hp <= 0,
+        revived: false,
+        statusApplied: null,
+        tags: ['ITEM']
+      });
+    }
+    battle.log.push(`${actor.shortName} usou ${item.name} contra todos os inimigos!`);
+    return { moveName: item.name, dmgKind: eff.dmgKind || 'explosive', targets: foes.filter((u) => u.hp > 0), hits };
+  }
+
+  const targetList =
+    eff.target === 'party'
+      ? friends.filter((u) => u.hp > 0)
+      : [findCombatant(battle, targetUid) || actor].filter((u) => u && u.hp > 0);
+
+  for (const ally of targetList) {
+    let healAmount = 0;
+    if (eff.healPct) {
+      const prev = ally.hp;
+      const rawHeal = Math.max(1, Math.round(ally.maxHp * eff.healPct * healMult));
+      ally.hp = Math.min(ally.maxHp, ally.hp + rawHeal);
+      healAmount = ally.hp - prev;
+    }
+    if (eff.cleanse) {
+      ally.statuses = {};
+    }
+    if (eff.tempAtkPct || eff.tempDefPct || eff.tempSpdPct) {
+      ally.tempAtkBonus = Math.max(ally.tempAtkBonus, eff.tempAtkPct || 0);
+      ally.tempDefBonus = Math.max(ally.tempDefBonus, eff.tempDefPct || 0);
+      ally.tempSpdBonus = Math.max(ally.tempSpdBonus, eff.tempSpdPct || 0);
+      ally.tempBuffTurns = Math.max(ally.tempBuffTurns, eff.duration || 3);
+    }
+    hits.push({
+      targetUid: ally.uid,
+      damage: 0,
+      healAmount,
+      blocked: 0,
+      dodged: false,
+      logiaImmune: false,
+      crit: false,
+      typeMult: 1,
+      isKill: false,
+      revived: false,
+      statusApplied: null,
+      tags: ['CURA']
+    });
+  }
+
+  battle.log.push(`${actor.shortName} usou ${item.name}!`);
+  return { moveName: item.name, dmgKind: 'heal', targets: targetList, hits };
+}
+
+/**
+ * Executa exatamente um turno/acao de combate e retorna evento detalhado para animacao na UI.
+ */
+export function stepBattle(battle, actionOverride = null) {
+  if (!battle || battle.status !== 'ongoing') {
+    return {
+      actor: null,
+      targets: [],
+      moveName: '',
+      dmgKind: 'impact',
+      hits: [],
+      statusTicks: [],
+      battleEnded: true,
+      winner: battle?.winner || null
+    };
+  }
+
+  const rng = getRng(battle);
+  const actor = popNextActor(battle);
+  if (!actor) {
+    checkBattleOutcome(battle);
+    return {
+      actor: null,
+      targets: [],
+      moveName: '',
+      dmgKind: 'impact',
+      hits: [],
+      statusTicks: [],
+      battleEnded: battle.status !== 'ongoing',
+      winner: battle.winner
+    };
+  }
+
+  const statusTicks = [];
+
+  // Regeneracao passiva (ex: Hito Hito)
+  if (actor.regenPct > 0 && actor.hp > 0 && actor.hp < actor.maxHp) {
+    const prev = actor.hp;
+    const regen = Math.max(1, Math.round(actor.maxHp * actor.regenPct));
+    actor.hp = Math.min(actor.maxHp, actor.hp + regen);
+    const actual = actor.hp - prev;
+    if (actual > 0) {
+      statusTicks.push({ uid: actor.uid, status: 'regen', healAmount: actual });
+      battle.log.push(`${actor.shortName} regenerou ${actual} HP.`);
+    }
+  }
+
+  // Efeitos continuos (burn / bleed)
+  for (const dotKey of ['burn', 'bleed']) {
+    if (actor.statuses[dotKey] > 0 && actor.hp > 0) {
+      const pct = dotKey === 'burn' ? 0.08 : 0.07;
+      const dotDmg = Math.max(2, Math.round(actor.maxHp * pct));
+      actor.hp = Math.max(0, actor.hp - dotDmg);
+      actor.statuses[dotKey] -= 1;
+      if (actor.statuses[dotKey] <= 0) delete actor.statuses[dotKey];
+      statusTicks.push({ uid: actor.uid, status: dotKey, damage: dotDmg, isKill: actor.hp <= 0 });
+      const label = dotKey === 'burn' ? 'queimadura' : 'sangramento';
+      battle.log.push(`${actor.shortName} sofreu ${dotDmg} de dano por ${label}.`);
+    }
+  }
+
+  // Reducao de duracao de lentidao e buffs temporarios
+  for (const debuffKey of ['slow', 'chill']) {
+    if (actor.statuses[debuffKey] > 0) {
+      actor.statuses[debuffKey] -= 1;
+      if (actor.statuses[debuffKey] <= 0) delete actor.statuses[debuffKey];
+    }
+  }
+  if (actor.tempBuffTurns > 0) {
+    actor.tempBuffTurns -= 1;
+    if (actor.tempBuffTurns <= 0) {
+      actor.tempAtkBonus = 0;
+      actor.tempDefBonus = 0;
+      actor.tempSpdBonus = 0;
+    }
+  }
+
+  if (actor.hp <= 0) {
+    const ended = checkBattleOutcome(battle);
+    ensureQueueReady(battle);
+    return {
+      actor,
+      targets: [],
+      moveName: 'Desmaiado',
+      dmgKind: 'impact',
+      hits: [],
+      statusTicks,
+      battleEnded: ended,
+      winner: battle.winner
+    };
+  }
+
+  // Perda de turno por stun ou sleep
+  if (actor.statuses.sleep > 0 || actor.statuses.stun > 0) {
+    const skipReason = actor.statuses.sleep > 0 ? 'sleep' : 'stun';
+    actor.statuses[skipReason] -= 1;
+    if (actor.statuses[skipReason] <= 0) delete actor.statuses[skipReason];
+    const moveName = skipReason === 'sleep' ? 'Hipnose (Dormindo)' : 'Atordoado';
+    battle.log.push(`${actor.shortName} perdeu o turno (${moveName})!`);
+    const ended = checkBattleOutcome(battle);
+    ensureQueueReady(battle);
+    return {
+      actor,
+      targets: [],
+      moveName,
+      dmgKind: 'impact',
+      hits: [],
+      statusTicks,
+      skipped: true,
+      skipReason,
+      battleEnded: ended,
+      winner: battle.winner
+    };
+  }
+
+  const friends = actor.side === 'ally' ? battle.allies : battle.enemies;
+  const foes = actor.side === 'ally' ? battle.enemies : battle.allies;
+  const aliveFoes = foes.filter((u) => u.hp > 0);
+  const aliveFriends = friends.filter((u) => u.hp > 0);
+
+  let moveName = actor.basicMove.name;
+  let dmgKind = actor.dmgKind || actor.basicMove.dmgKind || 'impact';
+  let hits = [];
+  let targets = [];
+
+  if (actionOverride && actionOverride.type === 'consumable' && actor.side === 'ally') {
+    const res = resolveConsumableInBattle(battle, actor, actionOverride.itemId, actionOverride.targetUid);
+    if (res) {
+      moveName = res.moveName;
+      dmgKind = res.dmgKind;
+      targets = res.targets;
+      hits = res.hits;
+      const ended = checkBattleOutcome(battle);
+      ensureQueueReady(battle);
+      return {
+        actor,
+        targets,
+        moveName,
+        dmgKind,
+        hits,
+        statusTicks,
+        battleEnded: ended,
+        winner: battle.winner
+      };
+    }
+  }
+
+  const wantsSpecial =
+    actor.will >= 100 &&
+    (!actionOverride || actionOverride.type === 'special' || actionOverride.autoSpecial);
+
+  const move = wantsSpecial ? actor.specialMove : actor.basicMove;
+  moveName = move.name;
+  dmgKind = wantsSpecial ? (move.dmgKind || dmgKind) : (actor.dmgKind || move.dmgKind || 'impact');
+
+  if (wantsSpecial) {
+    actor.will = 0;
+  } else {
+    actor.will = Math.min(100, actor.will + 24 + Math.round(actor.wil * 0.25));
+  }
+
+  const powerMult = wantsSpecial
+    ? (move.power || 1.5) * (1 + (actor.skillPowerBonus || 0))
+    : (move.power || 1.0);
+
+  // Caso especial: tecnica de cura em aliados (ex: Chopper)
+  if (move.dmgKind === 'heal' || move.target === 'all_allies') {
+    const healMult = battle.synergies?.doctor ? 1.30 : 1.0;
+    targets = aliveFriends;
+    for (const ally of targets) {
+      const prev = ally.hp;
+      const rawHeal = Math.max(8, Math.round(actor.wil * (move.power || 1.3) * 1.9 * healMult));
+      ally.hp = Math.min(ally.maxHp, ally.hp + rawHeal);
+      hits.push({
+        targetUid: ally.uid,
+        damage: 0,
+        healAmount: ally.hp - prev,
+        blocked: 0,
+        dodged: false,
+        logiaImmune: false,
+        crit: false,
+        typeMult: 1,
+        isKill: false,
+        revived: false,
+        statusApplied: null,
+        tags: ['CURA']
+      });
+    }
+    battle.log.push(`${actor.shortName} usou ${moveName} e curou a tripulacao!`);
+  } else if (move.target === 'all') {
+    targets = aliveFoes;
+    const aoeFactor = targets.length > 1 ? 0.85 : 1.0;
+    for (const target of targets) {
+      const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
+      hits.push(hit);
+    }
+    const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
+    battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total)!`);
+  } else {
+    const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
+    const primaryTarget =
+      explicitTarget && explicitTarget.hp > 0 && explicitTarget.side !== actor.side
+        ? explicitTarget
+        : chooseAutoTarget(actor, aliveFoes, rng);
+
+    if (primaryTarget) {
+      targets = [primaryTarget];
+      const hit = applyDamageHit(battle, actor, primaryTarget, move, dmgKind, powerMult, rng, false);
+      hits.push(hit);
+      const critLabel = hit.crit ? ' CRITICO!' : '';
+      if (!hit.dodged && !hit.logiaImmune) {
+        battle.log.push(`${actor.shortName} usou ${moveName} em ${primaryTarget.shortName}: ${hit.damage} dano.${critLabel}`);
+      }
+
+      // Dano em respingo (Bomu Bomu / Mini Bala Buggy)
+      if (actor.splashPct > 0 && hit.damage > 0) {
+        const others = aliveFoes.filter((u) => u.uid !== primaryTarget.uid && u.hp > 0);
+        for (const splashTarget of others) {
+          const splashPower = Math.max(0.15, powerMult * actor.splashPct);
+          const splashHit = applyDamageHit(battle, actor, splashTarget, null, 'explosive', splashPower, rng, true);
+          hits.push(splashHit);
+        }
+      }
+    }
+  }
+
+  const battleEnded = checkBattleOutcome(battle);
+  ensureQueueReady(battle);
+
+  return {
+    actor,
+    targets,
+    moveName,
+    dmgKind,
+    hits,
+    statusTicks,
+    battleEnded,
+    winner: battle.winner
+  };
+}
+
+/**
+ * Executa a batalha automaticamente ate o desfecho (ideal para simulacoes em Node.js).
+ */
+export function runAutoBattle(battle, policy = 'smart', maxTurns = 100) {
+  let safetySteps = 0;
+  while (battle.status === 'ongoing' && battle.turnCount <= maxTurns && safetySteps < 600) {
+    safetySteps += 1;
+    ensureQueueReady(battle);
+    const nextUid = battle.turnQueue[0];
+    const nextUnit = findCombatant(battle, nextUid);
+    let actionOverride = null;
+
+    if (nextUnit && nextUnit.side === 'ally' && policy === 'smart') {
+      const lowAlly = battle.allies
+        .filter((a) => a.hp > 0 && a.hp / a.maxHp < 0.38)
+        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+
+      if (lowAlly && (battle.consumables.carne_osso || 0) > 0) {
+        actionOverride = { type: 'consumable', itemId: 'carne_osso', targetUid: lowAlly.uid };
+      } else if (lowAlly && (battle.consumables.tangerinas_nami || 0) > 0) {
+        actionOverride = { type: 'consumable', itemId: 'tangerinas_nami', targetUid: lowAlly.uid };
+      } else if (nextUnit.will >= 100) {
+        actionOverride = { type: 'special' };
+      }
+    }
+
+    stepBattle(battle, actionOverride);
+  }
+
+  if (battle.status === 'ongoing') {
+    battle.status = 'timeout';
+    battle.winner = 'enemies';
+  }
+
+  return {
+    winner: battle.winner,
+    turns: battle.turnCount,
+    status: battle.status,
+    battle
+  };
+}
+
+/**
+ * Sincroniza resultado da batalha na run: HP, consumiveis usados, cura de Cozinheiro,
+ * XP, Berries, Bounty e eventuais espolios.
+ */
+export function finalizeBattleToRun(run, battle) {
+  if (!run || !battle) return null;
+  if (battle.finalized && battle.finalizeResult) {
+    return battle.finalizeResult;
+  }
+
+  // Sincroniza consumiveis usados em combate
+  for (const [itemId, usedCount] of Object.entries(battle.usedConsumables || {})) {
+    const current = run.bag?.consumables?.[itemId] || 0;
+    const remaining = Math.max(0, current - usedCount);
+    if (remaining > 0) {
+      run.bag.consumables[itemId] = remaining;
+    } else if (run.bag?.consumables) {
+      delete run.bag.consumables[itemId];
+    }
+  }
+
+  // Sincroniza HP restante dos aliados
+  for (const allyUnit of battle.allies || []) {
+    const member = (run.crew || []).find((m) => m.uid === allyUnit.uid);
+    if (member) {
+      member.maxHp = allyUnit.maxHp;
+      member.hp = clamp(allyUnit.hp, 0, member.maxHp);
+    }
+  }
+
+  run.stats = run.stats || { battlesWon: 0, bossesDefeated: 0, totalDamage: 0 };
+  run.stats.totalDamage += battle.totalAllyDamage || 0;
+
+  if (battle.winner !== 'allies') {
+    run.status = 'defeat';
+    const defeatResult = {
+      victory: false,
+      berriesGained: 0,
+      bountyGained: 0,
+      xpGained: 0,
+      levelUps: [],
+      drops: [],
+      cookHealApplied: false
+    };
+    battle.finalized = true;
+    battle.finalizeResult = defeatResult;
+    return defeatResult;
+  }
+
+  const rng = getRng(battle);
+  const synergies = computeCrewSynergies(run.crew);
+
+  // Cozinheiro: cura +8% HP apos vitoria
+  let cookHealApplied = false;
+  if (synergies.cook) {
+    for (const member of run.crew || []) {
+      if (member.hp > 0 && member.hp < member.maxHp) {
+        const heal = Math.max(1, Math.round(member.maxHp * 0.08));
+        member.hp = Math.min(member.maxHp, member.hp + heal);
+        cookHealApplied = true;
+      }
+    }
+  }
+
+  const rawXp = battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0);
+  const rawBerries = battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0);
+  const bountyGained = battle.enemies.reduce((sum, e) => sum + (e.rewardBounty || 20000), 0);
+
+  let equipBerryBonus = 0;
+  for (const member of run.crew || []) {
+    const stats = computeCharacterStats(member, { synergies });
+    equipBerryBonus += stats.berryBonus || 0;
+  }
+  const navBonus = synergies.navigator ? 0.20 : 0;
+  const berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus));
+
+  run.berries += berriesGained;
+  run.bounty += bountyGained;
+  run.stats.battlesWon += 1;
+  if (battle.enemies.some((e) => e.isBoss)) {
+    run.stats.bossesDefeated += 1;
+  }
+
+  // Drops por tier de batalha
+  const drops = [];
+  if (battle.tier === 'boss') {
+    const bossFruits = ['bara_bara', 'sube_sube', 'doru_doru', 'bomu_bomu'];
+    const randomEquip = EQUIPMENT_LIST[Math.floor(rng() * EQUIPMENT_LIST.length)];
+    if (randomEquip) {
+      run.bag.equips.push(randomEquip.id);
+      drops.push({ kind: 'equipment', id: randomEquip.id, name: randomEquip.name });
+    }
+    if (rng() < 0.65) {
+      const fid = bossFruits[Math.floor(rng() * bossFruits.length)];
+      if (FRUITS[fid]) {
+        run.bag.fruits.push(fid);
+        drops.push({ kind: 'fruit', id: fid, name: FRUITS[fid].name });
+      }
+    }
+  } else if (battle.tier === 'elite') {
+    if (rng() < 0.60) {
+      const commonEquips = EQUIPMENT_LIST.filter((e) => e.rarity !== 'Lendária');
+      const eq = commonEquips[Math.floor(rng() * commonEquips.length)];
+      if (eq) {
+        run.bag.equips.push(eq.id);
+        drops.push({ kind: 'equipment', id: eq.id, name: eq.name });
+      }
+    } else {
+      run.bag.consumables.saque_binks = (run.bag.consumables.saque_binks || 0) + 1;
+      drops.push({ kind: 'consumable', id: 'saque_binks', name: CONSUMABLES.saque_binks.name });
+    }
+  } else if (rng() < 0.30) {
+    run.bag.consumables.carne_osso = (run.bag.consumables.carne_osso || 0) + 1;
+    drops.push({ kind: 'consumable', id: 'carne_osso', name: CONSUMABLES.carne_osso.name });
+  }
+
+  const levelUps = grantXpToCrew(run, rawXp);
+
+  const result = {
+    victory: true,
+    berriesGained,
+    bountyGained,
+    xpGained: rawXp,
+    levelUps,
+    drops,
+    cookHealApplied
+  };
+  battle.finalized = true;
+  battle.finalizeResult = result;
+  return result;
+}
