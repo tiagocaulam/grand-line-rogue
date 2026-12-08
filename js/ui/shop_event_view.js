@@ -654,41 +654,62 @@ export function renderTreasureView(container, run, node, state, actions) {
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   if (!node.payload) node.payload = {};
 
-  if (!node.payload.treasureOffer) {
+  const allMembers = [...(run.crew || []), ...(run.bench || [])];
+  const armEligible = allMembers.filter((m) => !m.haki?.armament);
+  const obsEligible = allMembers.filter((m) => !m.haki?.observation);
+  const moveEligible = allMembers.filter((m) => Boolean(getNextMoveUpgrade(m)));
+
+  if (!Array.isArray(node.payload.treasureOptions) || node.payload.treasureOptions.length !== 3) {
     const tier = island.shopTier || 1;
     const eqPool = EQUIPMENT_LIST.filter((e) => (tier === 1 ? e.rarity !== 'Lendária' : true));
     const pickedEq = eqPool[Math.floor(Math.random() * eqPool.length)] || EQUIPMENT_LIST[0];
     const fruitPool = FRUIT_LIST.filter((f) => f.shopEligible && (tier === 1 ? f.rarity !== 'Lendária' : true));
-    const pickedFruit = tier >= 2 && Math.random() < 0.45
-      ? fruitPool[Math.floor(Math.random() * fruitPool.length)]
-      : null;
+    const pickedFruit = fruitPool[Math.floor(Math.random() * fruitPool.length)] || FRUIT_LIST[0];
 
-    node.payload.treasureOffer = {
-      equipId: pickedEq.id,
-      fruitId: pickedFruit ? pickedFruit.id : null,
-      berriesBonus: 110 + tier * 40
-    };
+    const pool = [
+      { kind: 'equipment', equipId: pickedEq.id },
+      { kind: 'elixir', berriesBonus: 110 + tier * 40 }
+    ];
+    if (armEligible.length > 0) pool.push({ kind: 'haki_armament' });
+    if (obsEligible.length > 0) pool.push({ kind: 'haki_observation' });
+    if (moveEligible.length > 0) pool.push({ kind: 'move_upgrade' });
+    if (pickedFruit && (tier >= 2 || Math.random() < 0.35)) {
+      pool.push({ kind: 'fruit', fruitId: pickedFruit.id });
+    }
+
+    // Embaralha e seleciona 3 opcoes distintas aleatorias
+    for (let i = pool.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    const chosen = pool.slice(0, 3);
+    while (chosen.length < 3) {
+      const extraEq = eqPool[Math.floor(Math.random() * eqPool.length)] || EQUIPMENT_LIST[0];
+      chosen.push({ kind: 'equipment', equipId: extraEq.id });
+    }
+
+    node.payload.treasureOptions = chosen;
     actions.onSave();
   }
 
-  const offer = node.payload.treasureOffer;
-  const eq = EQUIPMENTS[offer.equipId];
-  const fruit = offer.fruitId ? FRUITS[offer.fruitId] : null;
-  const allMembers = [...(run.crew || []), ...(run.bench || [])];
-  const hakiEligible = allMembers.filter((m) => !m.haki?.armament || !m.haki?.observation);
-  const moveEligible = allMembers.filter((m) => Boolean(getNextMoveUpgrade(m)));
+  const options = node.payload.treasureOptions;
   const pickMode = state.treasurePickMode || null;
 
   let pickerHtml = '';
-  if (pickMode === 'haki') {
+  if (pickMode === 'haki_armament' || pickMode === 'haki_observation') {
+    const isArm = pickMode === 'haki_armament';
+    const hakiKind = isArm ? 'armament' : 'observation';
+    const eligible = isArm ? armEligible : obsEligible;
+    const label = isArm ? 'Haki do Armamento' : 'Haki da Observação';
+    const desc = isArm ? '+14% ATQ, +10% DEF e perfura esquiva Logia' : '+14% ESQ, +10% CRIT e +12% VEL';
     pickerHtml = `
       <div class="bonus-picker-panel">
         <div class="bonus-picker-head">
-          <strong>Escolha quem vai despertar Haki:</strong>
+          <strong>Escolha quem vai despertar ${esc(label)} (${esc(desc)}):</strong>
           <button type="button" class="btn btn-xs btn-secondary" data-tr-cancel="1">Voltar</button>
         </div>
         <div class="bonus-picker-list">
-          ${hakiEligible.map((m) => {
+          ${eligible.map((m) => {
             const tpl = CREW_POOL[m.charId];
             return `
               <div class="bonus-member-row">
@@ -696,25 +717,20 @@ export function renderTreasureView(container, run, node, state, actions) {
                   <img class="picker-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="" />
                   <strong>${esc(tpl?.shortName || m.charId)} (Nv.${m.level})</strong>
                 </div>
-                <div class="bonus-member-btns">
-                  <button type="button" class="btn btn-xs btn-gold" data-tr-haki-uid="${esc(m.uid)}" data-tr-haki-kind="armament" ${m.haki?.armament ? 'disabled' : ''}>
-                    Armamento (+14% ATQ, +10% DEF, Logia)
-                  </button>
-                  <button type="button" class="btn btn-xs btn-gold" data-tr-haki-uid="${esc(m.uid)}" data-tr-haki-kind="observation" ${m.haki?.observation ? 'disabled' : ''}>
-                    Observação (+14% ESQ, +10% CRIT, +12% VEL)
-                  </button>
-                </div>
+                <button type="button" class="btn btn-xs btn-gold" data-tr-haki-uid="${esc(m.uid)}" data-tr-haki-kind="${esc(hakiKind)}">
+                  Despertar
+                </button>
               </div>
             `;
           }).join('')}
         </div>
       </div>
     `;
-  } else if (pickMode === 'move') {
+  } else if (pickMode === 'move_upgrade') {
     pickerHtml = `
       <div class="bonus-picker-panel">
         <div class="bonus-picker-head">
-          <strong>Escolha quem vai evoluir a técnica:</strong>
+          <strong>Escolha quem vai evoluir a técnica especial:</strong>
           <button type="button" class="btn btn-xs btn-secondary" data-tr-cancel="1">Voltar</button>
         </div>
         <div class="bonus-picker-list">
@@ -741,44 +757,85 @@ export function renderTreasureView(container, run, node, state, actions) {
     `;
   }
 
-  container.innerHTML = `
-    <div class="decision-screen treasure-screen">
-      <header class="decision-header">
-        <h1 class="pixel-yellow-title">Baú de Tesouro Pirata!</h1>
-        <p class="treasure-sub">Escolha 1 recompensa escondida em ${esc(island.name)} para fortalecer seu bando.</p>
-      </header>
-
-      <div class="island-bonus-grid">
+  const cardsHtml = options.map((opt, idx) => {
+    if (opt.kind === 'equipment') {
+      const eq = EQUIPMENTS[opt.equipId] || EQUIPMENT_LIST[0];
+      return `
         <article class="island-bonus-card pixel-panel">
           <div class="treasure-card-icon">${itemIconHtml('equipment', eq.id, 36)}</div>
           <h3>${esc(eq.name)}</h3>
           <p>${esc(eq.shortEffect)}</p>
           ${eq.classBonusText ? `<div class="equip-affinity-note">${esc(eq.classBonusText)}</div>` : ''}
-          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-pick="equip">Pegar Equipamento</button>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Pegar Equipamento</button>
         </article>
-
+      `;
+    }
+    if (opt.kind === 'haki_armament') {
+      return `
         <article class="island-bonus-card pixel-panel">
           <div class="treasure-card-icon">${itemIconHtml('equipment', 'manual_haki', 36)}</div>
-          <h3>Pergaminho de Treino</h3>
-          <p>Evolua a técnica especial de um pirata ou desperte Haki do Armamento / Observação grátis.</p>
-          <div class="treasure-dual-btns">
-            <button type="button" class="btn btn-xs ${pickMode === 'move' ? 'btn-secondary' : 'btn-gold'}" data-tr-mode="move" ${moveEligible.length === 0 ? 'disabled' : ''}>
-              Upar Técnica
-            </button>
-            <button type="button" class="btn btn-xs ${pickMode === 'haki' ? 'btn-secondary' : 'btn-gold'}" data-tr-mode="haki" ${hakiEligible.length === 0 ? 'disabled' : ''}>
-              Aprender Haki
-            </button>
-          </div>
-        </article>
-
-        <article class="island-bonus-card pixel-panel">
-          <div class="treasure-card-icon">${fruit ? itemIconHtml('fruit', fruit.id, 38) : itemIconHtml('consumable', 'elixir_reanimacao', 36)}</div>
-          <h3>${fruit ? esc(fruit.name) : 'Elixir de Reanimação + Ouro'}</h3>
-          <p>${fruit ? esc(fruit.shortEffect) : `1x Elixir de Reanimação (revive pirata caído) + ${formatBerries(offer.berriesBonus)}.`}</p>
-          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-pick="special">
-            ${fruit ? 'Guardar Akuma no Mi' : 'Pegar Elixir + Berries'}
+          <h3>Haki do Armamento</h3>
+          <p>Desperta Busoshoku em 1 tripulante: <strong>+14% ATQ, +10% DEF</strong> e perfura intangibilidade Logia.</p>
+          <button type="button" class="btn btn-xs ${pickMode === 'haki_armament' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="haki_armament" ${armEligible.length === 0 ? 'disabled' : ''}>
+            ${armEligible.length === 0 ? 'Todos já dominam' : 'Escolher Pirata'}
           </button>
         </article>
+      `;
+    }
+    if (opt.kind === 'haki_observation') {
+      return `
+        <article class="island-bonus-card pixel-panel">
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'oculos_atirador', 36)}</div>
+          <h3>Haki da Observação</h3>
+          <p>Desperta Kenbunshoku em 1 tripulante: <strong>+14% Esquiva, +10% Crítico e +12% Velocidade</strong>.</p>
+          <button type="button" class="btn btn-xs ${pickMode === 'haki_observation' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="haki_observation" ${obsEligible.length === 0 ? 'disabled' : ''}>
+            ${obsEligible.length === 0 ? 'Todos já dominam' : 'Escolher Pirata'}
+          </button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'move_upgrade') {
+      return `
+        <article class="island-bonus-card pixel-panel">
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'luvas_boxe', 36)}</div>
+          <h3>Evolução de Técnica</h3>
+          <p>Evolui gratuitamente o golpe especial de 1 tripulante para o próximo nível de maestria.</p>
+          <button type="button" class="btn btn-xs ${pickMode === 'move_upgrade' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="move_upgrade" ${moveEligible.length === 0 ? 'disabled' : ''}>
+            ${moveEligible.length === 0 ? 'Todos no nível máximo' : 'Escolher Pirata'}
+          </button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'fruit') {
+      const fruit = FRUITS[opt.fruitId] || FRUIT_LIST[0];
+      return `
+        <article class="island-bonus-card pixel-panel">
+          <div class="treasure-card-icon">${itemIconHtml('fruit', fruit.id, 38)}</div>
+          <h3>${esc(fruit.name)}</h3>
+          <p>${esc(fruit.shortEffect)}</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Guardar Akuma no Mi</button>
+        </article>
+      `;
+    }
+    return `
+      <article class="island-bonus-card pixel-panel">
+        <div class="treasure-card-icon">${itemIconHtml('consumable', 'elixir_reanimacao', 36)}</div>
+        <h3>Elixir de Reanimação + Ouro</h3>
+        <p>1x Elixir de Reanimação (revive pirata caído) + ${formatBerries(opt.berriesBonus || 150)}.</p>
+        <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Pegar Elixir + Berries</button>
+      </article>
+    `;
+  }).join('');
+
+  container.innerHTML = `
+    <div class="decision-screen treasure-screen">
+      <header class="decision-header">
+        <h1 class="pixel-yellow-title">Baú de Tesouro Pirata!</h1>
+        <p class="treasure-sub">3 recompensas aleatórias encontradas em ${esc(island.name)}. Escolha 1 para o seu bando.</p>
+      </header>
+
+      <div class="island-bonus-grid">
+        ${cardsHtml}
       </div>
 
       ${pickerHtml}
@@ -800,27 +857,34 @@ export function renderTreasureView(container, run, node, state, actions) {
     actions.onRefresh();
   });
 
-  container.querySelector('[data-tr-pick="equip"]')?.addEventListener('click', () => {
-    run.bag.equips.push(eq.id);
-    playCoin();
-    state.treasurePickMode = null;
-    showToast(`${eq.name} adicionado à bolsa!`, 'success');
-    actions.onCompleteTreasure();
-  });
-
-  container.querySelector('[data-tr-pick="special"]')?.addEventListener('click', () => {
-    if (fruit) {
-      run.bag.fruits.push(fruit.id);
-      playSpecial();
-      showToast(`${fruit.name} guardada na bolsa!`, 'success');
-    } else {
-      run.bag.consumables.elixir_reanimacao = (run.bag.consumables.elixir_reanimacao || 0) + 1;
-      run.berries += offer.berriesBonus;
-      playCoin();
-      showToast(`Elixir de Reanimação e +${formatBerries(offer.berriesBonus)} obtidos!`, 'success');
-    }
-    state.treasurePickMode = null;
-    actions.onCompleteTreasure();
+  container.querySelectorAll('[data-tr-instant-idx]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const opt = options[Number(btn.dataset.trInstantIdx)];
+      if (!opt) return;
+      if (opt.kind === 'equipment') {
+        const eq = EQUIPMENTS[opt.equipId];
+        if (eq) {
+          run.bag.equips.push(eq.id);
+          playCoin();
+          showToast(`${eq.name} adicionado à bolsa!`, 'success');
+        }
+      } else if (opt.kind === 'fruit') {
+        const fruit = FRUITS[opt.fruitId];
+        if (fruit) {
+          run.bag.fruits.push(fruit.id);
+          playSpecial();
+          showToast(`${fruit.name} guardada na bolsa!`, 'success');
+        }
+      } else if (opt.kind === 'elixir') {
+        const bonus = opt.berriesBonus || 150;
+        run.bag.consumables.elixir_reanimacao = (run.bag.consumables.elixir_reanimacao || 0) + 1;
+        run.berries += bonus;
+        playCoin();
+        showToast(`Elixir de Reanimação e +${formatBerries(bonus)} obtidos!`, 'success');
+      }
+      state.treasurePickMode = null;
+      actions.onCompleteTreasure();
+    });
   });
 
   container.querySelectorAll('[data-tr-haki-uid]').forEach((btn) => {
