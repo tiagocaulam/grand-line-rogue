@@ -71,7 +71,8 @@ const appState = {
   fruitPickerIndex: null,
   equipPickerIndex: null,
   pendingBagItemId: null,
-  selectedBagSlot: null
+  selectedBagSlot: null,
+  bagTargetUid: null
 };
 
 function renderBountyRankBoard(rankList, highlightRunId = null, title = 'Mural de Recompensas (Top 10)') {

@@ -185,6 +185,7 @@ export function renderCrewView(container, run, state, actions) {
                 ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
                 <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
                 ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+                ${equip ? `<button type="button" class="btn btn-xs btn-secondary crew-unequip-btn" data-unequip-uid="${esc(member.uid)}">Guardar</button>` : ''}
               </div>
             </div>
 
@@ -487,23 +488,14 @@ export function renderCrewView(container, run, state, actions) {
     `;
   }
 
-  let bodyHtml = '';
-  if (activeTab === 'fruits') bodyHtml = renderFruitsTab();
-  else if (activeTab === 'equips') bodyHtml = renderEquipTab();
-  else if (activeTab === 'wanted') bodyHtml = renderWantedTab();
-  else bodyHtml = renderRosterTab();
+  const normalizedTab = activeTab === 'wanted' ? 'wanted' : 'roster';
+  const bodyHtml = normalizedTab === 'wanted' ? renderWantedTab() : renderRosterTab();
 
   container.innerHTML = `
     <div class="crew-screen">
       <div class="subtab-bar">
-        <button type="button" class="subtab-btn ${activeTab === 'roster' ? 'is-active' : ''}" data-crew-tab="roster">Tripulação</button>
-        <button type="button" class="subtab-btn ${activeTab === 'fruits' ? 'is-active' : ''}" data-crew-tab="fruits">
-          Akuma no Mi (${(run.bag?.fruits || []).length})
-        </button>
-        <button type="button" class="subtab-btn ${activeTab === 'equips' ? 'is-active' : ''}" data-crew-tab="equips">
-          Equipamentos (${(run.bag?.equips || []).length})
-        </button>
-        <button type="button" class="subtab-btn ${activeTab === 'wanted' ? 'is-active' : ''}" data-crew-tab="wanted">
+        <button type="button" class="subtab-btn ${normalizedTab === 'roster' ? 'is-active' : ''}" data-crew-tab="roster">Tripulação</button>
+        <button type="button" class="subtab-btn ${normalizedTab === 'wanted' ? 'is-active' : ''}" data-crew-tab="wanted">
           Cartaz WANTED
         </button>
       </div>
@@ -940,10 +932,54 @@ export function renderBagView(container, run, state, actions) {
     `;
   }).join('');
 
+  // Garante um pirata alvo valido quando um item individual esta selecionado
+  const resolveTargetMember = (filterFn = null) => {
+    const validList = filterFn ? allMembers.filter(filterFn) : allMembers;
+    let chosen = allMembers.find((m) => m.uid === state.bagTargetUid) || null;
+    if (!chosen || (filterFn && !filterFn(chosen))) {
+      chosen = validList[0] || allMembers[0] || null;
+      state.bagTargetUid = chosen ? chosen.uid : null;
+    }
+    return chosen;
+  };
+
+  const renderPirateTargetGrid = (selectedUid, badgeFn = null, disabledFn = null) => `
+    <div class="bag-target-grid">
+      ${allMembers.map((m) => {
+        const tpl = CREW_POOL[m.charId];
+        const isPicked = selectedUid === m.uid;
+        const isDisabled = disabledFn ? disabledFn(m) : false;
+        const badgeHtml = badgeFn ? badgeFn(m) : '';
+        return `
+          <button
+            type="button"
+            class="bag-target-tile ${isPicked ? 'is-selected' : ''} ${isDisabled ? 'is-disabled' : ''}"
+            data-bag-pick-uid="${esc(m.uid)}"
+            title="${esc(tpl?.name || m.charId)}"
+          >
+            ${badgeHtml}
+            <img class="bag-target-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+            <span class="bag-target-name">${esc(tpl?.shortName || m.charId)}</span>
+          </button>
+        `;
+      }).join('')}
+    </div>
+  `;
+
   let inspectHtml = '';
   if (sel?.kind === 'consumable') {
     const item = CONSUMABLES[sel.id];
     const qty = run.bag?.consumables?.[sel.id] || 0;
+    const isParty = item.effect?.target === 'party';
+    const targetMember = (!isParty && item.usableOutOfBattle) ? resolveTargetMember() : null;
+    const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
+    const targetStats = targetMember ? computeCharacterStats(targetMember, run.crew, run.bench) : null;
+    const synergies = computeCrewSynergies(run.crew, run.bench);
+    const healMult = synergies.doctor ? (synergies.summary?.healMult || 1.35) : 1;
+    const estHeal = (targetMember && targetStats && item.effect?.healPct)
+      ? Math.min(targetStats.maxHp - targetMember.hp, Math.max(1, Math.round(targetStats.maxHp * item.effect.healPct * healMult)))
+      : 0;
+
     inspectHtml = `
       <div class="bag-inspect-panel pixel-panel">
         <div class="bag-inspect-head">
@@ -953,26 +989,38 @@ export function renderBagView(container, run, state, actions) {
             <p>${esc(item.shortEffect)}</p>
           </div>
         </div>
-        <div class="bag-inspect-actions">
-          ${item.usableOutOfBattle
-            ? (item.effect?.target === 'party'
-                ? `<button type="button" class="btn btn-xs btn-gold" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>`
-                : allMembers.map((m) => {
-                    const tpl = CREW_POOL[m.charId];
-                    const stats = computeCharacterStats(m, run.crew, run.bench);
-                    return `
-                      <button type="button" class="btn btn-xs btn-secondary" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(m.uid)}">
-                        ${esc(tpl?.shortName || m.charId)} (${m.hp}/${stats.maxHp})
-                      </button>
-                    `;
-                  }).join(''))
-            : `<span class="muted-tag">Uso exclusivo durante combates.</span>`
-          }
-        </div>
+        ${!item.usableOutOfBattle
+          ? `<span class="muted-tag">Uso exclusivo durante combates.</span>`
+          : isParty
+            ? `<button type="button" class="btn btn-xs btn-gold btn-block" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>`
+            : `
+              <div class="bag-target-label">Escolha quem vai receber:</div>
+              ${renderPirateTargetGrid(targetMember?.uid, (m) => {
+                const st = computeCharacterStats(m, run.crew, run.bench);
+                return `<span class="bag-target-pill">${m.hp}/${st.maxHp}</span>`;
+              })}
+              ${targetMember ? `
+                <div class="bag-buff-preview">
+                  <strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong>:
+                  ${targetMember.hp >= targetStats.maxHp
+                    ? 'HP já está cheio.'
+                    : `Recupera +${estHeal} HP (${targetMember.hp} -> ${targetMember.hp + estHeal}/${targetStats.maxHp}).`}
+                </div>
+                <button type="button" class="btn btn-xs btn-gold btn-block" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(targetMember.uid)}" ${targetMember.hp >= targetStats.maxHp ? 'disabled' : ''}>
+                  Usar em ${esc(targetTpl?.shortName || targetMember.charId)}
+                </button>
+              ` : ''}
+            `
+        }
       </div>
     `;
   } else if (sel?.kind === 'equipment') {
     const eq = EQUIPMENTS[sel.id];
+    const targetMember = resolveTargetMember((m) => isEquipAffinityMatch(m.charId, eq));
+    const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
+    const hasAff = targetMember ? isEquipAffinityMatch(targetMember.charId, eq) : false;
+    const prevEq = targetMember?.equipId ? EQUIPMENTS[targetMember.equipId] : null;
+
     inspectHtml = `
       <div class="bag-inspect-panel pixel-panel">
         <div class="bag-inspect-head">
@@ -980,25 +1028,34 @@ export function renderBagView(container, run, state, actions) {
           <div class="bag-inspect-meta">
             <strong>${esc(eq.name)} (${esc(eq.rarity)})</strong>
             <p>${esc(eq.shortEffect)}</p>
-            ${eq.classBonusText ? `<span class="equip-affinity-note">${esc(eq.classBonusText)}</span>` : ''}
           </div>
         </div>
-        <div class="bag-inspect-actions">
-          ${allMembers.map((m) => {
-            const tpl = CREW_POOL[m.charId];
-            const isAffinity = isEquipAffinityMatch(m.charId, eq);
-            return `
-              <button type="button" class="btn btn-xs ${isAffinity ? 'btn-affinity-pick' : 'btn-secondary'}" data-bag-equip-idx="${sel.index}" data-bag-equip-uid="${esc(m.uid)}">
-                <span>Equipar em ${esc(tpl?.shortName || m.charId)}</span>
-                ${isAffinity ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
-              </button>
-            `;
-          }).join('')}
-        </div>
+        <div class="bag-target-label">Escolha quem vai equipar:</div>
+        ${renderPirateTargetGrid(targetMember?.uid, (m) => (
+          isEquipAffinityMatch(m.charId, eq) ? `<span class="bag-target-pill is-aff">AFIN</span>` : ''
+        ))}
+        ${targetMember ? `
+          <div class="bag-buff-preview">
+            <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}</div>
+            ${hasAff && eq.classBonusText
+              ? `<div class="bag-buff-aff">Bônus de Afinidade ativo: ${esc(eq.classBonusText)}</div>`
+              : eq.classBonusText
+                ? `<div class="bag-buff-muted">${esc(eq.classBonusText)}</div>`
+                : ''}
+            ${prevEq ? `<div class="bag-buff-muted">Substitui ${esc(prevEq.name)} (volta para a bolsa).</div>` : ''}
+          </div>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-bag-equip-idx="${sel.index}" data-bag-equip-uid="${esc(targetMember.uid)}">
+            Equipar em ${esc(targetTpl?.shortName || targetMember.charId)}
+          </button>
+        ` : ''}
       </div>
     `;
   } else if (sel?.kind === 'fruit') {
     const fruit = FRUITS[sel.id];
+    const targetMember = resolveTargetMember((m) => canEatFruit(m).ok);
+    const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
+    const check = targetMember ? canEatFruit(targetMember) : { ok: false, reason: '' };
+
     inspectHtml = `
       <div class="bag-inspect-panel pixel-panel">
         <div class="bag-inspect-head">
@@ -1008,17 +1065,24 @@ export function renderBagView(container, run, state, actions) {
             <p>${esc(fruit.shortEffect)}</p>
           </div>
         </div>
-        <div class="bag-inspect-actions">
-          ${allMembers.map((m) => {
-            const tpl = CREW_POOL[m.charId];
-            const check = canEatFruit(m);
-            return `
-              <button type="button" class="btn btn-xs ${check.ok ? 'btn-gold' : 'btn-secondary'}" data-bag-fruit-idx="${sel.index}" data-bag-fruit-uid="${esc(m.uid)}" ${check.ok ? '' : 'disabled'}>
-                ${check.ok ? `Dar para ${esc(tpl?.shortName || m.charId)}` : `${esc(tpl?.shortName || m.charId)} (Já tem fruta)`}
-              </button>
-            `;
-          }).join('')}
-        </div>
+        <div class="bag-target-label">Escolha quem vai comer (irreversível):</div>
+        ${renderPirateTargetGrid(
+          targetMember?.uid,
+          (m) => (!canEatFruit(m).ok ? `<span class="bag-target-pill is-lock">1 MAX</span>` : ''),
+          (m) => !canEatFruit(m).ok
+        )}
+        ${targetMember ? `
+          <div class="bag-buff-preview">
+            ${check.ok
+              ? `<div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> ganha: ${esc(fruit.shortEffect)}</div>
+                 <div class="bag-buff-aff">Especial da fruta: ${esc(fruit.specialMove.name)}</div>`
+              : `<div class="bag-buff-blocked">${esc(check.reason)}</div>`
+            }
+          </div>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-bag-fruit-idx="${sel.index}" data-bag-fruit-uid="${esc(targetMember.uid)}" ${check.ok ? '' : 'disabled'}>
+            ${check.ok ? `Dar fruta para ${esc(targetTpl?.shortName || targetMember.charId)}` : 'Já possui Akuma no Mi'}
+          </button>
+        ` : ''}
       </div>
     `;
   }
@@ -1058,6 +1122,15 @@ export function renderBagView(container, run, state, actions) {
       const index = btn.dataset.bagSlotIdx !== undefined ? Number(btn.dataset.bagSlotIdx) : null;
       const same = sel && sel.kind === kind && sel.id === id && sel.index === index;
       state.selectedBagSlot = same ? null : { kind, id, index };
+      state.bagTargetUid = null;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-bag-pick-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      state.bagTargetUid = btn.dataset.bagPickUid;
       actions.onRefresh();
     });
   });

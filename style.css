@@ -4175,6 +4175,124 @@ button {
   gap: 6px;
 }
 
+.bag-target-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.bag-target-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(60px, 1fr));
+  gap: 6px;
+}
+
+.bag-target-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px;
+  background: #0d1c31;
+  border: 2px solid #2e4e78;
+  border-radius: 8px;
+  color: #edf5ff;
+  min-width: 0;
+  transition: border-color 0.14s ease, transform 0.12s ease;
+}
+
+.bag-target-tile:hover {
+  border-color: #7eb8f2;
+}
+
+.bag-target-tile.is-selected {
+  border-color: var(--gold);
+  background: #1a3354;
+  box-shadow: 0 0 0 2px rgba(245, 197, 66, 0.35);
+}
+
+.bag-target-tile.is-disabled {
+  opacity: 0.58;
+}
+
+.bag-target-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #3c5f8c;
+}
+
+.bag-target-name {
+  width: 100%;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bag-target-pill {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  background: rgba(8, 15, 28, 0.92);
+  color: #dcebff;
+  border: 1px solid #3c5f8c;
+  border-radius: 4px;
+  padding: 0 3px;
+  font-size: 0.55rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.bag-target-pill.is-aff {
+  background: #4e3b09;
+  border-color: var(--gold);
+  color: #ffe89e;
+}
+
+.bag-target-pill.is-lock {
+  background: #5c1f24;
+  border-color: #e05a5a;
+  color: #ffc2c7;
+}
+
+.bag-buff-preview {
+  background: #0c1829;
+  border: 1px solid #2b4a73;
+  border-radius: 7px;
+  padding: 7px 9px;
+  font-size: 0.76rem;
+  color: #e4effe;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.bag-buff-aff {
+  color: #9df5c4;
+  font-weight: 700;
+}
+
+.bag-buff-muted {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+}
+
+.bag-buff-blocked {
+  color: #ffb8b8;
+  font-weight: 700;
+}
+
+.crew-unequip-btn {
+  margin-left: auto;
+  padding: 2px 7px;
+  font-size: 0.68rem;
+}
+
 @media (max-width: 760px) {
   .app-main {
     padding: 8px 8px 18px;
