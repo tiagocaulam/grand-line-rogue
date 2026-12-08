@@ -45,112 +45,175 @@ export function renderCrewView(container, run, state, actions) {
   const synergies = computeCrewSynergies(run.crew, run.bench);
 
   function renderRosterTab() {
-    const renderMemberCard = (member, zone) => {
+    let selectedUid = state.selectedCrewUid || null;
+    if (selectedUid && !allMembers.some((m) => m.uid === selectedUid)) {
+      selectedUid = null;
+      state.selectedCrewUid = null;
+    }
+
+    const renderMemberTile = (member, zone) => {
       const tpl = CREW_POOL[member.charId];
       const stats = computeCharacterStats(member, run.crew, run.bench);
       const maxHp = Math.max(1, stats.maxHp);
       const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
-      const nextXp = xpToNext(member.level);
-      const xpPct = Math.max(0, Math.min(100, Math.round((member.xp / Math.max(1, nextXp)) * 100)));
       const typeMeta = getTypeMeta(tpl?.type || 'STR');
-      const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
-      const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
-      const activeSpecial = getMemberActiveSpecial(member);
-      const hasArm = Boolean(member.haki?.armament);
-      const hasObs = Boolean(member.haki?.observation);
-      const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : 'Sem recompensa ainda';
-      const isSwapSelected = swapSourceUid === member.uid;
-      const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
+      const isSelected = selectedUid === member.uid;
+      const isSwapSource = swapSourceUid === member.uid;
+      const hasFruit = Boolean(member.fruitId);
+      const hasHaki = Boolean(member.haki?.armament || member.haki?.observation);
 
       return `
-        <article class="crew-manage-card pixel-panel ${isSwapSelected ? 'is-swap-selected' : ''}">
-          <div class="crew-card-head">
-            <img class="crew-card-avatar" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.name || member.charId)}" />
-            <div class="crew-card-title-col">
-              <div class="crew-card-name-row">
-                <h3 class="crew-card-name">${esc(tpl?.name || member.charId)}</h3>
-                <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
-              </div>
-              <div class="crew-card-sub">
-                <span>Nv. ${member.level}</span>
-                <span>${esc(tpl?.role || 'Pirata')}</span>
-              </div>
-              <div class="hp-bar-track">
-                <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
-              </div>
-              <div class="crew-hp-xp-row">
-                <span>HP ${member.hp}/${maxHp}</span>
-                <span>XP ${member.xp}/${nextXp} (${xpPct}%)</span>
-              </div>
-            </div>
+        <button
+          type="button"
+          class="crew-slot-tile ${isSelected ? 'is-selected' : ''} ${isSwapSource ? 'is-swap-selected' : ''}"
+          draggable="true"
+          data-crew-tile-uid="${esc(member.uid)}"
+          data-member-zone="${esc(zone)}"
+          data-drop-zone="${esc(zone)}"
+          data-drop-uid="${esc(member.uid)}"
+          title="${esc(tpl?.name || member.charId)}"
+        >
+          <span class="crew-tile-lvl">Nv.${member.level}</span>
+          <span class="type-pill type-pill-xs crew-tile-type" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
+          <div class="crew-tile-avatar-wrap">
+            <img class="crew-tile-avatar" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.shortName || member.charId)}" draggable="false" />
+            ${(hasFruit || hasHaki) ? `
+              <span class="crew-tile-markers">
+                ${hasFruit ? `<span class="crew-marker-dot is-fruit" title="Akuma no Mi"></span>` : ''}
+                ${hasHaki ? `<span class="crew-marker-dot is-haki" title="Haki"></span>` : ''}
+              </span>
+            ` : ''}
           </div>
-
-          <div class="crew-bounty-row">
-            <span class="crew-bounty-label">Cartaz</span>
-            <strong class="crew-bounty-val">${esc(bountyLabel)}</strong>
+          <span class="crew-tile-name">${esc(tpl?.shortName || member.charId)}</span>
+          <div class="hp-bar-track hp-bar-xs">
+            <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
           </div>
-
-          <div class="crew-stats-grid">
-            <div class="mini-stat"><span>ATQ</span><strong>${stats.atk}</strong></div>
-            <div class="mini-stat"><span>DEF</span><strong>${stats.def}</strong></div>
-            <div class="mini-stat"><span>VEL</span><strong>${stats.spd}</strong></div>
-            <div class="mini-stat"><span>VON</span><strong>${stats.wil}</strong></div>
-            <div class="mini-stat"><span>CRIT</span><strong>${Math.round(stats.critChance * 100)}%</strong></div>
-            <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
-          </div>
-
-          <div class="crew-special-box">
-            <div class="crew-special-head">
-              <span>Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))})</span>
-              <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
-            </div>
-            <div class="crew-special-name">${esc(activeSpecial.name)}</div>
-          </div>
-
-          ${(hasArm || hasObs) ? `
-            <div class="crew-haki-row">
-              ${hasArm ? `<span class="haki-badge is-armament">Haki Armamento</span>` : ''}
-              ${hasObs ? `<span class="haki-badge is-observation">Haki Observação</span>` : ''}
-            </div>
-          ` : ''}
-
-          <div class="crew-gear-rows">
-            <div class="crew-gear-tag">
-              ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
-              <span>${fruit ? esc(fruit.name) : 'Sem Akuma no Mi'}</span>
-            </div>
-            <div class="crew-gear-tag">
-              ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
-              <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
-              ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
-            </div>
-          </div>
-
-          ${tpl?.boardPassive ? `
-            <div class="crew-passive-note">
-              <strong>No Navio:</strong> ${esc(tpl.boardPassive)}
-            </div>
-          ` : ''}
-
-          <div class="crew-card-actions">
-            ${canSwapTarget
-              ? `<button type="button" class="btn btn-xs btn-gold" data-swap-with="${esc(member.uid)}">Trocar com Selecionado</button>`
-              : `<button type="button" class="btn btn-xs ${isSwapSelected ? 'btn-gold' : 'btn-secondary'}" data-select-swap="${esc(member.uid)}">
-                  ${isSwapSelected ? 'Cancelar Troca' : 'Trocar Posição'}
-                </button>`
-            }
-            ${zone === 'crew'
-              ? (run.crew.length > 1
-                  ? `<button type="button" class="btn btn-xs btn-secondary" data-to-bench="${esc(member.uid)}">Enviar ao Convés</button>`
-                  : `<span class="crew-lock-note">Titular obrigatório</span>`)
-              : (run.crew.length < 4
-                  ? `<button type="button" class="btn btn-xs btn-gold" data-to-active="${esc(member.uid)}">Mover para Titular</button>`
-                  : `<span class="crew-lock-note">Equipe cheia (4/4)</span>`)
-            }
-          </div>
-        </article>
+        </button>
       `;
     };
+
+    const activeTilesHtml = (run.crew || []).map((m) => renderMemberTile(m, 'crew')).join('');
+    const emptyActiveCount = Math.max(0, 4 - (run.crew || []).length);
+    const emptyActiveSlotsHtml = Array.from({ length: emptyActiveCount }, () => `
+      <div class="crew-slot-empty" data-drop-zone="crew">
+        <span>Vazio</span>
+      </div>
+    `).join('');
+
+    const benchTilesHtml = (run.bench || []).length > 0
+      ? run.bench.map((m) => renderMemberTile(m, 'bench')).join('')
+      : `<div class="crew-drop-placeholder" data-drop-zone="bench">Arraste um titular aqui para enviar ao Convés</div>`;
+
+    let profileHtml = '';
+    if (selectedUid) {
+      const inCrew = (run.crew || []).find((m) => m.uid === selectedUid);
+      const member = inCrew || (run.bench || []).find((m) => m.uid === selectedUid);
+      const zone = inCrew ? 'crew' : 'bench';
+      if (member) {
+        const tpl = CREW_POOL[member.charId];
+        const stats = computeCharacterStats(member, run.crew, run.bench);
+        const maxHp = Math.max(1, stats.maxHp);
+        const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
+        const nextXp = xpToNext(member.level);
+        const xpPct = Math.max(0, Math.min(100, Math.round((member.xp / Math.max(1, nextXp)) * 100)));
+        const typeMeta = getTypeMeta(tpl?.type || 'STR');
+        const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
+        const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
+        const activeSpecial = getMemberActiveSpecial(member);
+        const hasArm = Boolean(member.haki?.armament);
+        const hasObs = Boolean(member.haki?.observation);
+        const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : '฿ 0';
+        const isSwapSelected = swapSourceUid === member.uid;
+        const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
+
+        profileHtml = `
+          <article class="crew-profile-panel pixel-panel">
+            <div class="crew-profile-top">
+              <div class="crew-card-head">
+                <img class="crew-card-avatar" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.name || member.charId)}" />
+                <div class="crew-card-title-col">
+                  <div class="crew-card-name-row">
+                    <h3 class="crew-card-name">${esc(tpl?.name || member.charId)}</h3>
+                    <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
+                  </div>
+                  <div class="crew-card-sub">
+                    <span>Nv. ${member.level} | ${esc(tpl?.role || 'Pirata')}</span>
+                    <strong class="crew-bounty-val">${esc(bountyLabel)}</strong>
+                  </div>
+                  <div class="hp-bar-track">
+                    <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
+                  </div>
+                  <div class="crew-hp-xp-row">
+                    <span>HP ${member.hp}/${maxHp}</span>
+                    <span>XP ${member.xp}/${nextXp} (${xpPct}%)</span>
+                  </div>
+                </div>
+              </div>
+              <button type="button" class="btn btn-xs btn-secondary crew-profile-close" data-close-crew-profile="1" aria-label="Fechar perfil">Fechar</button>
+            </div>
+
+            <div class="crew-stats-grid">
+              <div class="mini-stat"><span>ATQ</span><strong>${stats.atk}</strong></div>
+              <div class="mini-stat"><span>DEF</span><strong>${stats.def}</strong></div>
+              <div class="mini-stat"><span>VEL</span><strong>${stats.spd}</strong></div>
+              <div class="mini-stat"><span>VON</span><strong>${stats.wil}</strong></div>
+              <div class="mini-stat"><span>CRIT</span><strong>${Math.round(stats.critChance * 100)}%</strong></div>
+              <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
+            </div>
+
+            <div class="crew-special-box">
+              <div class="crew-special-head">
+                <span>Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))})</span>
+                <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
+              </div>
+              <div class="crew-special-name">${esc(activeSpecial.name)}</div>
+            </div>
+
+            ${(hasArm || hasObs) ? `
+              <div class="crew-haki-row">
+                ${hasArm ? `<span class="haki-badge is-armament">Haki Armamento</span>` : ''}
+                ${hasObs ? `<span class="haki-badge is-observation">Haki Observação</span>` : ''}
+              </div>
+            ` : ''}
+
+            <div class="crew-gear-rows">
+              <div class="crew-gear-tag">
+                ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
+                <span>${fruit ? esc(fruit.name) : 'Sem Akuma no Mi'}</span>
+              </div>
+              <div class="crew-gear-tag">
+                ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
+                <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
+                ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+              </div>
+            </div>
+
+            ${tpl?.boardPassive ? `
+              <div class="crew-passive-note">
+                <strong>No Navio:</strong> ${esc(tpl.boardPassive)}
+              </div>
+            ` : ''}
+
+            <div class="crew-card-actions">
+              ${canSwapTarget
+                ? `<button type="button" class="btn btn-xs btn-gold" data-swap-with="${esc(member.uid)}">Trocar com Selecionado</button>`
+                : `<button type="button" class="btn btn-xs ${isSwapSelected ? 'btn-gold' : 'btn-secondary'}" data-select-swap="${esc(member.uid)}">
+                    ${isSwapSelected ? 'Cancelar Troca' : 'Trocar Posição'}
+                  </button>`
+              }
+              ${zone === 'crew'
+                ? (run.crew.length > 1
+                    ? `<button type="button" class="btn btn-xs btn-secondary" data-to-bench="${esc(member.uid)}">Enviar ao Convés</button>`
+                    : `<span class="crew-lock-note">Titular obrigatório</span>`)
+                : (run.crew.length < 4
+                    ? `<button type="button" class="btn btn-xs btn-gold" data-to-active="${esc(member.uid)}">Mover para Frente</button>`
+                    : `<span class="crew-lock-note">Linha de frente cheia (4/4)</span>`)
+              }
+            </div>
+          </article>
+        `;
+      }
+    }
 
     const synHtml = synergies.length > 0
       ? synergies.map((s) => `
@@ -166,25 +229,29 @@ export function renderCrewView(container, run, state, actions) {
 
     return `
       <div class="crew-roster-layout">
+        <p class="crew-roster-hint">
+          ${swapSourceUid ? 'Toque em outro pirata para trocar de posição.' : 'Toque para abrir o perfil ou arraste para mover entre Linha de Frente e Convés.'}
+        </p>
+
         <section class="crew-section">
           <div class="section-heading-row">
-            <h2 class="section-title">Titulares na Linha de Frente (${run.crew.length}/4)</h2>
-            ${swapSourceUid ? `<span class="swap-hint">Escolha outro pirata para concluir a troca</span>` : ''}
+            <h2 class="section-title">Linha de Frente (${run.crew.length}/4)</h2>
           </div>
-          <div class="crew-cards-grid">
-            ${(run.crew || []).map((m) => renderMemberCard(m, 'crew')).join('')}
+          <div class="crew-slots-grid" data-drop-zone="crew">
+            ${activeTilesHtml}${emptyActiveSlotsHtml}
           </div>
         </section>
 
         <section class="crew-section">
-          <h2 class="section-title">Convés / Reservas (${(run.bench || []).length})</h2>
-          ${(run.bench || []).length > 0
-            ? `<div class="crew-cards-grid">${run.bench.map((m) => renderMemberCard(m, 'bench')).join('')}</div>`
-            : `<div class="pixel-panel muted-box">Nenhum pirata no convés no momento.</div>`
-          }
+          <h2 class="section-title">Convés / Reserva (${(run.bench || []).length})</h2>
+          <div class="crew-slots-grid crew-bench-grid" data-drop-zone="bench">
+            ${benchTilesHtml}
+          </div>
         </section>
 
-        <section class="crew-section pixel-panel">
+        ${profileHtml}
+
+        <section class="crew-section pixel-panel crew-synergies-box">
           <h2 class="section-title">Sinergias Ativas</h2>
           <div class="synergy-list synergy-list-grid">${synHtml}</div>
         </section>
@@ -457,6 +524,221 @@ export function renderCrewView(container, run, state, actions) {
       state.equipPickerIndex = null;
       actions.onRefresh();
     });
+  });
+
+  // Helper unificado de movimentacao via Drag & Drop (desktop e touch)
+  function handleDropMove(draggedUid, draggedZone, targetUid, targetZone) {
+    if (!draggedUid) return;
+    if (targetUid && targetUid !== draggedUid) {
+      const res = swapCrewMember(run, draggedUid, targetUid);
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        showToast('Formação atualizada!', 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+      return;
+    }
+
+    if (targetZone === 'crew' && draggedZone === 'bench') {
+      const res = moveToActive(run, draggedUid);
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        showToast('Movido para a Linha de Frente!', 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+      return;
+    }
+
+    if (targetZone === 'bench' && draggedZone === 'crew') {
+      const res = moveToBench(run, draggedUid);
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        showToast('Enviado para o Convés!', 'info');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    }
+  }
+
+  let suppressNextTileClick = false;
+  let draggedDesktopUid = null;
+  let draggedDesktopZone = null;
+
+  container.querySelectorAll('[data-crew-tile-uid]').forEach((tile) => {
+    const uid = tile.dataset.crewTileUid;
+    const zone = tile.dataset.memberZone;
+
+    // Clique simples: abre/fecha perfil ou conclui troca se swapSourceUid estiver ativo
+    tile.addEventListener('click', () => {
+      if (suppressNextTileClick) {
+        suppressNextTileClick = false;
+        return;
+      }
+      if (state.swapSourceUid && state.swapSourceUid !== uid) {
+        const res = swapCrewMember(run, state.swapSourceUid, uid);
+        state.swapSourceUid = null;
+        if (res.ok) {
+          playClick();
+          actions.onSave();
+          showToast('Formação do bando atualizada!', 'success');
+        } else {
+          showToast(res.reason, 'error');
+        }
+        actions.onRefresh();
+        return;
+      }
+      playClick();
+      state.selectedCrewUid = state.selectedCrewUid === uid ? null : uid;
+      actions.onRefresh();
+    });
+
+    // HTML5 Drag & Drop (Desktop)
+    tile.addEventListener('dragstart', (e) => {
+      draggedDesktopUid = uid;
+      draggedDesktopZone = zone;
+      tile.classList.add('is-dragging');
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', uid);
+      }
+    });
+
+    tile.addEventListener('dragend', () => {
+      draggedDesktopUid = null;
+      draggedDesktopZone = null;
+      tile.classList.remove('is-dragging');
+      container.querySelectorAll('.is-drop-hover').forEach((el) => el.classList.remove('is-drop-hover'));
+    });
+
+    // Touch Drag & Drop (Mobile)
+    tile.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'touch') return;
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let dragging = false;
+      let ghostEl = null;
+      let hoveredEl = null;
+
+      const clearHover = () => {
+        if (hoveredEl) {
+          hoveredEl.classList.remove('is-drop-hover');
+          hoveredEl = null;
+        }
+      };
+
+      const onMove = (mv) => {
+        const dx = mv.clientX - startX;
+        const dy = mv.clientY - startY;
+        if (!dragging && Math.hypot(dx, dy) > 10) {
+          dragging = true;
+          suppressNextTileClick = true;
+          tile.classList.add('is-dragging');
+          const tpl = CREW_POOL[allMembers.find((m) => m.uid === uid)?.charId];
+          ghostEl = document.createElement('div');
+          ghostEl.className = 'crew-drag-ghost';
+          ghostEl.innerHTML = `
+            <img ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || uid, tpl?.type)} alt="" />
+            <span>${esc(tpl?.shortName || 'Pirata')}</span>
+          `;
+          document.body.appendChild(ghostEl);
+        }
+
+        if (!dragging) return;
+        if (mv.cancelable) mv.preventDefault();
+        if (ghostEl) {
+          ghostEl.style.left = `${mv.clientX}px`;
+          ghostEl.style.top = `${mv.clientY}px`;
+        }
+
+        if (ghostEl) ghostEl.style.display = 'none';
+        const elBelow = document.elementFromPoint(mv.clientX, mv.clientY);
+        if (ghostEl) ghostEl.style.display = '';
+
+        const dropTarget = elBelow?.closest('[data-drop-uid], [data-drop-zone]');
+        clearHover();
+        if (dropTarget && container.contains(dropTarget) && dropTarget !== tile) {
+          hoveredEl = dropTarget;
+          hoveredEl.classList.add('is-drop-hover');
+        }
+      };
+
+      const onUp = (up) => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        window.removeEventListener('pointercancel', onUp);
+        clearHover();
+        tile.classList.remove('is-dragging');
+        if (ghostEl) {
+          ghostEl.remove();
+          ghostEl = null;
+        }
+        if (dragging) {
+          const elBelow = document.elementFromPoint(up.clientX, up.clientY);
+          const dropTarget = elBelow?.closest('[data-drop-uid], [data-drop-zone]');
+          if (dropTarget && container.contains(dropTarget)) {
+            handleDropMove(
+              uid,
+              zone,
+              dropTarget.dataset.dropUid || null,
+              dropTarget.dataset.dropZone || null
+            );
+          }
+          setTimeout(() => { suppressNextTileClick = false; }, 60);
+        }
+      };
+
+      window.addEventListener('pointermove', onMove, { passive: false });
+      window.addEventListener('pointerup', onUp);
+      window.addEventListener('pointercancel', onUp);
+    });
+  });
+
+  // Drop zones (tanto slots quanto areas de Linha de Frente / Conves)
+  container.querySelectorAll('[data-drop-zone]').forEach((zoneEl) => {
+    zoneEl.addEventListener('dragover', (e) => {
+      if (!draggedDesktopUid) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+      zoneEl.classList.add('is-drop-hover');
+    });
+
+    zoneEl.addEventListener('dragleave', (e) => {
+      if (!zoneEl.contains(e.relatedTarget)) {
+        zoneEl.classList.remove('is-drop-hover');
+      }
+    });
+
+    zoneEl.addEventListener('drop', (e) => {
+      if (!draggedDesktopUid) return;
+      e.preventDefault();
+      e.stopPropagation();
+      zoneEl.classList.remove('is-drop-hover');
+      const uid = draggedDesktopUid;
+      const fromZone = draggedDesktopZone;
+      draggedDesktopUid = null;
+      draggedDesktopZone = null;
+      handleDropMove(
+        uid,
+        fromZone,
+        zoneEl.dataset.dropUid || null,
+        zoneEl.dataset.dropZone || null
+      );
+    });
+  });
+
+  container.querySelector('[data-close-crew-profile]')?.addEventListener('click', () => {
+    playClick();
+    state.selectedCrewUid = null;
+    actions.onRefresh();
   });
 
   // Troca de posicao e banco/titular

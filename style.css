@@ -2005,6 +2005,225 @@ button {
   gap: 12px;
 }
 
+.crew-roster-hint {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.crew-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(9, 18, 33, 0.55);
+  border: 1.5px dashed rgba(67, 108, 160, 0.45);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.crew-slots-grid.is-drop-hover {
+  border-color: var(--gold);
+  background: rgba(245, 197, 66, 0.1);
+}
+
+.crew-slot-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 18px 5px 7px;
+  background: #102036;
+  border: 2px solid #2e4e78;
+  border-radius: 9px;
+  color: #f0f6ff;
+  min-width: 0;
+  touch-action: none;
+  user-select: none;
+  transition: border-color 0.14s ease, transform 0.12s ease, opacity 0.14s ease;
+}
+
+.crew-slot-tile:hover {
+  border-color: #7eb8f2;
+}
+
+.crew-slot-tile.is-selected {
+  border-color: var(--gold);
+  background: #1a3354;
+  box-shadow: 0 0 0 2px rgba(245, 197, 66, 0.35);
+}
+
+.crew-slot-tile.is-swap-selected {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+.crew-slot-tile.is-dragging {
+  opacity: 0.4;
+  transform: scale(0.96);
+}
+
+.crew-slot-tile.is-drop-hover {
+  border-color: #56e39f;
+  background: #173a34;
+}
+
+.crew-tile-lvl {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--gold);
+  line-height: 1.1;
+}
+
+.crew-tile-type {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  padding: 0 4px;
+  font-size: 0.58rem;
+}
+
+.crew-tile-avatar-wrap {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1.5px solid #3c5f8c;
+  background: #0a1424;
+  flex-shrink: 0;
+}
+
+.crew-tile-avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+}
+
+.crew-tile-markers {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.crew-marker-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid #091220;
+}
+
+.crew-marker-dot.is-fruit {
+  background: #c084fc;
+}
+
+.crew-marker-dot.is-haki {
+  background: #f5c542;
+}
+
+.crew-tile-name {
+  width: 100%;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hp-bar-xs {
+  height: 4px;
+}
+
+.crew-slot-empty {
+  min-height: 92px;
+  border: 1.5px dashed #355883;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  background: rgba(12, 24, 42, 0.55);
+}
+
+.crew-slot-empty.is-drop-hover,
+.crew-drop-placeholder.is-drop-hover {
+  border-color: var(--gold);
+  background: rgba(245, 197, 66, 0.14);
+  color: var(--gold);
+}
+
+.crew-drop-placeholder {
+  grid-column: 1 / -1;
+  padding: 16px 10px;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  border-radius: 8px;
+}
+
+.crew-profile-panel {
+  padding: 12px;
+  border-color: var(--border-gold);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.crew-profile-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.crew-profile-top .crew-card-head {
+  flex: 1;
+  min-width: 0;
+}
+
+.crew-profile-close {
+  flex-shrink: 0;
+}
+
+.crew-drag-ghost {
+  position: fixed;
+  z-index: 120;
+  transform: translate(-50%, -65%);
+  pointer-events: none;
+  background: rgba(14, 27, 46, 0.95);
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 6px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.75);
+}
+
+.crew-drag-ghost img {
+  width: 48px;
+  height: 48px;
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.crew-drag-ghost span {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #ffffff;
+}
+
 .crew-manage-card {
   padding: 12px;
   display: flex;
@@ -4013,6 +4232,29 @@ button {
   .crew-card-avatar {
     width: 44px;
     height: 44px;
+  }
+
+  .crew-slots-grid {
+    gap: 5px;
+    padding: 5px;
+  }
+
+  .crew-tile-avatar-wrap {
+    width: 42px;
+    height: 42px;
+  }
+
+  .crew-slot-empty {
+    min-height: 78px;
+  }
+
+  .crew-tile-name {
+    font-size: 0.66rem;
+  }
+
+  .crew-profile-panel {
+    padding: 9px;
+    gap: 8px;
   }
 
   .crew-card-name {

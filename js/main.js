@@ -62,6 +62,7 @@ const appState = {
   battleSpeed: 1,
   autoSpecial: true,
   selectedNodeId: null,
+  selectedCrewUid: null,
   crewTab: 'roster',
   shopTab: 'tavern',
   dojoMemberUid: null,
