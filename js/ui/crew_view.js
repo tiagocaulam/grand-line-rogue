@@ -1103,10 +1103,10 @@ export function renderBagDetailModal(container, run, state, actions) {
   }
 
   const allMembers = [...(run.crew || []), ...(run.bench || [])];
-  const resolveTargetMember = (filterFn = null) => {
+  const resolveTargetMember = (filterFn = null, strict = true) => {
     const validList = filterFn ? allMembers.filter(filterFn) : allMembers;
     let chosen = allMembers.find((m) => m.uid === state.bagTargetUid) || null;
-    if (!chosen || (filterFn && !filterFn(chosen))) {
+    if (!chosen || (strict && filterFn && !filterFn(chosen))) {
       chosen = validList[0] || allMembers[0] || null;
       state.bagTargetUid = chosen ? chosen.uid : null;
     }
@@ -1226,7 +1226,7 @@ export function renderBagDetailModal(container, run, state, actions) {
   } else if (sel.kind === 'equipment') {
     const eq = EQUIPMENTS[sel.id];
     modalTitle = eq.name;
-    const targetMember = resolveTargetMember((m) => isEquipAffinityMatch(m.charId, eq));
+    const targetMember = resolveTargetMember((m) => isEquipAffinityMatch(m.charId, eq), false);
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const hasAff = targetMember ? isEquipAffinityMatch(targetMember.charId, eq) : false;
     const prevEq = targetMember?.equipId ? EQUIPMENTS[targetMember.equipId] : null;
