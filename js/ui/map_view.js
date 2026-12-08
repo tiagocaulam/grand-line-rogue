@@ -8,8 +8,40 @@ import {
   esc,
   getTypeMeta,
   getPortraitAttrs,
-  iconSvg
+  iconSvg,
+  mapSpriteSvg
 } from './helpers.js';
+
+function getLeadEnemy(node, island) {
+  if (!node) return null;
+  if (node.type === 'boss') {
+    return ENEMY_POOL[island.bossId] || ENEMY_POOL[node.payload?.bossId] || null;
+  }
+  const firstId = node.payload?.enemyIds?.[0];
+  return firstId ? ENEMY_POOL[firstId] || null : null;
+}
+
+function getNodeMiniTag(node, leadEnemy) {
+  if (node.type === 'boss') return `CHEFE ${leadEnemy?.shortName || ''}`.trim();
+  if (node.type === 'elite') return leadEnemy?.shortName || 'ELITE';
+  if (node.type === 'battle') return leadEnemy?.shortName || 'COMBATE';
+  if (node.type === 'recruit') return 'RECRUTAR';
+  if (node.type === 'shop') return 'TAVERNA';
+  if (node.type === 'event') return '';
+  if (node.type === 'start') return 'PORTO';
+  return '';
+}
+
+function getNodeTooltip(node, island, leadEnemy) {
+  if (!node) return '';
+  if (node.type === 'recruit') return 'Recrutar Companheiro';
+  if (node.type === 'shop') return 'Taverna e Mercador';
+  if (node.type === 'event') return 'Evento Misterioso';
+  if (node.type === 'start') return `Porto de ${island.name}`;
+  if (node.type === 'boss') return `Chefe: ${leadEnemy?.shortName || island.bossId}`;
+  if (node.type === 'elite') return `Elite: ${leadEnemy?.shortName || 'Desafio'}`;
+  return `Batalha: ${leadEnemy?.shortName || 'Patrulha'}`;
+}
 
 function getNodeDescription(node, island) {
   if (!node) return '';
@@ -72,7 +104,7 @@ export function renderMapView(container, run, state, actions) {
     }
   }
 
-  // Marcadores dos nos
+  // Marcadores dos nos com sprites reconheciveis (retratos OPTC para batalhas + pixel sprites para locais/eventos)
   const nodeButtons = (map.nodes || []).map((node) => {
     const isCurrent = node.id === (run.currentNodeId || map.currentNodeId);
     const isAccessible = accessibleIds.has(node.id);
@@ -84,24 +116,45 @@ export function renderMapView(container, run, state, actions) {
         : 'is-locked';
     const currentCls = isCurrent ? 'is-current' : '';
     const selectedCls = isSelected ? 'is-selected' : '';
-    const iconName = node.completed && !isCurrent && node.type !== 'start' ? 'check' : node.type;
+    const leadEnemy = getLeadEnemy(node, island);
+    const isCombatNode = node.type === 'battle' || node.type === 'elite' || node.type === 'boss';
+    const miniTag = getNodeMiniTag(node, leadEnemy);
+    const tooltipText = getNodeTooltip(node, island, leadEnemy);
+    const isDoneNonStart = node.completed && !isCurrent && node.type !== 'start';
+
+    let spriteHtml = '';
+    if (isCombatNode && leadEnemy) {
+      const enemyCount = (node.payload?.enemyIds || []).length;
+      spriteHtml = `
+        <span class="map-node-portrait-frame">
+          <img class="map-node-portrait" ${getPortraitAttrs(leadEnemy.images?.thumb, leadEnemy.shortName, leadEnemy.type)} alt="${esc(leadEnemy.shortName)}" />
+          ${enemyCount > 1 ? `<span class="map-node-count">x${enemyCount}</span>` : ''}
+        </span>
+      `;
+    } else {
+      const pxSize = node.type === 'event' ? 38 : node.type === 'shop' ? 44 : 42;
+      spriteHtml = `<span class="map-node-pixel-svg">${mapSpriteSvg(node.type, pxSize)}</span>`;
+    }
 
     return `
       <button
         type="button"
-        class="map-node map-node-${esc(node.type)} ${statusCls} ${currentCls} ${selectedCls}"
+        class="map-node map-node-${esc(node.type)} ${isCombatNode ? 'is-combat-node' : 'is-sprite-node'} ${statusCls} ${currentCls} ${selectedCls}"
         style="left: ${node.x}%; top: ${node.y}%;"
         data-node-id="${esc(node.id)}"
-        aria-label="${esc(node.label)}"
-        title="${esc(node.label)}"
+        aria-label="${esc(tooltipText)}"
       >
-        <span class="map-node-icon">${iconSvg(iconName, 18)}</span>
-        ${node.type === 'boss' ? `<span class="map-node-tag">CHEFE</span>` : ''}
+        <span class="map-node-tooltip">${esc(tooltipText)}</span>
+        <span class="map-node-sprite-wrap">
+          ${spriteHtml}
+          ${isDoneNonStart ? `<span class="map-node-done-badge">${iconSvg('check', 12)}</span>` : ''}
+        </span>
+        ${miniTag ? `<span class="map-node-tag ${node.type === 'boss' ? 'is-boss-tag' : ''}">${esc(miniTag)}</span>` : ''}
       </button>
     `;
   }).join('');
 
-  // Painel esquerdo: Bando ativo
+  // Painel esquerdo: Bando ativo (clicavel para abrir modal da equipe)
   const crewCards = (run.crew || []).map((member) => {
     const tpl = CREW_POOL[member.charId];
     const stats = computeCharacterStats(member, run.crew);
@@ -111,7 +164,7 @@ export function renderMapView(container, run, state, actions) {
     const fruitName = member.fruitId ? FRUITS[member.fruitId]?.name : null;
 
     return `
-      <div class="side-crew-card">
+      <button type="button" class="side-crew-card side-crew-btn" data-open-crew="1">
         <div class="side-crew-avatar">
           <img class="side-crew-img" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.shortName || member.charId)}" />
         </div>
@@ -129,7 +182,7 @@ export function renderMapView(container, run, state, actions) {
           </div>
           ${fruitName ? `<div class="side-crew-fruit">${esc(fruitName)}</div>` : ''}
         </div>
-      </div>
+      </button>
     `;
   }).join('');
 
@@ -209,7 +262,11 @@ export function renderMapView(container, run, state, actions) {
         <div class="map-preview-bar pixel-panel">
           <div class="map-preview-info">
             <div class="map-preview-head">
-              <span class="map-preview-icon">${iconSvg(selectedNode?.type || 'start', 18)}</span>
+              <span class="map-preview-icon">${
+                (selectedNode && (selectedNode.type === 'battle' || selectedNode.type === 'elite' || selectedNode.type === 'boss') && getLeadEnemy(selectedNode, island))
+                  ? `<img class="map-preview-thumb" ${getPortraitAttrs(getLeadEnemy(selectedNode, island).images?.thumb, getLeadEnemy(selectedNode, island).shortName, getLeadEnemy(selectedNode, island).type)} alt="" />`
+                  : mapSpriteSvg(selectedNode?.type || 'start', 24)
+              }</span>
               <strong class="map-preview-label">${esc(selectedNode?.label || 'Selecione uma rota')}</strong>
             </div>
             <p class="map-preview-desc">${esc(getNodeDescription(selectedNode, island))}</p>

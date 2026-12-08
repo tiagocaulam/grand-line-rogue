@@ -43,7 +43,8 @@ const appRoot = document.getElementById('app');
 
 const appState = {
   run: null,
-  screen: 'home', // 'home' | 'map' | 'recruit' | 'battle' | 'crew' | 'bag' | 'shop' | 'event' | 'island_victory' | 'campaign_victory'
+  screen: 'home', // 'home' | 'map' | 'recruit' | 'battle' | 'shop' | 'event' | 'island_victory' | 'campaign_victory'
+  activeModal: null, // null | 'crew' | 'bag'
   activeNodeId: null,
   activeBattle: null,
   battleController: null,
@@ -57,6 +58,14 @@ const appState = {
   equipPickerIndex: null,
   pendingBagItemId: null
 };
+
+function getBagTotalCount(run) {
+  if (!run?.bag) return 0;
+  const cons = Object.values(run.bag.consumables || {}).reduce((acc, q) => acc + Math.max(0, Number(q || 0)), 0);
+  const equips = (run.bag.equips || []).length;
+  const fruits = (run.bag.fruits || []).length;
+  return cons + equips + fruits;
+}
 
 function cleanupBattleController() {
   if (appState.battleController && typeof appState.battleController.destroy === 'function') {
@@ -98,6 +107,9 @@ function renderTopBar() {
     `;
   }
 
+  const bagCount = getBagTotalCount(run);
+  const crewCount = (run.crew || []).length;
+
   return `
     <header class="top-bar">
       <div class="top-bar-inner">
@@ -108,17 +120,13 @@ function renderTopBar() {
         </div>
 
         <nav class="top-bar-nav" aria-label="Navegação principal">
-          <button type="button" class="btn btn-xs ${appState.screen === 'map' ? 'btn-gold' : 'btn-secondary'}" data-nav="map">
-            ${iconSvg('map', 15)}
-            <span>Mapa</span>
-          </button>
-          <button type="button" class="btn btn-xs ${appState.screen === 'crew' ? 'btn-gold' : 'btn-secondary'}" data-nav="crew">
+          <button type="button" class="btn btn-xs ${appState.activeModal === 'crew' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="crew">
             ${iconSvg('crew', 15)}
-            <span>Bando</span>
+            <span>Bando (${crewCount}/4)</span>
           </button>
-          <button type="button" class="btn btn-xs ${appState.screen === 'bag' ? 'btn-gold' : 'btn-secondary'}" data-nav="bag">
+          <button type="button" class="btn btn-xs ${appState.activeModal === 'bag' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="bag">
             ${iconSvg('bag', 15)}
-            <span>Bolsa</span>
+            <span>Bolsa (${bagCount})</span>
           </button>
           <button type="button" class="btn btn-xs btn-icon ${muted ? 'btn-secondary' : 'btn-gold'}" data-toggle-sound="1" title="${muted ? 'Ativar Som' : 'Silenciar Som'}" aria-label="${muted ? 'Ativar Som' : 'Silenciar Som'}">
             ${iconSvg(muted ? 'sound_off' : 'sound_on', 15)}
@@ -442,6 +450,7 @@ function enterMapNode(nodeId) {
   const node = run.map.nodeById?.[nodeId];
   if (!node) return;
   playClick();
+  appState.activeModal = null;
   appState.activeNodeId = node.id;
 
   if (node.type === 'battle' || node.type === 'elite' || node.type === 'boss') {
@@ -480,12 +489,11 @@ function bindTopBarEvents() {
     });
   });
 
-  appRoot.querySelectorAll('[data-nav]').forEach((btn) => {
+  appRoot.querySelectorAll('[data-open-modal]').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClick();
-      const target = btn.dataset.nav;
-      cleanupBattleController();
-      appState.screen = target;
+      const target = btn.dataset.openModal;
+      appState.activeModal = appState.activeModal === target ? null : target;
       render();
     });
   });
@@ -501,6 +509,7 @@ function bindTopBarEvents() {
         cleanupBattleController();
         clearSavedRun();
         appState.run = null;
+        appState.activeModal = null;
         appState.activeNodeId = null;
         appState.activeBattle = null;
         appState.selectedNodeId = null;
@@ -511,10 +520,100 @@ function bindTopBarEvents() {
   });
 }
 
+function renderActiveModal(modalLayer, run) {
+  if (!modalLayer) return;
+  if (!appState.activeModal || appState.screen !== 'map') {
+    modalLayer.innerHTML = '';
+    return;
+  }
+
+  const prevBody = modalLayer.querySelector('.game-modal-body');
+  const prevScroll = prevBody ? prevBody.scrollTop : 0;
+  const isCrew = appState.activeModal === 'crew';
+  const crewCount = (run.crew || []).length;
+  const bagCount = getBagTotalCount(run);
+
+  modalLayer.innerHTML = `
+    <div class="game-modal-backdrop" data-close-game-modal="1">
+      <div class="game-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="${isCrew ? 'Gestão do Bando' : 'Mochila do Navio'}">
+        <header class="game-modal-header">
+          <div class="game-modal-title-group">
+            <h2 class="game-modal-title">${isCrew ? 'Gestão do Bando' : 'Mochila da Tripulação'}</h2>
+          </div>
+          <div class="game-modal-actions">
+            <button type="button" class="btn btn-xs ${isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="crew">
+              ${iconSvg('crew', 14)}
+              <span>Bando (${crewCount}/4)</span>
+            </button>
+            <button type="button" class="btn btn-xs ${!isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="bag">
+              ${iconSvg('bag', 14)}
+              <span>Bolsa (${bagCount})</span>
+            </button>
+            <button type="button" class="btn btn-xs btn-danger" data-close-game-modal="1" aria-label="Fechar modal">Fechar</button>
+          </div>
+        </header>
+        <div class="game-modal-body"></div>
+      </div>
+    </div>
+  `;
+
+  const bodyEl = modalLayer.querySelector('.game-modal-body');
+  if (isCrew) {
+    renderCrewView(bodyEl, run, appState, {
+      onSave: () => saveRun(run),
+      onRefresh: () => render()
+    });
+  } else {
+    renderBagView(bodyEl, run, appState, {
+      onSave: () => saveRun(run),
+      onRefresh: () => render(),
+      onGoMap: () => {
+        appState.activeModal = null;
+        render();
+      },
+      onOpenCrewTab: (tab) => {
+        appState.crewTab = tab;
+        appState.activeModal = 'crew';
+        render();
+      }
+    });
+  }
+
+  if (prevScroll > 0 && bodyEl) {
+    bodyEl.scrollTop = prevScroll;
+  }
+
+  modalLayer.querySelector('.game-modal-backdrop')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      playClick();
+      appState.activeModal = null;
+      render();
+    }
+  });
+
+  modalLayer.querySelectorAll('[data-close-game-modal]').forEach((btn) => {
+    if (btn.classList.contains('game-modal-backdrop')) return;
+    btn.addEventListener('click', () => {
+      playClick();
+      appState.activeModal = null;
+      render();
+    });
+  });
+
+  modalLayer.querySelectorAll('[data-switch-modal]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      appState.activeModal = btn.dataset.switchModal;
+      render();
+    });
+  });
+}
+
 function render() {
   cleanupBattleController();
 
   if (!appState.run || appState.screen === 'home') {
+    appState.activeModal = null;
     appRoot.innerHTML = `<main class="app-main"></main>`;
     const mainEl = appRoot.querySelector('.app-main');
     renderHomeView(mainEl);
@@ -522,15 +621,18 @@ function render() {
     return;
   }
 
+  const prevModalScroll = appRoot.querySelector('.game-modal-body')?.scrollTop || 0;
   const run = appState.run;
   const showBar = !['island_victory', 'campaign_victory'].includes(appState.screen);
   appRoot.innerHTML = `
     ${showBar ? renderTopBar() : ''}
     <main class="app-main"></main>
+    <div id="game-modal-layer"></div>
   `;
   bindTopBarEvents();
 
   const mainEl = appRoot.querySelector('.app-main');
+  const modalLayer = appRoot.querySelector('#game-modal-layer');
 
   if (appState.screen === 'map') {
     renderMapView(mainEl, run, appState, {
@@ -542,12 +644,12 @@ function render() {
       onOpenCrew: () => {
         playClick();
         appState.crewTab = 'roster';
-        appState.screen = 'crew';
+        appState.activeModal = 'crew';
         render();
       },
       onOpenBag: () => {
         playClick();
-        appState.screen = 'bag';
+        appState.activeModal = 'bag';
         render();
       },
       onQuickUseItem: (itemId) => {
@@ -566,6 +668,11 @@ function render() {
         }
       }
     });
+    renderActiveModal(modalLayer, run);
+    const newModalBody = modalLayer?.querySelector('.game-modal-body');
+    if (newModalBody && prevModalScroll > 0) {
+      newModalBody.scrollTop = prevModalScroll;
+    }
     return;
   }
 
@@ -644,31 +751,6 @@ function render() {
     return;
   }
 
-  if (appState.screen === 'crew') {
-    renderCrewView(mainEl, run, appState, {
-      onSave: () => saveRun(run),
-      onRefresh: () => render()
-    });
-    return;
-  }
-
-  if (appState.screen === 'bag') {
-    renderBagView(mainEl, run, appState, {
-      onSave: () => saveRun(run),
-      onRefresh: () => render(),
-      onGoMap: () => {
-        appState.screen = 'map';
-        render();
-      },
-      onOpenCrewTab: (tab) => {
-        appState.crewTab = tab;
-        appState.screen = 'crew';
-        render();
-      }
-    });
-    return;
-  }
-
   if (appState.screen === 'shop') {
     const node = getActiveNode();
     renderShopView(mainEl, run, node, appState, {
@@ -712,6 +794,16 @@ function render() {
   if (appState.screen === 'campaign_victory') {
     renderCampaignVictoryView(mainEl, run);
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && appState.activeModal) {
+      playClick();
+      appState.activeModal = null;
+      render();
+    }
+  });
 }
 
 render();

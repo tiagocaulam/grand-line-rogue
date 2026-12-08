@@ -112,6 +112,82 @@ export function iconSvg(name, size = 18) {
   }
 }
 
+export function mapSpriteSvg(kind, size = 44) {
+  const s = Number(size || 44);
+  const base = `width="${s}" height="${s}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"`;
+
+  if (kind === 'recruit') {
+    // Chapeu de Palha pixel art (equivalente visual imediato da Pokebola no mapa)
+    return `<svg ${base}>
+      <rect x="5" y="3" width="6" height="1" fill="#2b1806"/>
+      <rect x="4" y="4" width="1" height="3" fill="#2b1806"/>
+      <rect x="11" y="4" width="1" height="3" fill="#2b1806"/>
+      <rect x="5" y="4" width="6" height="3" fill="#f5c542"/>
+      <rect x="6" y="4" width="2" height="1" fill="#ffe98a"/>
+      <rect x="4" y="7" width="8" height="2" fill="#c92626"/>
+      <rect x="5" y="7" width="3" height="1" fill="#ef4444"/>
+      <rect x="2" y="9" width="12" height="1" fill="#2b1806"/>
+      <rect x="1" y="10" width="1" height="2" fill="#2b1806"/>
+      <rect x="14" y="10" width="1" height="2" fill="#2b1806"/>
+      <rect x="2" y="10" width="12" height="2" fill="#f0b429"/>
+      <rect x="3" y="10" width="10" height="1" fill="#ffd966"/>
+      <rect x="2" y="12" width="12" height="1" fill="#2b1806"/>
+    </svg>`;
+  }
+
+  if (kind === 'shop') {
+    // Taverna / Estaleiro pixel art (equivalente ao Centro/Loja no mapa)
+    return `<svg ${base}>
+      <rect x="3" y="2" width="10" height="1" fill="#1e1410"/>
+      <rect x="2" y="3" width="12" height="2" fill="#b83227"/>
+      <rect x="3" y="3" width="10" height="1" fill="#e04838"/>
+      <rect x="1" y="5" width="14" height="2" fill="#99241b"/>
+      <rect x="2" y="7" width="12" height="7" fill="#e8d6b3"/>
+      <rect x="1" y="7" width="1" height="7" fill="#1e1410"/>
+      <rect x="14" y="7" width="1" height="7" fill="#1e1410"/>
+      <rect x="6" y="9" width="4" height="5" fill="#6b3e1b"/>
+      <rect x="7" y="10" width="2" height="4" fill="#4a280e"/>
+      <rect x="3" y="9" width="2" height="2" fill="#5ec8f2"/>
+      <rect x="11" y="9" width="2" height="2" fill="#5ec8f2"/>
+      <rect x="6" y="7" width="4" height="1" fill="#f5c542"/>
+      <rect x="2" y="14" width="12" height="1" fill="#1e1410"/>
+    </svg>`;
+  }
+
+  if (kind === 'event') {
+    // Interrogacao pixel art grande estilo Pokelike
+    return `<svg ${base}>
+      <rect x="5" y="1" width="6" height="1" fill="#0d131f"/>
+      <rect x="4" y="2" width="8" height="1" fill="#0d131f"/>
+      <rect x="3" y="3" width="10" height="3" fill="#0d131f"/>
+      <rect x="5" y="2" width="6" height="1" fill="#ffffff"/>
+      <rect x="4" y="3" width="3" height="3" fill="#ffffff"/>
+      <rect x="9" y="3" width="3" height="3" fill="#ffffff"/>
+      <rect x="8" y="6" width="4" height="2" fill="#0d131f"/>
+      <rect x="9" y="6" width="2" height="2" fill="#ffffff"/>
+      <rect x="6" y="7" width="4" height="3" fill="#0d131f"/>
+      <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+      <rect x="6" y="11" width="4" height="3" fill="#0d131f"/>
+      <rect x="7" y="12" width="2" height="1" fill="#ffffff"/>
+    </svg>`;
+  }
+
+  // start: Navio Pirata pixel art no porto
+  return `<svg ${base}>
+    <rect x="7" y="1" width="1" height="9" fill="#4d2c12"/>
+    <rect x="8" y="2" width="4" height="2" fill="#1b1f26"/>
+    <rect x="9" y="2" width="2" height="1" fill="#ffffff"/>
+    <rect x="4" y="4" width="7" height="5" fill="#f4efe6"/>
+    <rect x="5" y="5" width="4" height="3" fill="#ffffff"/>
+    <rect x="6" y="6" width="2" height="1" fill="#1b1f26"/>
+    <rect x="2" y="10" width="12" height="2" fill="#7c471e"/>
+    <rect x="3" y="12" width="10" height="1" fill="#593112"/>
+    <rect x="1" y="13" width="14" height="2" fill="#2b82d9"/>
+    <rect x="2" y="13" width="4" height="1" fill="#7cd9ff"/>
+    <rect x="10" y="13" width="3" height="1" fill="#7cd9ff"/>
+  </svg>`;
+}
+
 let toastTimer = null;
 
 export function showToast(message, variant = 'info') {

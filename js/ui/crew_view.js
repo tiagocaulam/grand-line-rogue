@@ -557,11 +557,6 @@ export function renderBagView(container, run, state, actions) {
 
   container.innerHTML = `
     <div class="bag-screen">
-      <div class="section-heading-row">
-        <h1 class="section-title">Bolsa do Navio</h1>
-        <button type="button" class="btn btn-xs btn-secondary" data-go-map="1">Voltar ao Mapa</button>
-      </div>
-
       <section class="crew-section">
         <h2 class="section-title">Suprimentos & Consumíveis</h2>
         <div class="bag-cards-grid">${consHtml}</div>
@@ -570,7 +565,7 @@ export function renderBagView(container, run, state, actions) {
       <section class="bag-shortcuts-row">
         <div class="pixel-panel bag-shortcut-card">
           <h3>Akuma no Mi Guardadas: ${(run.bag?.fruits || []).length}</h3>
-          <p>Gerencie frutas e escolha quem vai comer na tela do Bando.</p>
+          <p>Gerencie frutas e escolha quem vai comer na aba de Akuma no Mi.</p>
           <button type="button" class="btn btn-xs btn-gold" data-open-crew-tab="fruits">Abrir Akuma no Mi</button>
         </div>
         <div class="pixel-panel bag-shortcut-card">
@@ -581,11 +576,6 @@ export function renderBagView(container, run, state, actions) {
       </section>
     </div>
   `;
-
-  container.querySelector('[data-go-map]')?.addEventListener('click', () => {
-    playClick();
-    actions.onGoMap();
-  });
 
   container.querySelectorAll('[data-open-crew-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {
