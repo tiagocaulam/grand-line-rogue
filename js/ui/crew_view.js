@@ -976,8 +976,9 @@ export function renderCrewDetailModal(container, run, state, actions) {
         <div class="crew-gear-rows">
           <div class="crew-gear-tag">
             ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
-            <span>${fruit ? esc(fruit.name) : 'Sem Akuma no Mi'}</span>
+            <span>${fruit ? `${esc(fruit.name)} (${esc(fruit.ptName)})` : 'Sem Akuma no Mi'}</span>
           </div>
+          ${fruit?.description ? `<p class="fruit-power-desc">${esc(fruit.description)} <strong>Efeito:</strong> ${esc(fruit.shortEffect)}</p>` : ''}
           <div class="crew-gear-tag">
             ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
             <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
@@ -1268,7 +1269,8 @@ export function renderBagDetailModal(container, run, state, actions) {
       <div class="bag-inspect-head">
         ${itemIconHtml('fruit', sel.id, 36)}
         <div class="bag-inspect-meta">
-          <strong>${esc(fruit.name)} (${esc(fruit.category)})</strong>
+          <strong>${esc(fruit.name)} (${esc(fruit.category)} | ${esc(fruit.ptName)})</strong>
+          ${fruit.description ? `<p class="fruit-power-desc">${esc(fruit.description)}</p>` : ''}
           <p>${esc(fruit.shortEffect)}</p>
         </div>
       </div>

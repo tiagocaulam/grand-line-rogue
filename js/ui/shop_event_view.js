@@ -217,6 +217,7 @@ export function renderShopView(container, run, node, state, actions) {
               <div class="shop-item-meta">${esc(fruit.category)} (${esc(fruit.ptName)})</div>
             </div>
           </div>
+          ${fruit.description ? `<p class="fruit-power-desc">${esc(fruit.description)}</p>` : ''}
           <p class="shop-item-desc">${esc(fruit.shortEffect)}</p>
           <div class="shop-item-footer">
             <strong class="shop-price">${esc(formatBerries(entry.price))}</strong>
@@ -650,6 +651,33 @@ export function renderEventView(container, run, node, actions) {
   });
 }
 
+function rollTreasureRarity(tier) {
+  const r = Math.random();
+  if (tier <= 1) {
+    if (r < 0.42) return 'Comum';
+    if (r < 0.78) return 'Rara';
+    if (r < 0.95) return 'Épica';
+    return 'Lendária';
+  }
+  if (tier === 2) {
+    if (r < 0.26) return 'Comum';
+    if (r < 0.62) return 'Rara';
+    if (r < 0.87) return 'Épica';
+    return 'Lendária';
+  }
+  if (r < 0.15) return 'Comum';
+  if (r < 0.48) return 'Rara';
+  if (r < 0.78) return 'Épica';
+  return 'Lendária';
+}
+
+function raritySlug(rarity) {
+  return String(rarity || 'comum')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
 export function renderTreasureView(container, run, node, state, actions) {
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   if (!node.payload) node.payload = {};
@@ -661,31 +689,64 @@ export function renderTreasureView(container, run, node, state, actions) {
 
   if (!Array.isArray(node.payload.treasureOptions) || node.payload.treasureOptions.length !== 3) {
     const tier = island.shopTier || 1;
-    const eqPool = EQUIPMENT_LIST.filter((e) => (tier === 1 ? e.rarity !== 'Lendária' : true));
-    const pickedEq = eqPool[Math.floor(Math.random() * eqPool.length)] || EQUIPMENT_LIST[0];
-    const fruitPool = FRUIT_LIST.filter((f) => f.shopEligible && (tier === 1 ? f.rarity !== 'Lendária' : true));
-    const pickedFruit = fruitPool[Math.floor(Math.random() * fruitPool.length)] || FRUIT_LIST[0];
+    const pickFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-    const pool = [
-      { kind: 'equipment', equipId: pickedEq.id },
-      { kind: 'elixir', berriesBonus: 110 + tier * 40 }
-    ];
-    if (armEligible.length > 0) pool.push({ kind: 'haki_armament' });
-    if (obsEligible.length > 0) pool.push({ kind: 'haki_observation' });
-    if (moveEligible.length > 0) pool.push({ kind: 'move_upgrade' });
-    if (pickedFruit && (tier >= 2 || Math.random() < 0.35)) {
-      pool.push({ kind: 'fruit', fruitId: pickedFruit.id });
+    const commonEquips = EQUIPMENT_LIST.filter((e) => e.rarity === 'Comum');
+    const rareEquips = EQUIPMENT_LIST.filter((e) => e.rarity === 'Rara');
+    const legEquips = EQUIPMENT_LIST.filter((e) => e.rarity === 'Lendária');
+    const epicFruits = FRUIT_LIST.filter((f) => f.shopEligible && f.rarity !== 'Lendária');
+    const legFruits = FRUIT_LIST.filter((f) => f.shopEligible && f.rarity === 'Lendária');
+
+    const poolsByRarity = {
+      Comum: [
+        () => ({ kind: 'berries_stash', rarity: 'Comum', berries: 160 + tier * 55 }),
+        () => ({ kind: 'baratie_rations', rarity: 'Comum' }),
+        () => ({ kind: 'combat_diary', rarity: 'Comum', xp: 90 + tier * 35 }),
+        () => ({ kind: 'equipment', rarity: 'Comum', equipId: pickFrom(commonEquips.length ? commonEquips : EQUIPMENT_LIST).id })
+      ],
+      Rara: [
+        () => ({ kind: 'elixir', rarity: 'Rara', berriesBonus: 110 + tier * 40 }),
+        () => ({ kind: 'equipment', rarity: 'Rara', equipId: pickFrom(rareEquips.length ? rareEquips : EQUIPMENT_LIST).id }),
+        () => ({ kind: 'tactical_pouch', rarity: 'Rara', berriesBonus: 80 + tier * 20 }),
+        () => ({ kind: 'log_pose_chart', rarity: 'Rara', berriesBonus: 110 + tier * 25, xp: 75 + tier * 20 }),
+        ...(moveEligible.length > 0 ? [() => ({ kind: 'move_upgrade', rarity: 'Rara' })] : [])
+      ],
+      Épica: [
+        ...(armEligible.length > 0 ? [() => ({ kind: 'haki_armament', rarity: 'Épica' })] : []),
+        ...(obsEligible.length > 0 ? [() => ({ kind: 'haki_observation', rarity: 'Épica' })] : []),
+        ...(epicFruits.length > 0 ? [() => ({ kind: 'fruit', rarity: 'Épica', fruitId: pickFrom(epicFruits).id })] : []),
+        ...(moveEligible.length > 0 ? [() => ({ kind: 'move_upgrade', rarity: 'Épica', bonusBerries: 100 })] : [])
+      ],
+      Lendária: [
+        () => ({ kind: 'poneglyph_copy', rarity: 'Lendária', xp: 240 + tier * 40, berriesBonus: 220 + tier * 50 }),
+        ...(legEquips.length > 0 ? [() => ({ kind: 'equipment', rarity: 'Lendária', equipId: pickFrom(legEquips).id })] : []),
+        ...(legFruits.length > 0 ? [() => ({ kind: 'fruit', rarity: 'Lendária', fruitId: pickFrom(legFruits).id })] : [])
+      ]
+    };
+
+    const chosen = [];
+    const usedKeys = new Set();
+    let safety = 0;
+
+    while (chosen.length < 3 && safety < 40) {
+      safety += 1;
+      const targetRarity = rollTreasureRarity(tier);
+      const bucket = poolsByRarity[targetRarity] || poolsByRarity.Comum;
+      if (!bucket || bucket.length === 0) continue;
+      const candidate = pickFrom(bucket)();
+      const uniqKey = candidate.kind === 'equipment'
+        ? `equip:${candidate.equipId}`
+        : candidate.kind === 'fruit'
+          ? `fruit:${candidate.fruitId}`
+          : candidate.kind;
+      if (usedKeys.has(uniqKey)) continue;
+      usedKeys.add(uniqKey);
+      chosen.push(candidate);
     }
 
-    // Embaralha e seleciona 3 opcoes distintas aleatorias
-    for (let i = pool.length - 1; i > 0; i -= 1) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [pool[i], pool[j]] = [pool[j], pool[i]];
-    }
-    const chosen = pool.slice(0, 3);
     while (chosen.length < 3) {
-      const extraEq = eqPool[Math.floor(Math.random() * eqPool.length)] || EQUIPMENT_LIST[0];
-      chosen.push({ kind: 'equipment', equipId: extraEq.id });
+      const fallback = pickFrom(poolsByRarity.Comum)();
+      chosen.push(fallback);
     }
 
     node.payload.treasureOptions = chosen;
@@ -757,11 +818,17 @@ export function renderTreasureView(container, run, node, state, actions) {
     `;
   }
 
+  const rarityBadge = (rarity) => `<span class="rarity-pill rarity-${esc(raritySlug(rarity))}">${esc(rarity)}</span>`;
+
   const cardsHtml = options.map((opt, idx) => {
+    const rSlug = raritySlug(opt.rarity || 'Comum');
+    const badge = rarityBadge(opt.rarity || 'Comum');
+
     if (opt.kind === 'equipment') {
       const eq = EQUIPMENTS[opt.equipId] || EQUIPMENT_LIST[0];
       return `
-        <article class="island-bonus-card pixel-panel">
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('equipment', eq.id, 36)}</div>
           <h3>${esc(eq.name)}</h3>
           <p>${esc(eq.shortEffect)}</p>
@@ -772,7 +839,8 @@ export function renderTreasureView(container, run, node, state, actions) {
     }
     if (opt.kind === 'haki_armament') {
       return `
-        <article class="island-bonus-card pixel-panel">
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('equipment', 'manual_haki', 36)}</div>
           <h3>Haki do Armamento</h3>
           <p>Desperta Busoshoku em 1 tripulante: <strong>+14% ATQ, +10% DEF</strong> e perfura intangibilidade Logia.</p>
@@ -784,7 +852,8 @@ export function renderTreasureView(container, run, node, state, actions) {
     }
     if (opt.kind === 'haki_observation') {
       return `
-        <article class="island-bonus-card pixel-panel">
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('equipment', 'oculos_atirador', 36)}</div>
           <h3>Haki da Observação</h3>
           <p>Desperta Kenbunshoku em 1 tripulante: <strong>+14% Esquiva, +10% Crítico e +12% Velocidade</strong>.</p>
@@ -796,10 +865,11 @@ export function renderTreasureView(container, run, node, state, actions) {
     }
     if (opt.kind === 'move_upgrade') {
       return `
-        <article class="island-bonus-card pixel-panel">
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('equipment', 'luvas_boxe', 36)}</div>
           <h3>Evolução de Técnica</h3>
-          <p>Evolui gratuitamente o golpe especial de 1 tripulante para o próximo nível de maestria.</p>
+          <p>Evolui gratuitamente o golpe especial de 1 tripulante para o próximo nível de maestria${opt.bonusBerries ? ` + ${formatBerries(opt.bonusBerries)}` : ''}.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'move_upgrade' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="move_upgrade" ${moveEligible.length === 0 ? 'disabled' : ''}>
             ${moveEligible.length === 0 ? 'Todos no nível máximo' : 'Escolher Pirata'}
           </button>
@@ -809,16 +879,86 @@ export function renderTreasureView(container, run, node, state, actions) {
     if (opt.kind === 'fruit') {
       const fruit = FRUITS[opt.fruitId] || FRUIT_LIST[0];
       return `
-        <article class="island-bonus-card pixel-panel">
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('fruit', fruit.id, 38)}</div>
           <h3>${esc(fruit.name)}</h3>
+          <div class="fruit-cat-line">${esc(fruit.category)} (${esc(fruit.ptName)})</div>
+          ${fruit.description ? `<p class="fruit-power-desc">${esc(fruit.description)}</p>` : ''}
           <p>${esc(fruit.shortEffect)}</p>
           <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Guardar Akuma no Mi</button>
         </article>
       `;
     }
+    if (opt.kind === 'berries_stash') {
+      return `
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'log_pose_dourado', 36)}</div>
+          <h3>Baú de Berries Piratas</h3>
+          <p>Saqueie <strong>${formatBerries(opt.berries || 200)}</strong> direto para o cofre do navio.</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Coletar Berries</button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'baratie_rations') {
+      return `
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
+          <div class="treasure-card-icon">${itemIconHtml('consumable', 'carne_gigante', 36)}</div>
+          <h3>Provisões do Baratie</h3>
+          <p>Receba <strong>2x Carne Gigante</strong> e <strong>1x Sake de Binks</strong> para manter o bando de pé.</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Guardar Provisões</button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'combat_diary') {
+      return `
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'chapeu_palha', 36)}</div>
+          <h3>Diário de Combate</h3>
+          <p>Estude táticas do East Blue e conceda <strong>+${opt.xp || 120} XP</strong> para toda a tripulação.</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Treinar Bando</button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'tactical_pouch') {
+      return `
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
+          <div class="treasure-card-icon">${itemIconHtml('consumable', 'bomba_fumaca', 36)}</div>
+          <h3>Bolsa Tática de Usopp</h3>
+          <p>Receba <strong>2x Bomba de Fumaça</strong>, <strong>1x Pólvora da Marinha</strong> e <strong>${formatBerries(opt.berriesBonus || 100)}</strong>.</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Pegar Arsenal</button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'log_pose_chart') {
+      return `
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'mapa_east_blue', 36)}</div>
+          <h3>Carta Náutica Rara</h3>
+          <p>Rota segura que rende <strong>${formatBerries(opt.berriesBonus || 130)}</strong>, <strong>+${opt.xp || 95} XP</strong> e cura <strong>35% HP</strong> dos conscientes.</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Usar Carta Náutica</button>
+        </article>
+      `;
+    }
+    if (opt.kind === 'poneglyph_copy') {
+      return `
+        <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+          <div class="treasure-card-top">${badge}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'clima_tact', 36)}</div>
+          <h3>Cópia de Poneglyph</h3>
+          <p>Relíquia histórica! Concede <strong>+${opt.xp || 280} XP</strong> geral, <strong>${formatBerries(opt.berriesBonus || 270)}</strong> e <strong>1x Elixir de Reanimação</strong>.</p>
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Decifrar Relíquia</button>
+        </article>
+      `;
+    }
     return `
-      <article class="island-bonus-card pixel-panel">
+      <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
+        <div class="treasure-card-top">${badge}</div>
         <div class="treasure-card-icon">${itemIconHtml('consumable', 'elixir_reanimacao', 36)}</div>
         <h3>Elixir de Reanimação + Ouro</h3>
         <p>1x Elixir de Reanimação (revive pirata caído) + ${formatBerries(opt.berriesBonus || 150)}.</p>
@@ -831,7 +971,7 @@ export function renderTreasureView(container, run, node, state, actions) {
     <div class="decision-screen treasure-screen">
       <header class="decision-header">
         <h1 class="pixel-yellow-title">Baú de Tesouro Pirata!</h1>
-        <p class="treasure-sub">3 recompensas aleatórias encontradas em ${esc(island.name)}. Escolha 1 para o seu bando.</p>
+        <p class="treasure-sub">3 recompensas sorteadas por raridade em ${esc(island.name)}. Escolha 1 para o seu bando.</p>
       </header>
 
       <div class="island-bonus-grid">
@@ -875,6 +1015,47 @@ export function renderTreasureView(container, run, node, state, actions) {
           playSpecial();
           showToast(`${fruit.name} guardada na bolsa!`, 'success');
         }
+      } else if (opt.kind === 'berries_stash') {
+        const amt = opt.berries || 200;
+        run.berries += amt;
+        playCoin();
+        showToast(`+${formatBerries(amt)} coletados!`, 'success');
+      } else if (opt.kind === 'baratie_rations') {
+        run.bag.consumables.carne_gigante = (run.bag.consumables.carne_gigante || 0) + 2;
+        run.bag.consumables.sake_binks = (run.bag.consumables.sake_binks || 0) + 1;
+        playHeal();
+        showToast('Provisões do Baratie adicionadas à bolsa!', 'success');
+      } else if (opt.kind === 'combat_diary') {
+        const xp = opt.xp || 120;
+        grantXpToCrew(run, xp);
+        playSpecial();
+        showToast(`+${xp} XP concedidos a toda a tripulação!`, 'success');
+      } else if (opt.kind === 'tactical_pouch') {
+        run.bag.consumables.bomba_fumaca = (run.bag.consumables.bomba_fumaca || 0) + 2;
+        run.bag.consumables.polvora_marinha = (run.bag.consumables.polvora_marinha || 0) + 1;
+        run.berries += opt.berriesBonus || 100;
+        playCoin();
+        showToast('Bolsa Tática de Usopp obtida!', 'success');
+      } else if (opt.kind === 'log_pose_chart') {
+        run.berries += opt.berriesBonus || 130;
+        grantXpToCrew(run, opt.xp || 95);
+        for (const m of [...(run.crew || []), ...(run.bench || [])]) {
+          if (m.hp > 0) {
+            const st = computeCharacterStats(m, run.crew, run.bench);
+            m.maxHp = st.maxHp;
+            m.hp = Math.min(m.maxHp, m.hp + Math.max(1, Math.round(m.maxHp * 0.35)));
+          }
+        }
+        playHeal();
+        showToast('Carta Náutica usada: Berries, XP e descanso!', 'success');
+      } else if (opt.kind === 'poneglyph_copy') {
+        const xp = opt.xp || 280;
+        const berries = opt.berriesBonus || 270;
+        grantXpToCrew(run, xp);
+        run.berries += berries;
+        run.bag.consumables.elixir_reanimacao = (run.bag.consumables.elixir_reanimacao || 0) + 1;
+        playSpecial();
+        showToast(`Cópia de Poneglyph: +${xp} XP, +${formatBerries(berries)} e 1x Elixir!`, 'success');
       } else if (opt.kind === 'elixir') {
         const bonus = opt.berriesBonus || 150;
         run.bag.consumables.elixir_reanimacao = (run.bag.consumables.elixir_reanimacao || 0) + 1;
@@ -904,10 +1085,14 @@ export function renderTreasureView(container, run, node, state, actions) {
 
   container.querySelectorAll('[data-tr-move-uid]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const moveOpt = options.find((o) => o.kind === 'move_upgrade');
       const res = upgradeMemberMove(run, btn.dataset.trMoveUid, { free: true });
       if (!res.ok) {
         showToast(res.reason, 'error');
         return;
+      }
+      if (moveOpt?.bonusBerries) {
+        run.berries += moveOpt.bonusBerries;
       }
       playSpecial();
       state.treasurePickMode = null;

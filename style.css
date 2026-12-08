@@ -4886,3 +4886,48 @@ button {
     height: 32px;
   }
 }
+
+
+/* Raridades do Baú de Tesouro & Poder das Akuma no Mi */
+.treasure-card-top {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.rarity-epica,
+.rarity-épica {
+  background: #47206e;
+  color: #e9c4ff;
+  border: 1px solid #a855f7;
+}
+
+.rarity-lendaria {
+  background: #61410c;
+  color: #ffe38e;
+  border: 1px solid #f5b942;
+}
+
+.treasure-rarity-comum {
+  border-color: #4f6f99;
+}
+
+.treasure-rarity-rara {
+  border-color: #38bdf8;
+}
+
+.treasure-rarity-epica {
+  border-color: #a855f7;
+}
+
+.treasure-rarity-lendaria {
+  border-color: #f5b942;
+  box-shadow: 0 0 18px rgba(245, 185, 66, 0.2);
+}
+
+.fruit-power-desc {
+  margin: 2px 0 4px;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #c7ddfa;
+  font-style: italic;
+}
