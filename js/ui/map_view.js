@@ -6,6 +6,8 @@ import { getAccessibleNodeIds } from '../core/map_gen.js';
 import { computeCrewSynergies, computeCharacterStats } from '../core/state.js';
 import {
   esc,
+  formatBerries,
+  formatBounty,
   getTypeMeta,
   getPortraitAttrs,
   iconSvg,
@@ -262,11 +264,20 @@ export function renderMapView(container, run, state, actions) {
     `;
   }).join('');
 
+  const bagTotalCount =
+    Object.values(run.bag?.consumables || {}).reduce((s, q) => s + Math.max(0, Number(q || 0)), 0) +
+    (run.bag?.equips || []).length +
+    (run.bag?.fruits || []).length;
+  const crewCount = (run.crew || []).length;
+  const isCrewOpen = state.activeModal === 'crew' && state.crewTab !== 'wanted';
+  const isWantedOpen = state.activeModal === 'crew' && state.crewTab === 'wanted';
+  const isBagOpen = state.activeModal === 'bag';
+
   container.innerHTML = `
     <div class="map-layout">
       <aside class="map-sidebar map-sidebar-left pixel-panel">
         <div class="panel-header">
-          <h2 class="panel-title">Bando Ativo (${run.crew.length}/4)</h2>
+          <h2 class="panel-title">Bando Ativo (${crewCount}/4)</h2>
           <button type="button" class="btn btn-xs btn-secondary" data-open-crew="1">Gerenciar</button>
         </div>
         <div class="side-crew-list">${crewCards}</div>
@@ -278,7 +289,10 @@ export function renderMapView(container, run, state, actions) {
             <span class="map-stage-kicker">Ilha ${island.order} de ${ISLAND_LIST.length}</span>
             <h1 class="map-stage-title">${esc(island.name)}</h1>
           </div>
-          <span class="map-stage-sub">${esc(island.subtitle)}</span>
+          <div class="map-resource-pills">
+            <span class="top-stat-pill top-stat-berries">${esc(formatBerries(run.berries))}</span>
+            <span class="top-stat-pill top-stat-bounty">${esc(formatBounty(run.bounty))}</span>
+          </div>
         </div>
 
         <div class="map-board" style="background-image: url('${esc(island.mapBg)}');">
@@ -290,6 +304,23 @@ export function renderMapView(container, run, state, actions) {
             ${nodeButtons}
           </div>
         </div>
+
+        <nav class="map-action-dock pixel-panel" aria-label="Ações do bando">
+          <button type="button" class="btn btn-xs map-dock-btn ${isCrewOpen ? 'btn-gold' : 'btn-secondary'}" data-open-crew="1">
+            ${iconSvg('crew', 16)}
+            <span>Bando</span>
+            <span class="nav-count-badge">${crewCount}/4</span>
+          </button>
+          <button type="button" class="btn btn-xs map-dock-btn ${isBagOpen ? 'btn-gold' : 'btn-secondary'}" data-open-bag="1">
+            ${iconSvg('bag', 16)}
+            <span>Bolsa</span>
+            <span class="nav-count-badge">${bagTotalCount}</span>
+          </button>
+          <button type="button" class="btn btn-xs map-dock-btn ${isWantedOpen ? 'btn-gold' : 'btn-secondary'}" data-open-wanted="1">
+            ${iconSvg('wanted', 16)}
+            <span>Cartazes</span>
+          </button>
+        </nav>
       </section>
 
       <aside class="map-sidebar map-sidebar-right">
@@ -359,6 +390,9 @@ export function renderMapView(container, run, state, actions) {
   });
   container.querySelectorAll('[data-open-bag]').forEach((btn) => {
     btn.addEventListener('click', () => actions.onOpenBag());
+  });
+  container.querySelectorAll('[data-open-wanted]').forEach((btn) => {
+    btn.addEventListener('click', () => actions.onOpenWanted());
   });
   container.querySelectorAll('[data-quick-use]').forEach((btn) => {
     btn.addEventListener('click', () => actions.onQuickUseItem(btn.dataset.quickUse));

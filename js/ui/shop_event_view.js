@@ -499,6 +499,7 @@ export function renderEventView(container, run, node, actions) {
     <div class="decision-screen event-screen">
       <header class="decision-header">
         <h1 class="pixel-yellow-title">${esc(ev.title)}</h1>
+        <div class="shop-berries-pill">Seus Berries: <strong>${esc(formatBerries(run.berries))}</strong></div>
       </header>
 
       <article class="event-card pixel-panel">

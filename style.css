@@ -316,6 +316,36 @@ button {
   gap: 6px;
 }
 
+.top-brand {
+  font-family: var(--font-pixel);
+  font-size: 0.78rem;
+  color: var(--gold);
+  letter-spacing: 0.04em;
+  text-shadow: 0 2px 0 #091322;
+  white-space: nowrap;
+}
+
+.map-resource-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.map-action-dock {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+}
+
+.map-dock-btn {
+  width: 100%;
+  padding: 8px 6px;
+  font-size: 0.82rem;
+}
+
 /* Home Screen */
 .home-screen {
   display: flex;
@@ -3940,6 +3970,10 @@ button {
   }
 
   /* Mapa mais compacto para caber sem scroll excessivo */
+  .top-brand {
+    font-size: 0.64rem;
+  }
+
   .map-board {
     min-height: 430px;
     aspect-ratio: 9 / 13.4;
@@ -3949,8 +3983,9 @@ button {
     font-size: 0.88rem;
   }
 
-  .map-stage-sub {
-    font-size: 0.7rem;
+  .map-dock-btn {
+    padding: 7px 4px;
+    font-size: 0.74rem;
   }
 
   /* Cartoes de Bando, Loja, Dojo, Recrutamento e Wanted encolhidos no mobile */

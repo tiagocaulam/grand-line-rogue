@@ -145,62 +145,26 @@ function renderTopBar() {
   const run = appState.run;
   if (!run) return '';
 
-  const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const muted = isMuted();
   const isDecisionScreen = ['recruit', 'event', 'shop', 'battle'].includes(appState.screen);
 
-  if (isDecisionScreen) {
-    return `
-      <header class="top-bar top-bar-minimal">
-        <div class="top-bar-inner">
-          <div class="top-bar-stats">
-            <span class="top-stat-pill">${island.order}/${ISLAND_LIST.length} ${esc(island.name)}</span>
-            <span class="top-stat-pill top-stat-berries">${esc(formatBerries(run.berries))}</span>
-            <span class="top-stat-pill top-stat-bounty">${esc(formatBounty(run.bounty))}</span>
-          </div>
-          <div class="top-bar-nav">
-            <button type="button" class="btn btn-xs btn-icon ${muted ? 'btn-secondary' : 'btn-gold'}" data-toggle-sound="1" title="${muted ? 'Ativar Som' : 'Silenciar Som'}" aria-label="${muted ? 'Ativar Som' : 'Silenciar Som'}">
-              ${iconSvg(muted ? 'sound_off' : 'sound_on', 16)}
-              <span>${muted ? 'Mudo' : 'Som'}</span>
-            </button>
-          </div>
-        </div>
-      </header>
-    `;
-  }
-
-  const bagCount = getBagTotalCount(run);
-  const crewCount = (run.crew || []).length;
-
   return `
-    <header class="top-bar">
+    <header class="top-bar ${isDecisionScreen ? 'top-bar-minimal' : ''}">
       <div class="top-bar-inner">
-        <div class="top-bar-stats">
-          <span class="top-stat-pill">${island.order}/${ISLAND_LIST.length} ${esc(island.name)}</span>
-          <span class="top-stat-pill top-stat-berries">${esc(formatBerries(run.berries))}</span>
-          <span class="top-stat-pill top-stat-bounty">${esc(formatBounty(run.bounty))}</span>
-        </div>
+        <span class="top-brand">GRAND LINE ROGUE</span>
 
-        <nav class="top-bar-nav" aria-label="Navegação principal">
-          <button type="button" class="btn btn-xs ${appState.activeModal === 'crew' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="crew">
-            ${iconSvg('crew', 15)}
-            <span class="hide-xs">Bando</span>
-            <span class="nav-count-badge">${crewCount}/4</span>
-          </button>
-          <button type="button" class="btn btn-xs ${appState.activeModal === 'bag' ? 'btn-gold' : 'btn-secondary'}" data-open-modal="bag" aria-label="Mochila (${bagCount})">
-            ${iconSvg('bag', 15)}
-            <span class="hide-xs">Bolsa</span>
-            <span class="nav-count-badge">${bagCount}</span>
-          </button>
+        <div class="top-bar-nav">
           <button type="button" class="btn btn-xs btn-icon ${muted ? 'btn-secondary' : 'btn-gold'}" data-toggle-sound="1" title="${muted ? 'Ativar Som' : 'Silenciar Som'}" aria-label="${muted ? 'Ativar Som' : 'Silenciar Som'}">
             ${iconSvg(muted ? 'sound_off' : 'sound_on', 15)}
             <span class="hide-xs">${muted ? 'Mudo' : 'Som'}</span>
           </button>
-          <button type="button" class="btn btn-xs btn-danger" data-new-run="1" title="Nova Run" aria-label="Nova Run">
-            ${iconSvg('restart', 15)}
-            <span class="hide-xs">Nova Run</span>
-          </button>
-        </nav>
+          ${!isDecisionScreen ? `
+            <button type="button" class="btn btn-xs btn-danger" data-new-run="1" title="Nova Run" aria-label="Nova Run">
+              ${iconSvg('restart', 15)}
+              <span class="hide-xs">Nova Run</span>
+            </button>
+          ` : ''}
+        </div>
       </div>
     </header>
   `;
@@ -1015,6 +979,12 @@ function render() {
       onOpenBag: () => {
         playClick();
         appState.activeModal = 'bag';
+        render();
+      },
+      onOpenWanted: () => {
+        playClick();
+        appState.crewTab = 'wanted';
+        appState.activeModal = 'crew';
         render();
       },
       onQuickUseItem: (itemId) => {
