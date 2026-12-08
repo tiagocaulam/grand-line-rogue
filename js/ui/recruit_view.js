@@ -45,10 +45,11 @@ export function renderRecruitView(container, run, node, actions) {
   const cardsHtml = candidateIds.map((charId) => {
     const tpl = CREW_POOL[charId];
     const previewMember = createCrewMember(charId, recruitLevel);
-    const stats = computeCharacterStats(previewMember, run.crew);
+    const stats = computeCharacterStats(previewMember, run.crew, run.bench);
     const typeMeta = getTypeMeta(tpl.type);
     const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
-    const special = tpl.specialMove;
+    const special = tpl.moveTree?.[0] || tpl.specialMove;
+    const boardPassive = tpl.boardPassive || '';
 
     return `
       <article class="recruit-card pixel-panel">
@@ -86,12 +87,19 @@ export function renderRecruitView(container, run, node, actions) {
 
         <div class="recruit-move-box">
           <div class="recruit-move-head">
-            <span class="recruit-move-label">Técnica Canônica</span>
+            <span class="recruit-move-label">Técnica Inicial</span>
             <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}</span>
           </div>
           <div class="recruit-move-name">${esc(special.name)}</div>
           <div class="recruit-move-power">Poder ${Math.round((special.power || 1.5) * 100)}%</div>
         </div>
+
+        ${boardPassive ? `
+          <div class="recruit-passive-box">
+            <span class="recruit-passive-label">No Navio (até na reserva):</span>
+            <span class="recruit-passive-text">${esc(boardPassive)}</span>
+          </div>
+        ` : ''}
 
         <div class="recruit-fruit-tag ${nativeFruit ? 'has-fruit' : 'free-slot'}">
           ${iconSvg('fruit', 15)}

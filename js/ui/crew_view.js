@@ -12,7 +12,9 @@ import {
   swapCrewMember,
   moveToActive,
   moveToBench,
-  useConsumableOutOfBattle
+  useConsumableOutOfBattle,
+  getMemberActiveSpecial,
+  isEquipAffinityMatch
 } from '../core/state.js';
 import { playClick, playHeal, playSpecial } from '../audio/sfx.js';
 import {
@@ -23,6 +25,7 @@ import {
   getFruitImageAttrs,
   getDmgKindLabel,
   iconSvg,
+  itemIconHtml,
   showToast
 } from './helpers.js';
 
@@ -39,12 +42,12 @@ export function renderCrewView(container, run, state, actions) {
   let equipPickerIndex = typeof state.equipPickerIndex === 'number' ? state.equipPickerIndex : null;
 
   const allMembers = [...(run.crew || []), ...(run.bench || [])];
-  const synergies = computeCrewSynergies(run.crew);
+  const synergies = computeCrewSynergies(run.crew, run.bench);
 
   function renderRosterTab() {
     const renderMemberCard = (member, zone) => {
       const tpl = CREW_POOL[member.charId];
-      const stats = computeCharacterStats(member, zone === 'crew' ? run.crew : null);
+      const stats = computeCharacterStats(member, run.crew, run.bench);
       const maxHp = Math.max(1, stats.maxHp);
       const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
       const nextXp = xpToNext(member.level);
@@ -52,6 +55,10 @@ export function renderCrewView(container, run, state, actions) {
       const typeMeta = getTypeMeta(tpl?.type || 'STR');
       const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
       const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
+      const activeSpecial = getMemberActiveSpecial(member);
+      const hasArm = Boolean(member.haki?.armament);
+      const hasObs = Boolean(member.haki?.observation);
+      const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : 'Sem recompensa ainda';
       const isSwapSelected = swapSourceUid === member.uid;
       const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
 
@@ -78,6 +85,11 @@ export function renderCrewView(container, run, state, actions) {
             </div>
           </div>
 
+          <div class="crew-bounty-row">
+            <span class="crew-bounty-label">Cartaz</span>
+            <strong class="crew-bounty-val">${esc(bountyLabel)}</strong>
+          </div>
+
           <div class="crew-stats-grid">
             <div class="mini-stat"><span>ATQ</span><strong>${stats.atk}</strong></div>
             <div class="mini-stat"><span>DEF</span><strong>${stats.def}</strong></div>
@@ -87,16 +99,38 @@ export function renderCrewView(container, run, state, actions) {
             <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
           </div>
 
+          <div class="crew-special-box">
+            <div class="crew-special-head">
+              <span>Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))})</span>
+              <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
+            </div>
+            <div class="crew-special-name">${esc(activeSpecial.name)}</div>
+          </div>
+
+          ${(hasArm || hasObs) ? `
+            <div class="crew-haki-row">
+              ${hasArm ? `<span class="haki-badge is-armament">Haki Armamento</span>` : ''}
+              ${hasObs ? `<span class="haki-badge is-observation">Haki Observação</span>` : ''}
+            </div>
+          ` : ''}
+
           <div class="crew-gear-rows">
             <div class="crew-gear-tag">
-              ${iconSvg('fruit', 14)}
+              ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
               <span>${fruit ? esc(fruit.name) : 'Sem Akuma no Mi'}</span>
             </div>
             <div class="crew-gear-tag">
-              ${iconSvg('shield', 14)}
+              ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
               <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
+              ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
             </div>
           </div>
+
+          ${tpl?.boardPassive ? `
+            <div class="crew-passive-note">
+              <strong>No Navio:</strong> ${esc(tpl.boardPassive)}
+            </div>
+          ` : ''}
 
           <div class="crew-card-actions">
             ${canSwapTarget
@@ -121,7 +155,10 @@ export function renderCrewView(container, run, state, actions) {
     const synHtml = synergies.length > 0
       ? synergies.map((s) => `
           <div class="synergy-chip">
-            <span class="synergy-name">${esc(s.name)}</span>
+            <div class="synergy-head-row">
+              <span class="synergy-name">${esc(s.name)}</span>
+              ${s.fromBench ? `<span class="synergy-bench-badge">(Convés)</span>` : ''}
+            </div>
             <span class="synergy-desc">${esc(s.description)}</span>
           </div>
         `).join('')
@@ -238,13 +275,21 @@ export function renderCrewView(container, run, state, actions) {
     const equippedRows = allMembers.map((m) => {
       const tpl = CREW_POOL[m.charId];
       const eq = m.equipId ? EQUIPMENTS[m.equipId] : null;
+      const affinityMatch = eq ? isEquipAffinityMatch(m.charId, eq) : false;
       return `
         <div class="equip-member-row pixel-panel">
           <div class="equip-member-left">
             <img class="picker-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
             <div>
-              <strong>${esc(tpl?.shortName || m.charId)} (Nv.${m.level})</strong>
-              <div class="equip-slot-text">${eq ? `${esc(eq.name)}: ${esc(eq.shortEffect)}` : 'Nenhum equipamento equipado'}</div>
+              <div class="equip-member-title">
+                <strong>${esc(tpl?.shortName || m.charId)} (Nv.${m.level})</strong>
+                ${affinityMatch ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+              </div>
+              <div class="equip-slot-text">
+                ${eq
+                  ? `<span class="equip-inline-line">${itemIconHtml('equipment', eq.id, 28)}<span><strong>${esc(eq.name)}</strong>: ${esc(eq.shortEffect)}</span></span>`
+                  : 'Nenhum equipamento equipado'}
+              </div>
             </div>
           </div>
           ${eq
@@ -262,11 +307,17 @@ export function renderCrewView(container, run, state, actions) {
           const isPicking = equipPickerIndex === idx;
           return `
             <article class="equip-bag-card pixel-panel">
-              <div class="equip-card-head">
-                <h3>${esc(eq.name)}</h3>
-                <span class="rarity-pill rarity-${esc(eq.rarity.toLowerCase())}">${esc(eq.rarity)}</span>
+              <div class="equip-bag-top-row">
+                ${itemIconHtml('equipment', equipId, 28)}
+                <div class="equip-bag-title-wrap">
+                  <div class="equip-card-head">
+                    <h3>${esc(eq.name)}</h3>
+                    <span class="rarity-pill rarity-${esc(eq.rarity.toLowerCase())}">${esc(eq.rarity)}</span>
+                  </div>
+                </div>
               </div>
               <p class="equip-effect">${esc(eq.shortEffect)}</p>
+              ${eq.classBonusText ? `<div class="equip-affinity-note">${esc(eq.classBonusText)}</div>` : ''}
               <button type="button" class="btn btn-xs btn-gold" data-toggle-equip-picker="${idx}">
                 ${isPicking ? 'Cancelar' : 'Equipar em...'}
               </button>
@@ -275,9 +326,11 @@ export function renderCrewView(container, run, state, actions) {
                   ${allMembers.map((m) => {
                     const tpl = CREW_POOL[m.charId];
                     const current = m.equipId ? EQUIPMENTS[m.equipId]?.name : 'Vazio';
+                    const isAffinity = isEquipAffinityMatch(m.charId, eq);
                     return `
-                      <button type="button" class="btn btn-xs btn-secondary" data-equip-idx="${idx}" data-equip-uid="${esc(m.uid)}">
-                        ${esc(tpl?.shortName || m.charId)} (${esc(current)})
+                      <button type="button" class="btn btn-xs ${isAffinity ? 'btn-affinity-pick' : 'btn-secondary'}" data-equip-idx="${idx}" data-equip-uid="${esc(m.uid)}">
+                        <span>${esc(tpl?.shortName || m.charId)} (${esc(current)})</span>
+                        ${isAffinity ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
                       </button>
                     `;
                   }).join('')}
@@ -322,6 +375,23 @@ export function renderCrewView(container, run, state, actions) {
       `;
     }).join('');
 
+    const individualBountiesHtml = allMembers.map((m) => {
+      const tpl = CREW_POOL[m.charId];
+      const val = m.bounty > 0 ? formatBounty(m.bounty) : 'Sem recompensa ainda';
+      return `
+        <div class="wanted-member-row">
+          <div class="wanted-member-left">
+            <img class="wanted-member-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+            <div>
+              <strong>${esc(tpl?.shortName || m.charId)}</strong>
+              <span>Nv. ${m.level} | ${esc(tpl?.role || 'Pirata')}</span>
+            </div>
+          </div>
+          <strong class="wanted-member-bounty">${esc(val)}</strong>
+        </div>
+      `;
+    }).join('');
+
     return `
       <div class="wanted-layout">
         <div class="wanted-poster">
@@ -339,6 +409,10 @@ export function renderCrewView(container, run, state, actions) {
         <div class="wanted-progress pixel-panel">
           <h2 class="section-title">Selos do East Blue</h2>
           <div class="wanted-stamps-list">${stamps}</div>
+
+          <h3 class="wanted-sub-heading">Recompensas Individuais do Bando</h3>
+          <div class="wanted-members-list">${individualBountiesHtml}</div>
+
           <div class="wanted-run-stats">
             <div><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
             <div><span>Chefes Derrotados</span><strong>${run.stats?.bossesDefeated || 0}/3</strong></div>
@@ -526,9 +600,12 @@ export function renderBagView(container, run, state, actions) {
         const isPicking = pendingHealId === itemId;
         return `
           <article class="bag-item-card pixel-panel">
-            <div class="bag-item-head">
-              <h3>${esc(item.name)}</h3>
-              <span class="qty-badge">x${qty}</span>
+            <div class="bag-item-top-row">
+              ${itemIconHtml('consumable', itemId, 28)}
+              <div class="bag-item-head">
+                <h3>${esc(item.name)}</h3>
+                <span class="qty-badge">x${qty}</span>
+              </div>
             </div>
             <p class="bag-item-desc">${esc(item.shortEffect)}</p>
             <div class="bag-item-actions">
@@ -541,7 +618,7 @@ export function renderBagView(container, run, state, actions) {
               <div class="equip-picker-grid">
                 ${allMembers.map((m) => {
                   const tpl = CREW_POOL[m.charId];
-                  const stats = computeCharacterStats(m, run.crew);
+                  const stats = computeCharacterStats(m, run.crew, run.bench);
                   return `
                     <button type="button" class="btn btn-xs btn-secondary" data-bag-target-item="${esc(itemId)}" data-bag-target-uid="${esc(m.uid)}">
                       ${esc(tpl?.shortName || m.charId)} (${m.hp}/${stats.maxHp})

@@ -1,6 +1,7 @@
 import { ISLAND_LIST } from '../data/islands.js';
 import { CONSUMABLES } from '../data/items.js';
 import { FRUITS } from '../data/fruits.js';
+import { computeCrewSynergies } from '../core/state.js';
 import {
   stepBattle,
   finalizeBattleToRun,
@@ -17,10 +18,10 @@ import {
 import {
   esc,
   formatBerries,
-  formatBounty,
   getTypeMeta,
   getPortraitAttrs,
-  iconSvg
+  iconSvg,
+  itemIconHtml
 } from './helpers.js';
 
 const SPEED_DELAYS = {
@@ -418,7 +419,7 @@ export function renderBattleView(container, run, node, battle, actions) {
               return `
                 <button type="button" class="battle-bag-item" data-use-battle-item="${esc(id)}">
                   <div class="battle-bag-item-top">
-                    <strong>${esc(item.name)}</strong>
+                    <span class="battle-bag-item-name">${itemIconHtml('consumable', id, 22)}<strong>${esc(item.name)}</strong></span>
                     <span>x${qty}</span>
                   </div>
                   <span class="battle-bag-item-desc">${esc(item.shortEffect)}</span>
@@ -484,13 +485,14 @@ export function renderBattleView(container, run, node, battle, actions) {
     const dropsHtml = (result?.drops || []).length > 0
       ? `<div class="result-drops">
           <strong>Espólios Obtidos:</strong>
-          ${result.drops.map((d) => `<span class="drop-pill">${esc(d.name)}</span>`).join('')}
+          ${result.drops.map((d) => `<span class="drop-pill">${itemIconHtml(d.kind, d.id, 22)}<span>${esc(d.name)}</span></span>`).join('')}
         </div>`
       : '';
 
+    const cookPctVal = Math.round(((result?.cookHealPct ?? computeCrewSynergies(run.crew, run.bench).summary.cookHealPct) || 0.10) * 100);
     const isBoss = node?.type === 'boss';
     const nextBtnLabel = !isVictory
-      ? 'Nova Aventura'
+      ? 'Ver Resumo da Viagem'
       : isBoss
         ? (run.islandIndex >= 2 ? 'Ver Conquista do East Blue!' : 'Navegar para a Próxima Ilha!')
         : 'Voltar ao Mapa';
@@ -506,20 +508,21 @@ export function renderBattleView(container, run, node, battle, actions) {
               <strong class="reward-val">+${esc(formatBerries(result.berriesGained))}</strong>
             </div>
             <div class="reward-box">
-              <span class="reward-label">Recompensa</span>
-              <strong class="reward-val">+${esc(formatBounty(result.bountyGained))}</strong>
-            </div>
-            <div class="reward-box">
               <span class="reward-label">XP Base</span>
               <strong class="reward-val">+${result.xpGained} XP</strong>
             </div>
+            <div class="reward-box reward-box-navy">
+              <span class="reward-label">Avaliação da Marinha</span>
+              <span class="reward-navy-note">Recompensa ฿ sobe ao conquistar a ilha pela força de cada pirata</span>
+            </div>
           </div>
 
-          ${result.cookHealApplied ? `<p class="cook-heal-note">Cozinheiro de Bordo restaurou +12% de HP da equipe!</p>` : ''}
+          ${result.cookHealApplied ? `<p class="cook-heal-note">Cozinheiro de Bordo restaurou +${cookPctVal}% de HP da equipe!</p>` : ''}
+          ${result.doctorCuredDots ? `<p class="doctor-cure-note">Médico do Bando tratou queimaduras e sangramentos da equipe!</p>` : ''}
           ${dropsHtml}
           <div class="result-xp-list">${levelUpHtml}</div>
         ` : `
-          <p class="defeat-summary">Seu bando caiu diante dos inimigos de ${esc(island.name)}. Reúna forças para zarpar novamente!</p>
+          <p class="defeat-summary">Seu bando caiu diante dos inimigos de ${esc(island.name)}. Confira sua pontuação e recompensa alcançada!</p>
         `}
 
         <div class="result-actions">

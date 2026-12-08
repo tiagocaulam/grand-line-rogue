@@ -2,7 +2,12 @@ import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
 import { CONSUMABLES, EQUIPMENT_LIST } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
-import { computeCharacterStats, computeCrewSynergies, grantXpToCrew } from '../core/state.js';
+import {
+  computeCharacterStats,
+  computeCrewSynergies,
+  getMemberActiveSpecial,
+  grantXpToCrew
+} from '../core/state.js';
 
 const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
 
@@ -58,9 +63,13 @@ function getEffectiveSpd(unit) {
   return Math.max(1, spd);
 }
 
-function buildCombatantFromAlly(member, synergies) {
+function buildCombatantFromAlly(member, synergies, run = null) {
   const tpl = CREW_POOL[member.charId];
-  const stats = computeCharacterStats(member, { synergies });
+  const stats = computeCharacterStats(member, {
+    crew: run?.crew,
+    bench: run?.bench,
+    synergies
+  });
   const fp = stats.fruit?.passive || {};
   const maxHp = stats.maxHp;
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
@@ -87,9 +96,13 @@ function buildCombatantFromAlly(member, synergies) {
     fruitId: member.fruitId || null,
     equipId: member.equipId || null,
     hasHaki: stats.hasHaki,
+    hasArmamentHaki: stats.hasArmamentHaki,
+    hasObservationHaki: stats.hasObservationHaki,
     seastoneAttack: stats.seastoneAttack,
     berryBonus: stats.berryBonus,
     skillPowerBonus: stats.skillPowerBonus,
+    willGainBonusPct: stats.willGainBonusPct || 0,
+    healBonusPct: stats.healBonusPct || 0,
     splashPct: stats.splashPct,
     dmgKind: stats.dmgKind,
     logiaDodge: fp.logiaDodge || 0,
@@ -103,10 +116,7 @@ function buildCombatantFromAlly(member, synergies) {
     damageTakenMult: fp.damageTakenMult || 1.0,
     revivedOnce: false,
     basicMove: tpl?.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
-    specialMove:
-      member.fruitId && member.fruitId !== tpl?.nativeFruitId && stats.fruit?.specialMove
-        ? stats.fruit.specialMove
-        : tpl?.specialMove || stats.fruit?.specialMove || { name: 'Tecnica Especial', dmgKind: 'impact', power: 1.5, target: 'single' },
+    specialMove: getMemberActiveSpecial(member),
     images: tpl?.images || null,
     statuses: {},
     tempAtkBonus: 0,
@@ -171,6 +181,8 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     seastoneAttack: stats.seastoneAttack,
     berryBonus: 0,
     skillPowerBonus: stats.skillPowerBonus,
+    willGainBonusPct: 0,
+    healBonusPct: 0,
     splashPct: stats.splashPct,
     dmgKind: stats.dmgKind,
     logiaDodge: fp.logiaDodge || 0,
@@ -372,9 +384,10 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
     tags.push('ACORDOU');
   }
 
-  // Ganho de vontade ao receber golpe (menor em inimigos para evitar spam de AoE)
+  // Ganho de vontade ao receber golpe (com bonus de equipamento/sinergia de lutadores)
   if (target.hp > 0 && hpDamage > 0) {
-    const hitWill = target.side === 'enemy' ? 6 : 10;
+    const baseHitWill = target.side === 'enemy' ? 6 : 10;
+    const hitWill = Math.round(baseHitWill * (1 + (target.willGainBonusPct || 0)));
     target.will = Math.min(100, target.will + hitWill);
   }
 
@@ -449,9 +462,9 @@ export function createBattleState(run, enemySpecs, opts = {}) {
   const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
   const islandIndex = typeof opts.islandIndex === 'number' ? opts.islandIndex : (run?.islandIndex || 0);
   const activeCrew = (run?.crew || []).filter((m) => m.hp > 0);
-  const synergies = computeCrewSynergies(run?.crew || []);
+  const synergies = computeCrewSynergies(run?.crew || [], run?.bench || []);
 
-  const allies = activeCrew.map((member) => buildCombatantFromAlly(member, synergies));
+  const allies = activeCrew.map((member) => buildCombatantFromAlly(member, synergies, run));
   const specsList = enemySpecs || [];
   const hasBossInEncounter = specsList.some((spec) => {
     const id = typeof spec === 'string' ? spec : spec.id;
@@ -483,9 +496,9 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     enumerable: false
   });
 
-  // Sinergia de Atirador: disparo gratuito de abertura
-  if (synergies.sniper && enemies.length > 0) {
-    const sniper = allies.find((a) => a.role === 'Atirador' && a.hp > 0);
+  // Sinergia de Atirador (titular ou reserva): disparo gratuito de abertura
+  if (synergies.sniper && enemies.length > 0 && allies.length > 0) {
+    const sniper = allies.find((a) => a.role === 'Atirador' && a.hp > 0) || allies.find((a) => a.hp > 0);
     if (sniper) {
       const target = enemies[0];
       const openingMove = { name: 'Disparo de Cobertura', dmgKind: 'pierce', power: 0.7 };
@@ -507,7 +520,6 @@ function chooseAutoTarget(actor, candidates, rng) {
   const alive = candidates.filter((u) => u.hp > 0);
   if (alive.length === 0) return null;
   if (actor.side === 'ally' || rng() < 0.6) {
-    // Prioriza oponente com menor percentual de HP, desempatando pelo menor HP absoluto
     const sorted = [...alive].sort((a, b) => {
       const pctDiff = a.hp / a.maxHp - b.hp / b.maxHp;
       if (Math.abs(pctDiff) > 0.04) return pctDiff;
@@ -528,7 +540,8 @@ function resolveConsumableInBattle(battle, actor, itemId, targetUid) {
   battle.consumables[itemId] = stock - 1;
   battle.usedConsumables[itemId] = (battle.usedConsumables[itemId] || 0) + 1;
 
-  const healMult = battle.synergies?.doctor ? 1.30 : 1.0;
+  const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.35 : 1.0);
+  const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
   const eff = item.effect || {};
   const hits = [];
   const friends = actor.side === 'ally' ? battle.allies : battle.enemies;
@@ -757,7 +770,9 @@ export function stepBattle(battle, actionOverride = null) {
   if (wantsSpecial) {
     actor.will = 0;
   } else {
-    actor.will = Math.min(100, actor.will + 24 + Math.round(actor.wil * 0.25));
+    const baseWillGain = 24 + Math.round(actor.wil * 0.25);
+    const willGain = Math.round(baseWillGain * (1 + (actor.willGainBonusPct || 0)));
+    actor.will = Math.min(100, actor.will + willGain);
   }
 
   const powerMult = wantsSpecial
@@ -766,7 +781,8 @@ export function stepBattle(battle, actionOverride = null) {
 
   // Caso especial: tecnica de cura em aliados (ex: Chopper)
   if (move.dmgKind === 'heal' || move.target === 'all_allies') {
-    const healMult = battle.synergies?.doctor ? 1.30 : 1.0;
+    const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.35 : 1.0);
+    const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
     targets = aliveFriends;
     for (const ally of targets) {
       const prev = ally.hp;
@@ -884,7 +900,8 @@ export function runAutoBattle(battle, policy = 'smart', maxTurns = 100) {
 
 /**
  * Sincroniza resultado da batalha na run: HP, consumiveis usados, cura de Cozinheiro,
- * XP, Berries, Bounty e eventuais espolios.
+ * limpeza medica de queimadura/sangramento, XP, Berries e eventuais espolios.
+ * A recompensa oficial (Bounty) nao muda em patrulhas comuns; ela e avaliada pela Marinha ao concluir a ilha.
  */
 export function finalizeBattleToRun(run, battle) {
   if (!run || !battle) return null;
@@ -924,7 +941,8 @@ export function finalizeBattleToRun(run, battle) {
       xpGained: 0,
       levelUps: [],
       drops: [],
-      cookHealApplied: false
+      cookHealApplied: false,
+      doctorCuredDots: false
     };
     battle.finalized = true;
     battle.finalizeResult = defeatResult;
@@ -932,14 +950,30 @@ export function finalizeBattleToRun(run, battle) {
   }
 
   const rng = getRng(battle);
-  const synergies = computeCrewSynergies(run.crew);
+  const synergies = computeCrewSynergies(run.crew, run.bench);
 
-  // Cozinheiro: cura +8% HP apos vitoria
+  // Medico no navio: remove queimadura e sangramento ao fim da luta
+  let doctorCuredDots = false;
+  if (synergies.doctor) {
+    for (const allyUnit of battle.allies || []) {
+      if (allyUnit.statuses && (allyUnit.statuses.burn || allyUnit.statuses.bleed)) {
+        delete allyUnit.statuses.burn;
+        delete allyUnit.statuses.bleed;
+        doctorCuredDots = true;
+      }
+    }
+    if (doctorCuredDots) {
+      battle.log.push('Medico do Bando tratou queimaduras e sangramentos apos a vitoria.');
+    }
+  }
+
+  // Cozinheiro no navio: cura +10% HP (ou +15% com 2+ cozinheiros) apos vitoria
   let cookHealApplied = false;
-  if (synergies.cook) {
-    for (const member of run.crew || []) {
+  const cookHealPct = synergies.summary.cookHealPct || 0;
+  if (cookHealPct > 0) {
+    for (const member of [...(run.crew || []), ...(run.bench || [])]) {
       if (member.hp > 0 && member.hp < member.maxHp) {
-        const heal = Math.max(1, Math.round(member.maxHp * 0.08));
+        const heal = Math.max(1, Math.round(member.maxHp * cookHealPct));
         member.hp = Math.min(member.maxHp, member.hp + heal);
         cookHealApplied = true;
       }
@@ -948,18 +982,17 @@ export function finalizeBattleToRun(run, battle) {
 
   const rawXp = battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0);
   const rawBerries = battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0);
-  const bountyGained = battle.enemies.reduce((sum, e) => sum + (e.rewardBounty || 20000), 0);
+  const bountyGained = 0;
 
   let equipBerryBonus = 0;
   for (const member of run.crew || []) {
-    const stats = computeCharacterStats(member, { synergies });
+    const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
     equipBerryBonus += stats.berryBonus || 0;
   }
-  const navBonus = synergies.navigator ? 0.20 : 0;
+  const navBonus = synergies.summary.berriesBonusPct || 0;
   const berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus));
 
   run.berries += berriesGained;
-  run.bounty += bountyGained;
   run.stats.battlesWon += 1;
   if (battle.enemies.some((e) => e.isBoss)) {
     run.stats.bossesDefeated += 1;
@@ -1007,7 +1040,8 @@ export function finalizeBattleToRun(run, battle) {
     xpGained: rawXp,
     levelUps,
     drops,
-    cookHealApplied
+    cookHealApplied,
+    doctorCuredDots
   };
   battle.finalized = true;
   battle.finalizeResult = result;

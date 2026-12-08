@@ -5,6 +5,7 @@ export const STARTER_IDS = ['luffy', 'zoro', 'sanji'];
 function withOptc(entry) {
   return {
     ...entry,
+    specialMove: entry.moveTree ? entry.moveTree[0] : entry.specialMove,
     images: optcPaths(entry.optcId)
   };
 }
@@ -25,8 +26,46 @@ const RAW_CREW_POOL = {
     recruitCost: 0,
     baseStats: { hp: 70, atk: 17, def: 12, spd: 13, wil: 14 },
     growth: { hp: 10.5, atk: 3.1, def: 2.0, spd: 1.8, wil: 2.2 },
+    boardPassive: '+8% HP máximo e +15% ganho de Vontade/Haki por golpe (com 2+ lutadores).',
     basicMove: { name: 'Gomu Gomu no Pistol', dmgKind: 'impact', power: 1.0 },
-    specialMove: { name: 'Gomu Gomu no Gatling', dmgKind: 'impact', power: 1.55, target: 'all' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Gomu Gomu no Pistol',
+        dmgKind: 'impact',
+        power: 1.55,
+        target: 'single',
+        description: 'Estica o braço para desferir um soco direto de borracha com impacto concentrado.'
+      },
+      {
+        tier: 1,
+        name: 'Gomu Gomu no Bazooka',
+        dmgKind: 'impact',
+        power: 1.85,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.30,
+        description: 'Puxa os dois braços para trás e dispara um golpe duplo capaz de atordoar o alvo.'
+      },
+      {
+        tier: 2,
+        name: 'Gear 2: Jet Gatling',
+        dmgKind: 'impact',
+        power: 1.55,
+        target: 'all',
+        description: 'Acelera o fluxo sanguíneo no Gear 2 e dispara uma chuva supersônica de socos em toda a formação.'
+      },
+      {
+        tier: 3,
+        name: 'Gear 4: Kong Gun',
+        dmgKind: 'impact',
+        power: 2.65,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.55,
+        description: 'Comprime o punho revestido de Haki no Gear 4 e libera um impacto colossal no alvo.'
+      }
+    ],
     quote: 'Eu vou ser o Rei dos Piratas!'
   },
   zoro: {
@@ -43,8 +82,46 @@ const RAW_CREW_POOL = {
     recruitCost: 0,
     baseStats: { hp: 66, atk: 18, def: 13, spd: 12, wil: 13 },
     growth: { hp: 9.5, atk: 3.4, def: 2.1, spd: 1.6, wil: 2.0 },
+    boardPassive: '+6% Crítico (+15% e +8% ATQ com 2+ espadachins no bando).',
     basicMove: { name: 'Oni Giri', dmgKind: 'slash', power: 1.05 },
-    specialMove: { name: 'Santoryu: Tora Gari', dmgKind: 'slash', power: 1.75, target: 'single', statusEffect: 'bleed' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Oni Giri',
+        dmgKind: 'slash',
+        power: 1.60,
+        target: 'single',
+        description: 'Avança com as três katanas cruzadas no estilo Santoryu para executar um corte fulminante.'
+      },
+      {
+        tier: 1,
+        name: 'Tatsumaki',
+        dmgKind: 'slash',
+        power: 1.45,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.40,
+        description: 'Gira as lâminas criando um ciclone cortante que fere todos os inimigos e provoca sangramento.'
+      },
+      {
+        tier: 2,
+        name: 'Sanzen Sekai',
+        dmgKind: 'slash',
+        power: 2.25,
+        target: 'single',
+        description: 'Gira duas espadas em alta velocidade antes de desferir a técnica secreta definitiva do Santoryu.'
+      },
+      {
+        tier: 3,
+        name: 'Kyutoryu: Ashura',
+        dmgKind: 'slash',
+        power: 1.95,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.50,
+        description: 'Projeta a aura de nove lâminas em um corte demoníaco que dilacera todo o bando rival.'
+      }
+    ],
     quote: 'Cicatrizes nas costas são a vergonha de um espadachim.'
   },
   sanji: {
@@ -61,8 +138,48 @@ const RAW_CREW_POOL = {
     recruitCost: 0,
     baseStats: { hp: 62, atk: 16, def: 11, spd: 16, wil: 13 },
     growth: { hp: 8.8, atk: 3.0, def: 1.8, spd: 2.3, wil: 2.0 },
+    boardPassive: 'Cura +10% HP após vitórias (+15% com 2+ cozinheiros) e desconto na Taverna.',
     basicMove: { name: 'Collier Shoot', dmgKind: 'impact', power: 1.0 },
-    specialMove: { name: 'Mouton Shot', dmgKind: 'impact', power: 1.70, target: 'single', statusEffect: 'stun' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Mouton Shot',
+        dmgKind: 'impact',
+        power: 1.55,
+        target: 'single',
+        description: 'Salta em giro acrobático e acerta uma sequência concentrada de chutes com o calcanhar.'
+      },
+      {
+        tier: 1,
+        name: 'Concasse',
+        dmgKind: 'impact',
+        power: 1.95,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.35,
+        description: 'Cai do alto em parafuso para esmagar a guarda do oponente com um golpe atordoante.'
+      },
+      {
+        tier: 2,
+        name: 'Diable Jambe: Flambage',
+        dmgKind: 'fire',
+        power: 2.25,
+        target: 'single',
+        statusEffect: 'burn',
+        statusChance: 0.65,
+        description: 'Incendeia a perna em altíssima rotação e desfere um chute flamejante que queima o alvo.'
+      },
+      {
+        tier: 3,
+        name: 'Ifrit Jambe: Hell Memories',
+        dmgKind: 'fire',
+        power: 1.95,
+        target: 'all',
+        statusEffect: 'burn',
+        statusChance: 0.75,
+        description: 'Chamas azuis consomem o convés em um vendaval ardente que incendeia todos os inimigos.'
+      }
+    ],
     quote: 'Um cozinheiro jamais desperdiça comida ou deixa alguém passar fome.'
   },
   nami: {
@@ -79,8 +196,50 @@ const RAW_CREW_POOL = {
     recruitCost: 220,
     baseStats: { hp: 50, atk: 12, def: 8, spd: 15, wil: 15 },
     growth: { hp: 7.2, atk: 2.2, def: 1.4, spd: 2.1, wil: 2.6 },
+    boardPassive: '+25% Berries em batalhas, +8% VEL para o bando e revela dicas no mar.',
     basicMove: { name: 'Golpe de Bastão', dmgKind: 'impact', power: 0.95 },
-    specialMove: { name: 'Thunderbolt Tempo', dmgKind: 'electric', power: 1.50, target: 'all', statusEffect: 'stun' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Thunderbolt Tempo',
+        dmgKind: 'electric',
+        power: 1.50,
+        target: 'all',
+        statusEffect: 'stun',
+        statusChance: 0.25,
+        description: 'Combina bolhas climáticas acima dos oponentes para disparar raios em toda a formação.'
+      },
+      {
+        tier: 1,
+        name: 'Tornado Tempo',
+        dmgKind: 'electric',
+        power: 1.90,
+        target: 'single',
+        statusEffect: 'slow',
+        statusChance: 0.60,
+        description: 'Prende o alvo em uma rajada ciclônica eletrificada que reduz sua velocidade de reação.'
+      },
+      {
+        tier: 2,
+        name: 'Mirage Tempo: Relâmpago',
+        dmgKind: 'electric',
+        power: 1.70,
+        target: 'all',
+        statusEffect: 'stun',
+        statusChance: 0.35,
+        description: 'Envolve o campo em miragens de calor e umidade antes de liberar descargas elétricas em área.'
+      },
+      {
+        tier: 3,
+        name: 'Zeus Breeze Tempo',
+        dmgKind: 'electric',
+        power: 1.95,
+        target: 'all',
+        statusEffect: 'stun',
+        statusChance: 0.50,
+        description: 'Convoca uma nuvem tempestuosa carregada para fulminar todos os inimigos com trovões.'
+      }
+    ],
     quote: 'Eu desenho mapas e sinto cada mudança no vento do mar!'
   },
   usopp: {
@@ -97,8 +256,50 @@ const RAW_CREW_POOL = {
     recruitCost: 240,
     baseStats: { hp: 52, atk: 14, def: 9, spd: 14, wil: 14 },
     growth: { hp: 7.5, atk: 2.6, def: 1.5, spd: 2.0, wil: 2.2 },
+    boardPassive: 'Disparo gratuito de abertura no combate e +6% esquiva para todo o bando.',
     basicMove: { name: 'Namari Boshi', dmgKind: 'pierce', power: 1.0 },
-    specialMove: { name: 'Kaen Boshi', dmgKind: 'fire', power: 1.60, target: 'single', statusEffect: 'burn' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Kayaku Boshi',
+        dmgKind: 'fire',
+        power: 1.55,
+        target: 'single',
+        statusEffect: 'burn',
+        statusChance: 0.35,
+        description: 'Atira uma esfera de pólvora altamente inflamável que explode no impacto e pode queimar o alvo.'
+      },
+      {
+        tier: 1,
+        name: 'Tabasco Star',
+        dmgKind: 'fire',
+        power: 1.85,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.45,
+        description: 'Projétil apimentado de precisão cirúrgica que cega e atordoa o inimigo atingido.'
+      },
+      {
+        tier: 2,
+        name: 'Impact Wolf',
+        dmgKind: 'impact',
+        power: 1.60,
+        target: 'all',
+        statusEffect: 'slow',
+        statusChance: 0.55,
+        description: 'Pop Green que brota em formato de lobo e libera uma onda de choque sônica em área.'
+      },
+      {
+        tier: 3,
+        name: 'Sogeking: Fire Bird Star',
+        dmgKind: 'fire',
+        power: 1.85,
+        target: 'all',
+        statusEffect: 'burn',
+        statusChance: 0.70,
+        description: 'Disparo lendário com o estilingue Kabuto em forma de pássaro flamejante que varre o convés.'
+      }
+    ],
     quote: 'Tenho oito mil seguidores prontos para lutar ao meu lado!'
   },
   chopper: {
@@ -116,8 +317,42 @@ const RAW_CREW_POOL = {
     recruitCost: 280,
     baseStats: { hp: 58, atk: 13, def: 12, spd: 12, wil: 16 },
     growth: { hp: 8.5, atk: 2.4, def: 2.1, spd: 1.6, wil: 2.7 },
+    boardPassive: '+35% eficácia de curas, +10% HP máximo e remove queimadura/sangramento após lutas.',
     basicMove: { name: 'Heavy Gong', dmgKind: 'impact', power: 1.0 },
-    specialMove: { name: 'Remédio Milagroso de Drum', dmgKind: 'heal', power: 1.35, target: 'all_allies' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Scope & Cuidados',
+        dmgKind: 'heal',
+        power: 1.35,
+        target: 'all_allies',
+        description: 'Analisa os ferimentos da equipe com o Brain Point e aplica ataduras medicinais de Drum.'
+      },
+      {
+        tier: 1,
+        name: 'Guard Point: Tratamento',
+        dmgKind: 'heal',
+        power: 1.60,
+        target: 'all_allies',
+        description: 'Protege o grupo com sua pelagem densa enquanto distribui pomadas e tônicos restauradores.'
+      },
+      {
+        tier: 2,
+        name: 'Kung Fu Point: Ervas',
+        dmgKind: 'heal',
+        power: 1.90,
+        target: 'all_allies',
+        description: 'Movimenta-se com agilidade marcial para entregar extratos raros que revitalizam todo o bando.'
+      },
+      {
+        tier: 3,
+        name: 'Monster Point: Milagre de Drum',
+        dmgKind: 'heal',
+        power: 2.25,
+        target: 'all_allies',
+        description: 'Canaliza a fórmula perfeita da Rumble Ball para realizar uma restauração milagrosa na tripulação.'
+      }
+    ],
     quote: 'Não importa que monstro você seja, eu posso curar qualquer ferida!'
   },
   coby: {
@@ -134,8 +369,46 @@ const RAW_CREW_POOL = {
     recruitCost: 120,
     baseStats: { hp: 54, atk: 11, def: 10, spd: 12, wil: 13 },
     growth: { hp: 8.0, atk: 2.3, def: 1.8, spd: 1.9, wil: 2.2 },
+    boardPassive: '+8% HP máximo e +15% ganho de Vontade/Haki por golpe (com 2+ lutadores).',
     basicMove: { name: 'Soco Determinado', dmgKind: 'impact', power: 0.95 },
-    specialMove: { name: 'Grito de Coragem', dmgKind: 'impact', power: 1.45, target: 'single' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Grito de Coragem',
+        dmgKind: 'impact',
+        power: 1.45,
+        target: 'single',
+        description: 'Reúne toda a determinação para avançar sem recuar e acertar um golpe firme no alvo.'
+      },
+      {
+        tier: 1,
+        name: 'Soru: Investida Marcial',
+        dmgKind: 'impact',
+        power: 1.75,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.25,
+        description: 'Desloca-se em alta velocidade com o treino da Marinha para surpreender o inimigo.'
+      },
+      {
+        tier: 2,
+        name: 'Rankyaku: Corte de Ar',
+        dmgKind: 'slash',
+        power: 1.55,
+        target: 'all',
+        description: 'Desfere chutes velozes que lançam lâminas de vento comprimido contra toda a linha rival.'
+      },
+      {
+        tier: 3,
+        name: 'Honesty Impact',
+        dmgKind: 'impact',
+        power: 2.40,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.50,
+        description: 'Concentra Vontade pura em um punho heroico capaz de abalar até adversários gigantescos.'
+      }
+    ],
     quote: 'Mesmo com medo, não vou mais fugir do meu sonho!'
   },
   yosaku: {
@@ -152,8 +425,50 @@ const RAW_CREW_POOL = {
     recruitCost: 150,
     baseStats: { hp: 56, atk: 14, def: 10, spd: 11, wil: 10 },
     growth: { hp: 8.2, atk: 2.6, def: 1.7, spd: 1.5, wil: 1.5 },
+    boardPassive: '+6% Crítico (+15% e +8% ATQ com 2+ espadachins no bando).',
     basicMove: { name: 'Corte de Sabre', dmgKind: 'slash', power: 1.0 },
-    specialMove: { name: 'Investida da Dupla', dmgKind: 'slash', power: 1.55, target: 'single', statusEffect: 'bleed' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Investida da Dupla',
+        dmgKind: 'slash',
+        power: 1.55,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.35,
+        description: 'Avança com seu sabre pesado em um corte direto de caçador de recompensas.'
+      },
+      {
+        tier: 1,
+        name: 'Corte do Caçador',
+        dmgKind: 'slash',
+        power: 1.85,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.45,
+        description: 'Mira os pontos expostos do alvo com uma sequência rápida de duas talhadas.'
+      },
+      {
+        tier: 2,
+        name: 'Varredura do East Blue',
+        dmgKind: 'slash',
+        power: 1.55,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.40,
+        description: 'Executa um arco amplo com a lâmina para afastar e cortar todos os inimigos à frente.'
+      },
+      {
+        tier: 3,
+        name: 'Lâmina Irmã: Golpe Final',
+        dmgKind: 'slash',
+        power: 2.25,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.65,
+        description: 'Golpe brutal aprendido na estrada em busca de recompensas, abrindo ferimentos profundos.'
+      }
+    ],
     quote: 'Aniki Zoro, pode contar com a nossa lâmina!'
   },
   johnny: {
@@ -170,8 +485,48 @@ const RAW_CREW_POOL = {
     recruitCost: 150,
     baseStats: { hp: 53, atk: 13, def: 9, spd: 14, wil: 10 },
     growth: { hp: 7.8, atk: 2.5, def: 1.6, spd: 2.0, wil: 1.5 },
+    boardPassive: '+6% Crítico (+15% e +8% ATQ com 2+ espadachins no bando).',
     basicMove: { name: 'Corte Rápido', dmgKind: 'slash', power: 1.0 },
-    specialMove: { name: 'Golpe Relâmpago de Sabre', dmgKind: 'slash', power: 1.50, target: 'single' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Golpe Relâmpago de Sabre',
+        dmgKind: 'slash',
+        power: 1.50,
+        target: 'single',
+        description: 'Saque veloz e corte diagonal antes que o oponente consiga levantar a guarda.'
+      },
+      {
+        tier: 1,
+        name: 'Retaliada Veloz',
+        dmgKind: 'slash',
+        power: 1.80,
+        target: 'single',
+        statusEffect: 'slow',
+        statusChance: 0.40,
+        description: 'Ataca os tendões do alvo em alta velocidade para quebrar seu ritmo de combate.'
+      },
+      {
+        tier: 2,
+        name: 'Tempestade dos Caçadores',
+        dmgKind: 'slash',
+        power: 1.55,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.35,
+        description: 'Cruza o campo saltando entre os inimigos com múltiplos cortes ágeis de sabre.'
+      },
+      {
+        tier: 3,
+        name: 'Execução de Recompensa',
+        dmgKind: 'slash',
+        power: 2.25,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.60,
+        description: 'Concentra toda a técnica de caçador em um único corte certeiro para encerrar a luta.'
+      }
+    ],
     quote: 'Nenhuma recompensa do East Blue escapa dos nossos olhos!'
   },
   zeff: {
@@ -188,8 +543,50 @@ const RAW_CREW_POOL = {
     recruitCost: 260,
     baseStats: { hp: 68, atk: 16, def: 14, spd: 12, wil: 15 },
     growth: { hp: 9.6, atk: 2.8, def: 2.3, spd: 1.6, wil: 2.2 },
+    boardPassive: 'Cura +10% HP após vitórias (+15% com 2+ cozinheiros) e desconto na Taverna.',
     basicMove: { name: 'Chute Perna Vermelha', dmgKind: 'impact', power: 1.05 },
-    specialMove: { name: 'Chute do Baratie', dmgKind: 'impact', power: 1.75, target: 'single', statusEffect: 'stun' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Chute do Baratie',
+        dmgKind: 'impact',
+        power: 1.70,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.35,
+        description: 'Golpe clássico de cozinha pirata dado com a força lendária do antigo capitão.'
+      },
+      {
+        tier: 1,
+        name: 'Impacto Perna Vermelha',
+        dmgKind: 'impact',
+        power: 2.00,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.45,
+        description: 'Um chute devastador que já afundou navios na Grand Line e abala o inimigo.'
+      },
+      {
+        tier: 2,
+        name: 'Ciclone do Restaurante',
+        dmgKind: 'impact',
+        power: 1.65,
+        target: 'all',
+        statusEffect: 'slow',
+        statusChance: 0.45,
+        description: 'Gira apoiado na perna de madeira varrendo todo o convés com chutes pesados.'
+      },
+      {
+        tier: 3,
+        name: 'Legado da Grand Line',
+        dmgKind: 'impact',
+        power: 2.50,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.65,
+        description: 'Desfere o chute supremo que rendeu a Zeff sua fama temida nos quatro mares.'
+      }
+    ],
     quote: 'Quem ousa provocar confusão no meu restaurante leva chute na cara!'
   },
   gin: {
@@ -206,8 +603,48 @@ const RAW_CREW_POOL = {
     recruitCost: 250,
     baseStats: { hp: 60, atk: 17, def: 10, spd: 16, wil: 12 },
     growth: { hp: 8.5, atk: 3.0, def: 1.7, spd: 2.2, wil: 1.8 },
+    boardPassive: 'Disparo gratuito de abertura no combate e +6% esquiva para todo o bando.',
     basicMove: { name: 'Tonfa Giratória', dmgKind: 'impact', power: 1.05 },
-    specialMove: { name: 'Tempestade de Tonfas', dmgKind: 'impact', power: 1.50, target: 'all' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Tempestade de Tonfas',
+        dmgKind: 'impact',
+        power: 1.50,
+        target: 'all',
+        description: 'Gira as tonfas com esferas metálicas em alta velocidade para atingir toda a formação rival.'
+      },
+      {
+        tier: 1,
+        name: 'Esmagamento do Homem Demônio',
+        dmgKind: 'impact',
+        power: 1.90,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.40,
+        description: 'Golpe implacável com as tonfas pesadas que racha escudos e atordoa o alvo.'
+      },
+      {
+        tier: 2,
+        name: 'Turbilhão de Aço',
+        dmgKind: 'impact',
+        power: 1.75,
+        target: 'all',
+        statusEffect: 'slow',
+        statusChance: 0.45,
+        description: 'Onda contínua de impactos giratórios que derruba a mobilidade dos oponentes.'
+      },
+      {
+        tier: 3,
+        name: 'Sentença de Don Krieg',
+        dmgKind: 'impact',
+        power: 2.45,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.60,
+        description: 'Investida feroz sem piedade, canalizando toda a fúria do comandante da frota.'
+      }
+    ],
     quote: 'Eu nunca esqueço quem me estendeu um prato de comida quente.'
   },
   tashigi: {
@@ -224,8 +661,50 @@ const RAW_CREW_POOL = {
     recruitCost: 240,
     baseStats: { hp: 58, atk: 15, def: 11, spd: 15, wil: 14 },
     growth: { hp: 8.4, atk: 2.7, def: 1.9, spd: 2.1, wil: 2.1 },
+    boardPassive: '+6% Crítico (+15% e +8% ATQ com 2+ espadachins no bando).',
     basicMove: { name: 'Shigure: Corte Preciso', dmgKind: 'slash', power: 1.0 },
-    specialMove: { name: 'Kasumi Giri', dmgKind: 'slash', power: 1.65, target: 'single', statusEffect: 'bleed' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Kasumi Giri',
+        dmgKind: 'slash',
+        power: 1.65,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.35,
+        description: 'Corte preciso com a Shigure que abre a defesa do alvo com elegância marcial.'
+      },
+      {
+        tier: 1,
+        name: 'Shigure: Postura da Marinha',
+        dmgKind: 'slash',
+        power: 1.95,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.50,
+        description: 'Dupla estocada disciplinada capaz de interceptar golpes e ferir o oponente.'
+      },
+      {
+        tier: 2,
+        name: 'Soru & Corte Limpo',
+        dmgKind: 'slash',
+        power: 1.65,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.40,
+        description: 'Usa velocidade tática para atravessar a linha inimiga com cortes precisos em área.'
+      },
+      {
+        tier: 3,
+        name: 'Kiri Shigure: Lâmina Honrada',
+        dmgKind: 'slash',
+        power: 2.35,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.65,
+        description: 'Técnica refinada de esgrima da Marinha que concentra toda a honra em um corte fatal.'
+      }
+    ],
     quote: 'Espadas lendárias merecem mãos honradas, não piratas gananciosos!'
   },
   gaimon: {
@@ -242,8 +721,50 @@ const RAW_CREW_POOL = {
     recruitCost: 110,
     baseStats: { hp: 64, atk: 11, def: 14, spd: 8, wil: 13 },
     growth: { hp: 9.2, atk: 2.1, def: 2.4, spd: 1.0, wil: 2.0 },
+    boardPassive: 'Disparo gratuito de abertura no combate e +6% esquiva para todo o bando.',
     basicMove: { name: 'Disparo de Pistola Velha', dmgKind: 'pierce', power: 0.95 },
-    specialMove: { name: 'Investida de Baú Blindado', dmgKind: 'impact', power: 1.50, target: 'single', statusEffect: 'stun' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Investida de Baú Blindado',
+        dmgKind: 'impact',
+        power: 1.50,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.35,
+        description: 'Avança girando com o baú de madeira reforçada para derrubar o adversário.'
+      },
+      {
+        tier: 1,
+        name: 'Salva da Ilha dos Animais',
+        dmgKind: 'pierce',
+        power: 1.80,
+        target: 'single',
+        statusEffect: 'slow',
+        statusChance: 0.45,
+        description: 'Disparo certeiro de pistola antiga seguido de grito selvagem que desconcerta o alvo.'
+      },
+      {
+        tier: 2,
+        name: 'Chuva de Pólvora Seca',
+        dmgKind: 'explosive',
+        power: 1.55,
+        target: 'all',
+        statusEffect: 'burn',
+        statusChance: 0.40,
+        description: 'Lança pólvora improvisada e acende faíscas para afugentar invasores em área.'
+      },
+      {
+        tier: 3,
+        name: 'Guardião do Tesouro Supremo',
+        dmgKind: 'impact',
+        power: 2.25,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.60,
+        description: 'Salto impressionante com o baú blindado que esmaga o oponente com peso total.'
+      }
+    ],
     quote: 'Este tesouro é meu, mas vocês são gente boa!'
   },
   patty: {
@@ -260,8 +781,48 @@ const RAW_CREW_POOL = {
     recruitCost: 170,
     baseStats: { hp: 66, atk: 15, def: 12, spd: 10, wil: 11 },
     growth: { hp: 9.5, atk: 2.7, def: 2.0, spd: 1.3, wil: 1.6 },
+    boardPassive: 'Cura +10% HP após vitórias (+15% com 2+ cozinheiros) e desconto na Taverna.',
     basicMove: { name: 'Panela Pesada', dmgKind: 'impact', power: 1.0 },
-    specialMove: { name: 'Prato do Dia: Meatball Cannon', dmgKind: 'explosive', power: 1.45, target: 'all' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Prato do Dia: Meatball Cannon',
+        dmgKind: 'explosive',
+        power: 1.45,
+        target: 'all',
+        description: 'Dispara almôndegas explosivas gigantes do canhão de cozinha contra todo o bando inimigo.'
+      },
+      {
+        tier: 1,
+        name: 'Panela de Ferro Ardente',
+        dmgKind: 'impact',
+        power: 1.85,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.40,
+        description: 'Golpe pesado com a frigideira gigante que deixa o cliente indesejado zonzo.'
+      },
+      {
+        tier: 2,
+        name: 'Banquete Flamejante',
+        dmgKind: 'fire',
+        power: 1.65,
+        target: 'all',
+        statusEffect: 'burn',
+        statusChance: 0.50,
+        description: 'Flamba óleo fervente sobre os inimigos em uma rajada de fogo digna do Baratie.'
+      },
+      {
+        tier: 3,
+        name: 'Menu Completo do Chef',
+        dmgKind: 'explosive',
+        power: 1.95,
+        target: 'all',
+        statusEffect: 'burn',
+        statusChance: 0.65,
+        description: 'Série implacável de disparos culinários explosivos que limpa o convés de uma vez.'
+      }
+    ],
     quote: 'Bem-vindo ao inferno de sabores do Baratie!'
   },
   carne: {
@@ -278,8 +839,50 @@ const RAW_CREW_POOL = {
     recruitCost: 170,
     baseStats: { hp: 60, atk: 14, def: 11, spd: 13, wil: 12 },
     growth: { hp: 8.6, atk: 2.5, def: 1.8, spd: 1.8, wil: 1.8 },
+    boardPassive: 'Cura +10% HP após vitórias (+15% com 2+ cozinheiros) e desconto na Taverna.',
     basicMove: { name: 'Corte de Cutelo', dmgKind: 'slash', power: 1.0 },
-    specialMove: { name: 'Tempestade de Facas de Cozinha', dmgKind: 'slash', power: 1.45, target: 'all', statusEffect: 'bleed' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Tempestade de Facas de Cozinha',
+        dmgKind: 'slash',
+        power: 1.45,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.35,
+        description: 'Arremessa uma rajada giratória de facas afiadas sobre todos os oponentes.'
+      },
+      {
+        tier: 1,
+        name: 'Fatiamento Preciso',
+        dmgKind: 'slash',
+        power: 1.85,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.50,
+        description: 'Combinação veloz de dois cutelos que corta o alvo como carne de primeira.'
+      },
+      {
+        tier: 2,
+        name: 'Chuva de Cutelos',
+        dmgKind: 'slash',
+        power: 1.65,
+        target: 'all',
+        statusEffect: 'bleed',
+        statusChance: 0.45,
+        description: 'Ataque acrobático em área espalhando cortes profundos por toda a linha inimiga.'
+      },
+      {
+        tier: 3,
+        name: 'Corte Especial do Baratie',
+        dmgKind: 'slash',
+        power: 2.30,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.70,
+        description: 'Executa a técnica máxima de açougueiro marítimo com precisão mortal.'
+      }
+    ],
     quote: 'Ninguém mexe na cozinha sem pagar a conta!'
   },
   alvida_smooth: {
@@ -297,8 +900,48 @@ const RAW_CREW_POOL = {
     recruitCost: 270,
     baseStats: { hp: 65, atk: 15, def: 13, spd: 13, wil: 12 },
     growth: { hp: 9.0, atk: 2.7, def: 2.1, spd: 1.9, wil: 1.8 },
+    boardPassive: '+8% HP máximo e +15% ganho de Vontade/Haki por golpe (com 2+ lutadores).',
     basicMove: { name: 'Golpe da Clava de Ferro', dmgKind: 'impact', power: 1.0 },
-    specialMove: { name: 'Sube Sube Track', dmgKind: 'impact', power: 1.60, target: 'single' },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Sube Sube Track',
+        dmgKind: 'impact',
+        power: 1.60,
+        target: 'single',
+        description: 'Desliza sem atrito pelo convés e acerta um golpe veloz com sua clava de ferro.'
+      },
+      {
+        tier: 1,
+        name: 'Deslize Implacável',
+        dmgKind: 'impact',
+        power: 1.85,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.35,
+        description: 'Ganha embalo impossível graças à Sube Sube no Mi para esmagar a guarda do alvo.'
+      },
+      {
+        tier: 2,
+        name: 'Turbilhão da Clava Lisa',
+        dmgKind: 'impact',
+        power: 1.65,
+        target: 'all',
+        statusEffect: 'slow',
+        statusChance: 0.45,
+        description: 'Varre todos os inimigos deslizando em alta velocidade ao redor da arena.'
+      },
+      {
+        tier: 3,
+        name: 'Beleza Esmagadora',
+        dmgKind: 'impact',
+        power: 2.40,
+        target: 'single',
+        statusEffect: 'stun',
+        statusChance: 0.55,
+        description: 'Impacto devastador com a clava pesada após uma investida deslizante imparável.'
+      }
+    ],
     quote: 'Quem é a mulher mais bela de todos os mares?'
   }
 };
@@ -473,10 +1116,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 68, atk: 16, def: 10, spd: 10, wil: 10 },
-    growth: { hp: 8.5, atk: 2.5, def: 1.6, spd: 1.3, wil: 1.3 },
+    baseStats: { hp: 72, atk: 17, def: 10, spd: 11, wil: 11 },
+    growth: { hp: 8.8, atk: 2.6, def: 1.6, spd: 1.4, wil: 1.4 },
     basicMove: { name: 'Bomba de Mão', dmgKind: 'explosive', power: 1.0 },
-    specialMove: { name: 'Disparo de Morteiro', dmgKind: 'explosive', power: 1.35, target: 'all', statusEffect: 'burn' },
+    specialMove: { name: 'Disparo de Morteiro', dmgKind: 'explosive', power: 1.38, target: 'all', statusEffect: 'burn' },
     rewardBerries: 52,
     rewardXp: 32,
     rewardBounty: 50000,
@@ -492,10 +1135,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 64, atk: 15, def: 9, spd: 14, wil: 10 },
-    growth: { hp: 8.0, atk: 2.4, def: 1.5, spd: 1.8, wil: 1.3 },
+    baseStats: { hp: 68, atk: 16, def: 10, spd: 15, wil: 11 },
+    growth: { hp: 8.3, atk: 2.5, def: 1.5, spd: 1.9, wil: 1.4 },
     basicMove: { name: 'Punhalada Saltitante', dmgKind: 'pierce', power: 1.0 },
-    specialMove: { name: 'Malabarismo de Facas', dmgKind: 'slash', power: 1.45, target: 'single', statusEffect: 'bleed' },
+    specialMove: { name: 'Malabarismo de Facas', dmgKind: 'slash', power: 1.48, target: 'single', statusEffect: 'bleed' },
     rewardBerries: 50,
     rewardXp: 30,
     rewardBounty: 45000,
@@ -511,10 +1154,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 78, atk: 16, def: 12, spd: 11, wil: 11 },
-    growth: { hp: 9.2, atk: 2.5, def: 1.8, spd: 1.4, wil: 1.4 },
+    baseStats: { hp: 81, atk: 17, def: 12, spd: 12, wil: 12 },
+    growth: { hp: 9.6, atk: 2.6, def: 1.8, spd: 1.5, wil: 1.5 },
     basicMove: { name: 'Golpe de Alfanje', dmgKind: 'slash', power: 1.05 },
-    specialMove: { name: 'Investida Brutal de Circo', dmgKind: 'impact', power: 1.50, target: 'single' },
+    specialMove: { name: 'Investida Brutal de Circo', dmgKind: 'impact', power: 1.52, target: 'single' },
     rewardBerries: 58,
     rewardXp: 34,
     rewardBounty: 60000,
@@ -530,10 +1173,10 @@ const RAW_ENEMY_POOL = {
     tier: 'elite',
     isElite: true,
     isBoss: false,
-    baseStats: { hp: 128, atk: 20, def: 13, spd: 13, wil: 13 },
-    growth: { hp: 13.0, atk: 3.0, def: 2.0, spd: 1.7, wil: 1.7 },
+    baseStats: { hp: 136, atk: 21, def: 14, spd: 14, wil: 14 },
+    growth: { hp: 13.8, atk: 3.2, def: 2.1, spd: 1.8, wil: 1.8 },
     basicMove: { name: 'Patada do Leão Richie', dmgKind: 'impact', power: 1.05 },
-    specialMove: { name: 'Rugido e Mordida Feroz', dmgKind: 'slash', power: 1.65, target: 'single', statusEffect: 'bleed' },
+    specialMove: { name: 'Rugido e Mordida Feroz', dmgKind: 'slash', power: 1.68, target: 'single', statusEffect: 'bleed' },
     rewardBerries: 125,
     rewardXp: 68,
     rewardBounty: 800000,
@@ -549,10 +1192,10 @@ const RAW_ENEMY_POOL = {
     tier: 'elite',
     isElite: true,
     isBoss: false,
-    baseStats: { hp: 102, atk: 18, def: 11, spd: 14, wil: 12 },
-    growth: { hp: 10.5, atk: 2.6, def: 1.6, spd: 1.7, wil: 1.5 },
+    baseStats: { hp: 110, atk: 19, def: 12, spd: 15, wil: 13 },
+    growth: { hp: 11.2, atk: 2.8, def: 1.7, spd: 1.8, wil: 1.6 },
     basicMove: { name: 'Espada no Monociclo', dmgKind: 'slash', power: 1.05 },
-    specialMove: { name: 'Kaji Oyaji (Chamas e Piões)', dmgKind: 'fire', power: 1.40, target: 'all', statusEffect: 'burn', statusChance: 0.35 },
+    specialMove: { name: 'Kaji Oyaji (Chamas e Piões)', dmgKind: 'fire', power: 1.44, target: 'all', statusEffect: 'burn', statusChance: 0.35 },
     rewardBerries: 135,
     rewardXp: 72,
     rewardBounty: 900000,
@@ -569,10 +1212,10 @@ const RAW_ENEMY_POOL = {
     isElite: false,
     isBoss: true,
     nativeFruitId: 'bara_bara',
-    baseStats: { hp: 215, atk: 25, def: 15, spd: 15, wil: 15 },
-    growth: { hp: 18.0, atk: 3.4, def: 2.1, spd: 1.8, wil: 2.0 },
-    basicMove: { name: 'Bara Bara Ho (Punho Voador)', dmgKind: 'impact', power: 1.05 },
-    specialMove: { name: 'Especial Bala Buggy', dmgKind: 'explosive', power: 1.55, target: 'all', statusEffect: 'burn', statusChance: 0.40 },
+    baseStats: { hp: 235, atk: 27, def: 16, spd: 16, wil: 16 },
+    growth: { hp: 19.5, atk: 3.6, def: 2.3, spd: 1.9, wil: 2.0 },
+    basicMove: { name: 'Bara Bara Ho (Punho Voador)', dmgKind: 'impact', power: 1.06 },
+    specialMove: { name: 'Especial Bala Buggy', dmgKind: 'explosive', power: 1.58, target: 'all', statusEffect: 'burn', statusChance: 0.40 },
     rewardBerries: 360,
     rewardXp: 180,
     rewardBounty: 5000000,
@@ -590,10 +1233,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 96, atk: 19, def: 13, spd: 14, wil: 12 },
-    growth: { hp: 10.5, atk: 2.8, def: 1.9, spd: 1.7, wil: 1.5 },
-    basicMove: { name: 'Soco Felino', dmgKind: 'impact', power: 1.0 },
-    specialMove: { name: 'Frenesi da Matilha', dmgKind: 'impact', power: 1.50, target: 'single' },
+    baseStats: { hp: 102, atk: 20, def: 14, spd: 15, wil: 13 },
+    growth: { hp: 11.2, atk: 3.0, def: 2.0, spd: 1.8, wil: 1.6 },
+    basicMove: { name: 'Soco Felino', dmgKind: 'impact', power: 1.02 },
+    specialMove: { name: 'Frenesi da Matilha', dmgKind: 'impact', power: 1.52, target: 'single' },
     rewardBerries: 72,
     rewardXp: 46,
     rewardBounty: 90000,
@@ -609,10 +1252,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 92, atk: 20, def: 12, spd: 16, wil: 12 },
-    growth: { hp: 10.0, atk: 2.9, def: 1.8, spd: 1.9, wil: 1.5 },
+    baseStats: { hp: 98, atk: 21, def: 13, spd: 17, wil: 13 },
+    growth: { hp: 10.6, atk: 3.1, def: 1.9, spd: 2.0, wil: 1.6 },
     basicMove: { name: 'Corte Furtivo', dmgKind: 'slash', power: 1.05 },
-    specialMove: { name: 'Rasgo Cruzado', dmgKind: 'slash', power: 1.55, target: 'single', statusEffect: 'bleed' },
+    specialMove: { name: 'Rasgo Cruzado', dmgKind: 'slash', power: 1.58, target: 'single', statusEffect: 'bleed' },
     rewardBerries: 76,
     rewardXp: 48,
     rewardBounty: 100000,
@@ -628,10 +1271,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 106, atk: 21, def: 15, spd: 13, wil: 13 },
-    growth: { hp: 11.5, atk: 3.0, def: 2.1, spd: 1.5, wil: 1.6 },
+    baseStats: { hp: 112, atk: 22, def: 16, spd: 14, wil: 14 },
+    growth: { hp: 12.2, atk: 3.2, def: 2.2, spd: 1.6, wil: 1.7 },
     basicMove: { name: 'Varredura de Alabarda', dmgKind: 'slash', power: 1.05 },
-    specialMove: { name: 'Golpe Pesado de Haste', dmgKind: 'slash', power: 1.45, target: 'all' },
+    specialMove: { name: 'Golpe Pesado de Haste', dmgKind: 'slash', power: 1.48, target: 'all' },
     rewardBerries: 82,
     rewardXp: 52,
     rewardBounty: 110000,
@@ -647,10 +1290,10 @@ const RAW_ENEMY_POOL = {
     tier: 'common',
     isElite: false,
     isBoss: false,
-    baseStats: { hp: 86, atk: 22, def: 11, spd: 17, wil: 14 },
-    growth: { hp: 9.5, atk: 3.1, def: 1.6, spd: 2.0, wil: 1.7 },
+    baseStats: { hp: 92, atk: 23, def: 12, spd: 18, wil: 15 },
+    growth: { hp: 10.2, atk: 3.3, def: 1.7, spd: 2.1, wil: 1.8 },
     basicMove: { name: 'Tiro Preciso', dmgKind: 'pierce', power: 1.05 },
-    specialMove: { name: 'Rajada Coordenada', dmgKind: 'pierce', power: 1.45, target: 'all' },
+    specialMove: { name: 'Rajada Coordenada', dmgKind: 'pierce', power: 1.48, target: 'all' },
     rewardBerries: 78,
     rewardXp: 50,
     rewardBounty: 105000,
@@ -666,10 +1309,10 @@ const RAW_ENEMY_POOL = {
     tier: 'elite',
     isElite: true,
     isBoss: false,
-    baseStats: { hp: 155, atk: 25, def: 15, spd: 20, wil: 15 },
-    growth: { hp: 15.0, atk: 3.4, def: 2.1, spd: 2.3, wil: 1.8 },
-    basicMove: { name: 'Garras Traiçoeiras', dmgKind: 'slash', power: 1.05 },
-    specialMove: { name: 'Neko Baba', dmgKind: 'slash', power: 1.65, target: 'single', statusEffect: 'bleed' },
+    baseStats: { hp: 166, atk: 26, def: 16, spd: 21, wil: 16 },
+    growth: { hp: 16.2, atk: 3.6, def: 2.2, spd: 2.4, wil: 1.9 },
+    basicMove: { name: 'Garras Traiçoeiras', dmgKind: 'slash', power: 1.06 },
+    specialMove: { name: 'Neko Baba', dmgKind: 'slash', power: 1.68, target: 'single', statusEffect: 'bleed' },
     rewardBerries: 175,
     rewardXp: 95,
     rewardBounty: 1400000,
@@ -685,10 +1328,10 @@ const RAW_ENEMY_POOL = {
     tier: 'elite',
     isElite: true,
     isBoss: false,
-    baseStats: { hp: 185, atk: 27, def: 18, spd: 14, wil: 15 },
-    growth: { hp: 17.5, atk: 3.6, def: 2.5, spd: 1.6, wil: 1.8 },
-    basicMove: { name: 'Pisoteio Gigante', dmgKind: 'impact', power: 1.1 },
-    specialMove: { name: 'Neko Yanagi Daikoushin', dmgKind: 'impact', power: 1.60, target: 'all', statusEffect: 'stun' },
+    baseStats: { hp: 196, atk: 28, def: 19, spd: 15, wil: 16 },
+    growth: { hp: 18.6, atk: 3.8, def: 2.6, spd: 1.7, wil: 1.9 },
+    basicMove: { name: 'Pisoteio Gigante', dmgKind: 'impact', power: 1.10 },
+    specialMove: { name: 'Neko Yanagi Daikoushin', dmgKind: 'impact', power: 1.62, target: 'all', statusEffect: 'stun' },
     rewardBerries: 185,
     rewardXp: 100,
     rewardBounty: 1500000,
@@ -704,10 +1347,10 @@ const RAW_ENEMY_POOL = {
     tier: 'elite',
     isElite: true,
     isBoss: false,
-    baseStats: { hp: 122, atk: 20, def: 13, spd: 15, wil: 16 },
-    growth: { hp: 12.0, atk: 2.8, def: 1.7, spd: 1.8, wil: 2.0 },
-    basicMove: { name: 'Chakram Cortante', dmgKind: 'slash', power: 1.0 },
-    specialMove: { name: 'Um, Dois, Jango!', dmgKind: 'pierce', power: 1.35, target: 'all', statusEffect: 'stun', statusChance: 0.35 },
+    baseStats: { hp: 132, atk: 21, def: 14, spd: 16, wil: 17 },
+    growth: { hp: 13.0, atk: 3.0, def: 1.8, spd: 1.9, wil: 2.1 },
+    basicMove: { name: 'Chakram Cortante', dmgKind: 'slash', power: 1.02 },
+    specialMove: { name: 'Um, Dois, Jango!', dmgKind: 'pierce', power: 1.38, target: 'all', statusEffect: 'stun', statusChance: 0.35 },
     rewardBerries: 170,
     rewardXp: 95,
     rewardBounty: 1400000,
@@ -723,10 +1366,10 @@ const RAW_ENEMY_POOL = {
     tier: 'boss',
     isElite: false,
     isBoss: true,
-    baseStats: { hp: 265, atk: 29, def: 18, spd: 22, wil: 18 },
-    growth: { hp: 21.0, atk: 3.8, def: 2.4, spd: 2.4, wil: 2.2 },
-    basicMove: { name: 'Nuki Ashi: Garras Neko no Tsume', dmgKind: 'slash', power: 1.08 },
-    specialMove: { name: 'Shakushi (Morte Silenciosa)', dmgKind: 'slash', power: 1.60, target: 'all', statusEffect: 'bleed', statusChance: 0.45 },
+    baseStats: { hp: 295, atk: 31, def: 19, spd: 23, wil: 19 },
+    growth: { hp: 22.8, atk: 4.1, def: 2.6, spd: 2.5, wil: 2.3 },
+    basicMove: { name: 'Nuki Ashi: Garras Neko no Tsume', dmgKind: 'slash', power: 1.10 },
+    specialMove: { name: 'Shakushi (Morte Silenciosa)', dmgKind: 'slash', power: 1.64, target: 'all', statusEffect: 'bleed', statusChance: 0.45 },
     rewardBerries: 520,
     rewardXp: 260,
     rewardBounty: 8000000,

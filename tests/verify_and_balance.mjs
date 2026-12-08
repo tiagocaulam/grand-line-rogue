@@ -10,21 +10,33 @@ import { ISLANDS, ISLAND_LIST } from '../js/data/islands.js';
 import { EVENTS } from '../js/data/events.js';
 import { PIXEL_MAPS } from '../js/data/assets.js';
 import {
+  BOUNTY_RANK_KEY,
   createNewRun,
   createCrewMember,
   computeCrewSynergies,
   computeCharacterStats,
+  isEquipAffinityMatch,
+  getMemberActiveSpecial,
+  getNextMoveUpgrade,
+  upgradeMemberMove,
+  getHakiCost,
+  learnHaki,
   canEatFruit,
   eatDevilFruit,
   equipItemToMember,
+  swapCrewMember,
   recruitCharacter,
   getRecruitCandidates,
   useConsumableOutOfBattle,
   grantXpToCrew,
+  awardIslandBounties,
+  loadBountyRank,
+  recordRunToBountyRank,
   advanceToNextIsland
 } from '../js/core/state.js';
 import { generateIslandMap, getAccessibleNodeIds } from '../js/core/map_gen.js';
 import { createBattleState, stepBattle, runAutoBattle, finalizeBattleToRun } from '../js/sim/battle_engine.js';
+import { itemIconHtml } from '../js/ui/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -40,10 +52,46 @@ function makeRng(seed) {
   };
 }
 
-function testDataIntegrity() {
-  console.log('1. Validando integridade de dados e referencias...');
+function createMemoryStorage() {
+  const store = new Map();
+  return {
+    getItem(key) {
+      return store.has(key) ? store.get(key) : null;
+    },
+    setItem(key, val) {
+      store.set(key, String(val));
+    },
+    removeItem(key) {
+      store.delete(key);
+    },
+    clear() {
+      store.clear();
+    }
+  };
+}
 
-  // Arquivos locais referenciados em PIXEL_MAPS e index.html
+function withMockLocalStorage(fn) {
+  const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const mock = createMemoryStorage();
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: mock,
+    configurable: true,
+    writable: true
+  });
+  try {
+    return fn(mock);
+  } finally {
+    if (prevDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+    } else {
+      delete globalThis.localStorage;
+    }
+  }
+}
+
+function testDataIntegrity() {
+  console.log('1. Validando integridade de dados, V2 schemas e referencias...');
+
   for (const [key, relPath] of Object.entries(PIXEL_MAPS)) {
     const abs = path.join(ROOT_DIR, relPath);
     assert.ok(fs.existsSync(abs), `Asset ausente para PIXEL_MAPS.${key}: ${relPath}`);
@@ -54,8 +102,9 @@ function testDataIntegrity() {
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'style.css')), 'style.css ausente');
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'js', 'main.js')), 'js/main.js ausente');
 
-  // STARTER_IDS e CREW_POOL
+  // STARTER_IDS e CREW_POOL (16 personagens V2)
   assert.deepEqual(STARTER_IDS, ['luffy', 'zoro', 'sanji']);
+  assert.equal(Object.keys(CREW_POOL).length, 16, 'CREW_POOL deve conter exatamente 16 personagens');
   for (const sid of STARTER_IDS) {
     assert.ok(CREW_POOL[sid], `Starter ausente em CREW_POOL: ${sid}`);
   }
@@ -64,6 +113,12 @@ function testDataIntegrity() {
     assert.ok(char.name && char.shortName, `Nome ausente em CREW_POOL.${id}`);
     assert.ok(char.baseStats && char.growth, `Stats/growth ausentes em CREW_POOL.${id}`);
     assert.ok(char.basicMove && char.specialMove, `Golpes ausentes em CREW_POOL.${id}`);
+    assert.ok(typeof char.boardPassive === 'string' && char.boardPassive.trim().length > 0, `boardPassive ausente em CREW_POOL.${id}`);
+    assert.ok(Array.isArray(char.moveTree) && char.moveTree.length === 4, `moveTree deve ter 4 tiers em CREW_POOL.${id}`);
+    char.moveTree.forEach((mv, idx) => {
+      assert.equal(mv.tier, idx, `moveTree[${idx}].tier invalido em CREW_POOL.${id}`);
+      assert.ok(mv.name && mv.dmgKind && typeof mv.power === 'number' && mv.target, `moveTree[${idx}] incompleto em CREW_POOL.${id}`);
+    });
     if (char.nativeFruitId) {
       assert.ok(FRUITS[char.nativeFruitId], `nativeFruitId invalida em CREW_POOL.${id}: ${char.nativeFruitId}`);
     }
@@ -80,19 +135,29 @@ function testDataIntegrity() {
     }
   }
 
-  // FRUITS, EQUIPMENTS, CONSUMABLES
+  // FRUITS, EQUIPMENTS (18 itens V2), CONSUMABLES
   assert.ok(FRUIT_LIST.length >= 12, 'Esperado pelo menos 12 Akuma no Mi');
   for (const [id, fruit] of Object.entries(FRUITS)) {
     assert.equal(fruit.id, id);
     assert.ok(fruit.passive && fruit.specialMove, `Dados incompletos em FRUITS.${id}`);
   }
+  assert.equal(Object.keys(EQUIPMENTS).length, 18, 'EQUIPMENTS deve conter exatamente 18 equipamentos');
   for (const [id, eq] of Object.entries(EQUIPMENTS)) {
     assert.equal(eq.id, id);
     assert.ok(eq.stats && eq.price > 0, `Dados invalidos em EQUIPMENTS.${id}`);
+    assert.ok(typeof eq.iconKind === 'string' && eq.iconKind.trim().length > 0, `iconKind ausente em EQUIPMENTS.${id}`);
+    assert.ok(Array.isArray(eq.preferredRoles), `preferredRoles deve ser array em EQUIPMENTS.${id}`);
+    assert.ok(eq.classBonus !== null && typeof eq.classBonus === 'object' && !Array.isArray(eq.classBonus), `classBonus deve ser objeto em EQUIPMENTS.${id}`);
+    assert.ok(typeof eq.classBonusText === 'string', `classBonusText deve ser string em EQUIPMENTS.${id}`);
+    if (eq.preferredRoles.length > 0) {
+      assert.ok(eq.classBonusText.trim().length > 0, `classBonusText nao pode ser vazio quando ha preferredRoles em EQUIPMENTS.${id}`);
+      assert.ok(Object.keys(eq.classBonus).length > 0, `classBonus nao pode ser vazio quando ha preferredRoles em EQUIPMENTS.${id}`);
+    }
   }
   for (const [id, cons] of Object.entries(CONSUMABLES)) {
     assert.equal(cons.id, id);
     assert.ok(cons.effect && cons.price > 0, `Dados invalidos em CONSUMABLES.${id}`);
+    assert.ok(typeof cons.iconKind === 'string' && cons.iconKind.trim().length > 0, `iconKind ausente em CONSUMABLES.${id}`);
   }
 
   // ISLANDS
@@ -142,13 +207,12 @@ function testDataIntegrity() {
     }
   }
 
-  console.log('   OK: Todas as referencias de dados e assets validadas.');
+  console.log('   OK: 16 personagens (boardPassive + 4 tiers), 18 equipamentos, consumiveis e referencias validados.');
 }
 
 function testOneFruitRule() {
   console.log('2. Testando regra irreversivel de 1 Akuma no Mi...');
 
-  // Quem nasce com fruta (Luffy e Chopper)
   const runLuffy = createNewRun('luffy', makeRng(101));
   runLuffy.bag.fruits.push('bara_bara', 'mera_mera');
   const luffy = runLuffy.crew[0];
@@ -162,7 +226,6 @@ function testOneFruitRule() {
   assert.equal(eatDevilFruit(runLuffy, chopperRec.member.uid, 'mera_mera').ok, false);
   assert.equal(chopperRec.member.fruitId, 'hito_hito');
 
-  // Quem nao nasce com fruta (Zoro) pode comer 1 fruta, e depois nao pode comer segunda
   const runZoro = createNewRun('zoro', makeRng(202));
   runZoro.bag.fruits.push('supa_supa', 'kilo_kilo');
   const zoro = runZoro.crew[0];
@@ -192,15 +255,13 @@ function testZeroClonesAndSynergies() {
   assert.equal(recruitCharacter(run, 'sanji', 1).ok, true);
   assert.equal(run.crew.length, 4);
 
-  // Recruta no bench
   const usoppRes = recruitCharacter(run, 'usopp', 1);
   assert.equal(usoppRes.ok, true);
   assert.equal(usoppRes.slot, 'bench');
   assert.equal(recruitCharacter(run, 'usopp', 1).ok, false, 'Nao pode recrutar duplicata que esta no bench');
   assert.equal(recruitCharacter(run, 'zoro', 1).ok, false, 'Nao pode recrutar duplicata que esta na crew');
 
-  // getRecruitCandidates nunca deve retornar ninguem de crew ou bench
-  run.islandIndex = 2; // libera todos no pool
+  run.islandIndex = 2;
   const owned = new Set([...run.crew, ...run.bench].map((m) => m.charId));
   for (let i = 0; i < 20; i += 1) {
     const candidates = getRecruitCandidates(run, 5, makeRng(400 + i));
@@ -209,8 +270,7 @@ function testZeroClonesAndSynergies() {
     }
   }
 
-  // Testa sinergias
-  const syn = computeCrewSynergies(run.crew);
+  const syn = computeCrewSynergies(run.crew, run.bench);
   assert.equal(syn.cook, true);
   assert.equal(syn.navigator, true);
   assert.equal(syn.strawhats, true);
@@ -220,7 +280,7 @@ function testZeroClonesAndSynergies() {
   recruitCharacter(swordsRun, 'yosaku', 1);
   recruitCharacter(swordsRun, 'usopp', 1);
   recruitCharacter(swordsRun, 'chopper', 1);
-  const syn2 = computeCrewSynergies(swordsRun.crew);
+  const syn2 = computeCrewSynergies(swordsRun.crew, swordsRun.bench);
   assert.equal(syn2.swordsmen, true);
   assert.equal(syn2.sniper, true);
   assert.equal(syn2.doctor, true);
@@ -231,19 +291,11 @@ function testZeroClonesAndSynergies() {
 function testCanonicalCombatRules() {
   console.log('4. Testando regras canonicas de combate (Bara Bara, Logia/Haki, Kairoseki)...');
 
-  // A) Bara Bara reduz dano cortante e gera tag 'IMUNE BARA BARA!'
   const runBaraA = createNewRun('zoro', makeRng(501));
   const runBaraB = createNewRun('zoro', makeRng(501));
-  const targetA = createCrewMember('coby', 5);
-  const targetB = createCrewMember('coby', 5);
-  targetB.fruitId = 'bara_bara';
-  targetB.maxHp = computeCharacterStats(targetB).maxHp;
-  targetB.hp = targetB.maxHp;
 
-  // Criar batalha onde Zoro ataca primeiro (Zoro tem mais SPD que Coby se nivel 5 vs 1 ou usar passo direto)
   const bNoBara = createBattleState(runBaraA, [{ id: 'marine_sword', level: 1, fruitId: null }], { rng: () => 0.99 });
   const bWithBara = createBattleState(runBaraB, [{ id: 'marine_sword', level: 1, fruitId: 'bara_bara' }], { rng: () => 0.99 });
-  // Forcar zoro agir primeiro em ambos
   bNoBara.turnQueue = [bNoBara.allies[0].uid, bNoBara.enemies[0].uid];
   bWithBara.turnQueue = [bWithBara.allies[0].uid, bWithBara.enemies[0].uid];
   const stepNoBara = stepBattle(bNoBara);
@@ -254,7 +306,6 @@ function testCanonicalCombatRules() {
   assert.ok(dmgBara < dmgNormal * 0.4, `Bara Bara deveria reduzir dano slash em ~75% (normal=${dmgNormal}, bara=${dmgBara})`);
   assert.ok(stepWithBara.hits[0].tags.includes('IMUNE BARA BARA!'), 'Tag IMUNE BARA BARA! esperada no acerto cortante');
 
-  // B) Mera Mera intangibilidade Logia vs ataque normal vs Haki vs Kairoseki
   const runLogia1 = createNewRun('zoro', makeRng(502));
   const battleLogiaNormal = createBattleState(runLogia1, [{ id: 'marine_fist', level: 2, fruitId: 'mera_mera' }], { rng: () => 0.10 });
   battleLogiaNormal.turnQueue = [battleLogiaNormal.allies[0].uid];
@@ -263,7 +314,6 @@ function testCanonicalCombatRules() {
   assert.equal(hitLogiaNormal.damage, 0, 'Intangibilidade Logia deve zerar o dano');
   assert.ok(hitLogiaNormal.tags.includes('INTANGIVEL LOGIA'));
 
-  // Com Manual de Haki (hasHaki: true)
   const runLogiaHaki = createNewRun('zoro', makeRng(503));
   runLogiaHaki.bag.equips.push('manual_haki');
   equipItemToMember(runLogiaHaki, runLogiaHaki.crew[0].uid, 'manual_haki');
@@ -273,7 +323,6 @@ function testCanonicalCombatRules() {
   assert.equal(hitLogiaHaki.logiaImmune, false, 'Manual de Haki deve perfurar intangibilidade Logia');
   assert.ok(hitLogiaHaki.damage > 0, 'Haki deve causar dano real no usuario Logia');
 
-  // Com Algemas de Kairoseki (seastoneAttack: true)
   const runLogiaSea = createNewRun('zoro', makeRng(504));
   runLogiaSea.bag.equips.push('algemas_kairoseki');
   equipItemToMember(runLogiaSea, runLogiaSea.crew[0].uid, 'algemas_kairoseki');
@@ -284,12 +333,10 @@ function testCanonicalCombatRules() {
   assert.ok(hitLogiaSea.damage > 0, 'Kairoseki deve causar dano real no usuario Logia');
   assert.ok(hitLogiaSea.tags.includes('KAIROSEKI'), 'Tag KAIROSEKI esperada');
 
-  // C) Kairoseki +30% dano contra usuario de Akuma no Mi
   const runSeaBase = createNewRun('sanji', makeRng(505));
   const runSeaEquip = createNewRun('sanji', makeRng(505));
   runSeaEquip.bag.equips.push('algemas_kairoseki');
   equipItemToMember(runSeaEquip, runSeaEquip.crew[0].uid, 'algemas_kairoseki');
-  // Remover atkFlat da comparacao ajustando atk igual no combatente para isolar o multiplicador exato +30%
   const bBase = createBattleState(runSeaBase, [{ id: 'marine_fist', level: 2, fruitId: 'kilo_kilo' }], { rng: () => 0.99 });
   const bSea = createBattleState(runSeaEquip, [{ id: 'marine_fist', level: 2, fruitId: 'kilo_kilo' }], { rng: () => 0.99 });
   bSea.allies[0].atk = bBase.allies[0].atk;
@@ -303,14 +350,236 @@ function testCanonicalCombatRules() {
   console.log(`   OK: Bara Bara (${dmgNormal} -> ${dmgBara}), Logia/Haki/Kairoseki, Kairoseki ratio=${ratio.toFixed(2)}x.`);
 }
 
+function testV2BountyAndRanking() {
+  console.log('5. Testando Bounty inicial 0, Avaliacao Pos-Ilha e Ranking Top 12...');
+
+  const run = createNewRun('luffy', makeRng(601));
+  assert.equal(run.bounty, 0, 'createNewRun deve iniciar com bounty === 0');
+
+  const battle = createBattleState(run, [{ id: 'marine_fist', level: 1 }], { tier: 'common', islandIndex: 0, rng: makeRng(602) });
+  const simRes = runAutoBattle(battle, 'smart', 40);
+  assert.equal(simRes.winner, 'allies');
+  const fin = finalizeBattleToRun(run, battle);
+  assert.equal(fin.bountyGained, 0, 'finalizeBattleToRun deve retornar bountyGained: 0 em patrulha');
+  assert.equal(run.bounty, 0, 'run.bounty nao deve inflar em patrulhas antes da avaliacao pos-ilha');
+
+  recruitCharacter(run, 'zoro', 2);
+  const award1 = awardIslandBounties(run, 0);
+  assert.ok(award1.totalAfter > 0, 'awardIslandBounties(run, 0) deve gerar recompensa total > 0');
+  assert.equal(run.bounty, award1.totalAfter);
+  assert.equal(award1.awards.length, 2, 'Deve avaliar todos os membros do bando');
+  for (const m of run.crew) {
+    assert.ok(m.bounty > 0, `Membro ${m.charId} deve receber recompensa individual > 0`);
+  }
+
+  const awardDup = awardIslandBounties(run, 0);
+  assert.equal(awardDup.alreadyAwarded, true, 'Segunda chamada para mesma ilha deve marcar alreadyAwarded');
+  assert.equal(awardDup.delta, 0, 'Segunda chamada nao deve alterar recompensa');
+  assert.equal(run.bounty, award1.totalAfter, 'Recompensa nao pode duplicar na mesma ilha');
+
+  withMockLocalStorage((storage) => {
+    const bounties = [300000, 1200000, 750000, 4500000, 900000, 1800000, 2100000, 600000, 3200000, 150000, 5000000, 2700000, 820000, 3900000];
+    bounties.forEach((b, idx) => {
+      const r = createNewRun(STARTER_IDS[idx % 3], makeRng(700 + idx));
+      r.bounty = b;
+      r.status = idx % 2 === 0 ? 'victory' : 'defeat';
+      r.stats.battlesWon = idx + 1;
+      r.bountyHistory.push({ islandIndex: r.islandIndex, totalAfter: b });
+      recordRunToBountyRank(r);
+      // Chamada repetida nao deve duplicar o mesmo run
+      recordRunToBountyRank(r);
+    });
+
+    const rank = loadBountyRank();
+    assert.equal(rank.length, 12, 'Ranking deve manter exatamente Top 12');
+    for (let i = 0; i < rank.length - 1; i += 1) {
+      assert.ok(rank[i].bounty >= rank[i + 1].bounty, 'Ranking Top 12 deve estar ordenado decrescente por bounty');
+    }
+    assert.equal(rank[0].bounty, 5000000, 'Maior recompensa deve liderar o ranking');
+    assert.equal(rank[11].bounty, 600000, 'Menor recompensa do Top 12 deve excluir os 2 menores (150k e 300k)');
+    assert.ok(storage.getItem(BOUNTY_RANK_KEY), 'Ranking deve ser persistido no localStorage');
+  });
+
+  console.log(`   OK: Bounty inicial 0, pos-ilha=${award1.totalAfter.toLocaleString('pt-BR')} sem duplicacao e Top 12 ordenado.`);
+}
+
+function testV2ClassAffinity() {
+  console.log('6. Testando Afinidade de Classe nos equipamentos...');
+
+  const runLuffy = createNewRun('luffy', makeRng(801));
+  const luffy = runLuffy.crew[0];
+  const baseLuffyStats = computeCharacterStats(luffy, runLuffy.crew, runLuffy.bench);
+
+  runLuffy.bag.equips.push('manoplas_ferro', 'wado_ichimonji');
+  equipItemToMember(runLuffy, luffy.uid, 'manoplas_ferro');
+  const luffyGlovesStats = computeCharacterStats(luffy, runLuffy.crew, runLuffy.bench);
+  assert.equal(luffyGlovesStats.equipAffinityActive, true, 'manoplas_ferro deve ativar afinidade em luffy');
+  assert.equal(
+    luffyGlovesStats.atk - baseLuffyStats.atk,
+    EQUIPMENTS.manoplas_ferro.stats.atkFlat + EQUIPMENTS.manoplas_ferro.classBonus.atkFlat,
+    'Luffy com manoplas_ferro deve ganhar ATQ universal + classBonus'
+  );
+  assert.ok(luffyGlovesStats.willGainBonusPct >= 0.15, 'Luffy com manoplas_ferro deve ganhar +15% vontade por golpe');
+
+  equipItemToMember(runLuffy, luffy.uid, 'wado_ichimonji');
+  const luffyWadoStats = computeCharacterStats(luffy, runLuffy.crew, runLuffy.bench);
+  assert.equal(luffyWadoStats.equipAffinityActive, false, 'wado_ichimonji nao deve ativar afinidade em luffy');
+  assert.equal(
+    luffyWadoStats.atk - baseLuffyStats.atk,
+    EQUIPMENTS.wado_ichimonji.stats.atkFlat,
+    'Luffy com wado_ichimonji deve receber apenas o ATQ universal'
+  );
+
+  const runChopper = createNewRun('luffy', makeRng(802));
+  const recChopper = recruitCharacter(runChopper, 'chopper', 1);
+  assert.equal(recChopper.ok, true);
+  const chopper = recChopper.member;
+  const baseChopperSolo = computeCharacterStats(chopper);
+  runChopper.bag.equips.push('maleta_drum');
+  equipItemToMember(runChopper, chopper.uid, 'maleta_drum');
+  const chopperMedStats = computeCharacterStats(chopper, runChopper.crew, runChopper.bench);
+  const chopperMedSolo = computeCharacterStats(chopper);
+  assert.equal(chopperMedStats.equipAffinityActive, true, 'maleta_drum deve ativar afinidade em chopper');
+  assert.equal(
+    chopperMedSolo.wil - baseChopperSolo.wil,
+    EQUIPMENTS.maleta_drum.stats.wilFlat + EQUIPMENTS.maleta_drum.classBonus.wilFlat,
+    'Chopper com maleta_drum deve receber VON universal + classBonus'
+  );
+  assert.ok(chopperMedStats.healBonusPct >= 0.25, 'Chopper com maleta_drum deve receber +25% potencia de cura');
+
+  console.log('   OK: Afinidade de classe (Luffy+manoplas, Chopper+maleta, Luffy+wado sem bonus) validada.');
+}
+
+function testV2BenchPassives() {
+  console.log('7. Testando Passivas na Reserva (bench) para Nami e Chopper...');
+
+  const runBase = createNewRun('luffy', makeRng(850));
+  recruitCharacter(runBase, 'zoro', 2);
+  recruitCharacter(runBase, 'sanji', 2);
+  recruitCharacter(runBase, 'usopp', 2);
+  assert.equal(runBase.crew.length, 4);
+  assert.equal(runBase.bench.length, 0);
+
+  const luffyNoBench = computeCharacterStats(runBase.crew[0], runBase.crew, runBase.bench);
+
+  // Colocar Nami e Chopper no bench
+  const recNami = recruitCharacter(runBase, 'nami', 2);
+  const recChopper = recruitCharacter(runBase, 'chopper', 2);
+  assert.equal(recNami.slot, 'bench');
+  assert.equal(recChopper.slot, 'bench');
+
+  const syn = computeCrewSynergies(runBase.crew, runBase.bench);
+  const navEntry = syn.find((s) => s.id === 'navigator');
+  const docEntry = syn.find((s) => s.id === 'doctor');
+  assert.equal(syn.navigator, true, 'Nami no bench deve ativar navigator');
+  assert.equal(navEntry?.fromBench, true, 'navigator deve marcar fromBench: true');
+  assert.equal(syn.doctor, true, 'Chopper no bench deve ativar doctor');
+  assert.equal(docEntry?.fromBench, true, 'doctor deve marcar fromBench: true');
+
+  const luffyWithBench = computeCharacterStats(runBase.crew[0], runBase.crew, runBase.bench);
+  assert.ok(luffyWithBench.spd > luffyNoBench.spd, `Nami na reserva deve aumentar SPD (${luffyNoBench.spd} -> ${luffyWithBench.spd})`);
+  assert.ok(luffyWithBench.maxHp > luffyNoBench.maxHp, `Chopper na reserva deve aumentar maxHp (${luffyNoBench.maxHp} -> ${luffyWithBench.maxHp})`);
+
+  // Verificar no combate: berriesBonus da Nami + healMult do Chopper da reserva
+  const runNoBench = createNewRun('luffy', makeRng(851));
+  recruitCharacter(runNoBench, 'zoro', 2);
+  recruitCharacter(runNoBench, 'sanji', 2);
+  recruitCharacter(runNoBench, 'usopp', 2);
+
+  const bNoBench = createBattleState(runNoBench, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(852) });
+  const bWithBench = createBattleState(runBase, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(852) });
+  assert.equal(bWithBench.synergies.navigator, true);
+  assert.equal(bWithBench.synergies.doctor, true);
+  assert.ok(bWithBench.synergies.healMult > 1.3, 'healMult de Chopper na reserva deve estar ativo no combate');
+
+  runAutoBattle(bNoBench, 'smart', 30);
+  runAutoBattle(bWithBench, 'smart', 30);
+  const finNoBench = finalizeBattleToRun(runNoBench, bNoBench);
+  const finWithBench = finalizeBattleToRun(runBase, bWithBench);
+  assert.ok(
+    finWithBench.berriesGained > finNoBench.berriesGained,
+    `Nami na reserva deve aumentar Berries ganhos em combate (${finNoBench.berriesGained} -> ${finWithBench.berriesGained})`
+  );
+
+  console.log(`   OK: Passivas na reserva (SPD ${luffyNoBench.spd}->${luffyWithBench.spd}, HP ${luffyNoBench.maxHp}->${luffyWithBench.maxHp}, Berries ${finNoBench.berriesGained}->${finWithBench.berriesGained}) validadas.`);
+}
+
+function testV2DojoAndHaki() {
+  console.log('8. Testando Dojo (Evolucao de Golpes 0..3 & Treino de Haki)...');
+
+  const run = createNewRun('zoro', makeRng(901));
+  run.berries = 2000;
+  const zoro = run.crew[0];
+  assert.equal(zoro.moveTier, 0);
+  assert.equal(getMemberActiveSpecial(zoro).name, CREW_POOL.zoro.moveTree[0].name);
+
+  for (let expectedTier = 1; expectedTier <= 3; expectedTier += 1) {
+    const upRes = upgradeMemberMove(run, zoro.uid);
+    assert.equal(upRes.ok, true, `upgradeMemberMove deveria evoluir para tier ${expectedTier}`);
+    assert.equal(zoro.moveTier, expectedTier);
+    const activeSp = getMemberActiveSpecial(zoro);
+    assert.equal(activeSp.name, CREW_POOL.zoro.moveTree[expectedTier].name);
+    assert.equal(activeSp.tier, expectedTier);
+  }
+  const overUpgrade = upgradeMemberMove(run, zoro.uid);
+  assert.equal(overUpgrade.ok, false, 'Nao deve evoluir alem do tier 3');
+
+  // Validar que moveTree[3] entra em combate e e executado com will=100
+  const bMove = createBattleState(run, [{ id: 'morgan', level: 4 }], { rng: () => 0.99 });
+  assert.equal(bMove.allies[0].specialMove.name, CREW_POOL.zoro.moveTree[3].name);
+  bMove.allies[0].will = 100;
+  bMove.turnQueue = [bMove.allies[0].uid];
+  const stepMove = stepBattle(bMove, { type: 'special' });
+  assert.equal(stepMove.moveName, CREW_POOL.zoro.moveTree[3].name, 'Combate deve usar moveTree[moveTier] no especial');
+
+  // Validar learnHaki('armament') perfurando Mera Mera Logia
+  const runHaki = createNewRun('zoro', makeRng(902));
+  runHaki.berries = 1000;
+  const zoroHaki = runHaki.crew[0];
+  const hakiRes = learnHaki(runHaki, zoroHaki.uid, 'armament');
+  assert.equal(hakiRes.ok, true, 'learnHaki armament deve ter sucesso');
+  assert.equal(zoroHaki.haki.armament, true);
+  assert.equal(computeCharacterStats(zoroHaki, runHaki.crew, runHaki.bench).hasHaki, true);
+
+  const bLogia = createBattleState(runHaki, [{ id: 'marine_fist', level: 2, fruitId: 'mera_mera' }], { rng: () => 0.10 });
+  bLogia.turnQueue = [bLogia.allies[0].uid];
+  const hitLogia = stepBattle(bLogia).hits[0];
+  assert.equal(hitLogia.logiaImmune, false, 'Haki do Armamento treinado no Dojo deve perfurar Logia');
+  assert.ok(hitLogia.damage > 0, 'Haki do Armamento deve causar dano real na Mera Mera');
+
+  console.log(`   OK: moveTree[0..3] (${CREW_POOL.zoro.moveTree[3].name}) e Haki Dojo perfurando Logia validados.`);
+}
+
+function testUiHelpers() {
+  console.log('9. Testando helpers de UI (itemIconHtml para itens, consumiveis e frutas)...');
+
+  const badObjStr = '[object ' + 'Object]';
+  for (const eq of EQUIPMENT_LIST) {
+    const html = itemIconHtml('equipment', eq.id, 24);
+    assert.ok(html.includes('<svg') && html.includes('</svg>'), `SVG invalido para equipamento ${eq.id}`);
+    assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em equipamento ${eq.id}`);
+  }
+  for (const cons of CONSUMABLE_LIST) {
+    const html = itemIconHtml('consumable', cons.id, 24);
+    assert.ok(html.includes('<svg') && html.includes('</svg>'), `SVG invalido para consumivel ${cons.id}`);
+    assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em consumivel ${cons.id}`);
+  }
+  for (const fruit of FRUIT_LIST) {
+    const html = itemIconHtml('fruit', fruit.id, 24);
+    assert.ok(html.includes('<img') && html.includes('src='), `IMG invalida para fruta ${fruit.id}`);
+    assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em fruta ${fruit.id}`);
+  }
+
+  console.log(`   OK: itemIconHtml validado para ${EQUIPMENT_LIST.length} equipamentos, ${CONSUMABLE_LIST.length} consumiveis e ${FRUIT_LIST.length} frutas.`);
+}
+
 function testMapGeneration() {
-  console.log('5. Gerando e validando 150 mapas (50 por ilha)...');
+  console.log('10. Gerando e validando 150 mapas (50 por ilha)...');
   for (let islandIndex = 0; islandIndex < 3; islandIndex += 1) {
     for (let i = 0; i < 50; i += 1) {
       const map = generateIslandMap(islandIndex, makeRng(1000 * (islandIndex + 1) + i));
       assert.equal(map.layers.length, 7, 'Mapa deve ter 7 camadas (0 a 6)');
 
-      // Verifica 0 nos orfaos (entrada e saida)
       for (const node of map.nodes) {
         if (node.layer > 0) {
           assert.ok(node.prevIds.length >= 1, `No orfao de entrada: ${node.id}`);
@@ -320,7 +589,6 @@ function testMapGeneration() {
         }
       }
 
-      // BFS a partir da camada 0 garante que todos os nos sao alcancaveis
       const startNode = map.layers[0][0];
       assert.equal(startNode.type, 'start');
       const reachable = new Set([startNode.id]);
@@ -336,11 +604,8 @@ function testMapGeneration() {
       }
       assert.equal(reachable.size, map.nodes.length, `Ha nos inalcancaveis na ilha ${islandIndex} iteracao ${i}`);
 
-      // Camada 1 deve ter pelo menos 1 recruit
       assert.ok(map.layers[1].some((n) => n.type === 'recruit'), 'Camada 1 precisa de pelo menos 1 recruit');
-      // Camada 5 deve ter pelo menos 1 shop
       assert.ok(map.layers[5].some((n) => n.type === 'shop'), 'Camada 5 precisa de pelo menos 1 shop');
-      // Camada 6 deve ser boss alcancavel
       assert.equal(map.layers[6].length, 1);
       assert.equal(map.layers[6][0].type, 'boss');
       assert.ok(reachable.has(map.layers[6][0].id), 'Boss deve ser alcancavel a partir do start');
@@ -349,7 +614,7 @@ function testMapGeneration() {
   console.log('   OK: 150 mapas validados sem nos orfaos e com rotas conectadas 0->6.');
 }
 
-// ---------- Bot de Simulacao Realista ----------
+// ---------- Bot de Simulacao Inteligente V2 ----------
 function buildShopStockForSim(node, island, rng) {
   if (!node.payload) node.payload = {};
   if (node.payload.shopStock) return node.payload.shopStock;
@@ -371,33 +636,96 @@ function buildShopStockForSim(node, island, rng) {
   return node.payload.shopStock;
 }
 
-function autoManageBagAndCrew(run) {
-  // 1) Equipar equipamentos da bolsa em slots livres (ou substituir se melhor preco)
-  const equipPool = [...(run.bag.equips || [])];
-  for (const equipId of equipPool) {
-    const eq = EQUIPMENTS[equipId];
-    if (!eq) continue;
-    const freeMember = run.crew.find((m) => !m.equipId);
-    if (freeMember) {
-      equipItemToMember(run, freeMember.uid, equipId);
-      continue;
-    }
-    const weakerMember = run.crew.find((m) => m.equipId && (EQUIPMENTS[m.equipId]?.price || 0) + 80 < eq.price);
-    if (weakerMember) {
-      equipItemToMember(run, weakerMember.uid, equipId);
+function scoreEquipForMember(member, equipId) {
+  const eq = EQUIPMENTS[equipId];
+  if (!eq) return 0;
+  const s = eq.stats || {};
+  const aff = isEquipAffinityMatch(member, eq);
+  const cb = aff ? eq.classBonus || {} : {};
+  let score =
+    (s.atkFlat || 0) * 3.0 +
+    (s.defFlat || 0) * 1.8 +
+    (s.spdFlat || 0) * 1.8 +
+    (s.wilFlat || 0) * 1.5 +
+    (s.hpFlat || 0) * 0.4 +
+    (s.critBonus || 0) * 90 +
+    (s.evasionBonus || 0) * 80 +
+    (s.skillPowerBonus || 0) * 70 +
+    (s.hasHaki ? 40 : 0) +
+    (s.seastoneAttack ? 35 : 0);
+
+  if (aff) {
+    score +=
+      20 +
+      (cb.atkFlat || 0) * 3.0 +
+      (cb.defFlat || 0) * 1.8 +
+      (cb.spdFlat || 0) * 1.8 +
+      (cb.wilFlat || 0) * 1.5 +
+      (cb.critBonus || 0) * 90 +
+      (cb.evasionBonus || 0) * 80 +
+      (cb.skillPowerBonus || 0) * 70 +
+      (cb.healBonusPct || 0) * 50 +
+      (cb.willGainBonusPct || 0) * 40;
+  }
+  return score;
+}
+
+function optimizeLineupAndEquips(run) {
+  // Se houver reserva mais forte de combate que um suporte na linha de frente (ex: Nami), ajusta apenas quando ha > 4 membros
+  const supportBenchOnlyRoles = new Set(['Navegador']);
+  if (run.crew.length === 4 && run.bench.length > 0) {
+    const frontSupport = run.crew.find((m) => supportBenchOnlyRoles.has(CREW_POOL[m.charId]?.role));
+    const benchCombatant = run.bench.find((m) => !supportBenchOnlyRoles.has(CREW_POOL[m.charId]?.role));
+    if (frontSupport && benchCombatant && benchCombatant.hp > 0) {
+      swapCrewMember(run, frontSupport.uid, benchCombatant.uid);
     }
   }
 
-  // 2) Comer frutas da bolsa em quem tem slot livre
+  // Coletar todos os equipamentos equipados e da bolsa para distribuicao otima por afinidade
+  const allEquips = [...(run.bag.equips || [])];
+  for (const m of run.crew) {
+    if (m.equipId) {
+      equipItemToMember(run, m.uid, null);
+      allEquips.push(m.equipId);
+    }
+  }
+  // Nota: equipItemToMember(run, m.uid, null) ja devolve para run.bag.equips, entao usamos direto run.bag.equips
+  const pool = [...(run.bag.equips || [])];
+  const assignedMembers = new Set();
+
+  // Atribui primeiro pares com maior pontuacao (incluindo afinidade de classe)
+  while (pool.length > 0 && assignedMembers.size < run.crew.length) {
+    let bestPair = null;
+    for (let i = 0; i < pool.length; i += 1) {
+      const eqId = pool[i];
+      for (const m of run.crew) {
+        if (assignedMembers.has(m.uid)) continue;
+        const sc = scoreEquipForMember(m, eqId);
+        if (!bestPair || sc > bestPair.sc) {
+          bestPair = { eqIndex: i, eqId, member: m, sc };
+        }
+      }
+    }
+    if (!bestPair) break;
+    pool.splice(bestPair.eqIndex, 1);
+    assignedMembers.add(bestPair.member.uid);
+    equipItemToMember(run, bestPair.member.uid, bestPair.eqId);
+  }
+}
+
+function autoManageBagAndCrew(run) {
+  optimizeLineupAndEquips(run);
+
+  // Comer frutas da bolsa em quem tem slot livre (titulares primeiro)
   const fruitPool = [...(run.bag.fruits || [])];
   for (const fruitId of fruitPool) {
-    const candidate = run.crew.find((m) => canEatFruit(m).ok);
+    const candidate = run.crew.find((m) => canEatFruit(m).ok) || run.bench.find((m) => canEatFruit(m).ok);
     if (candidate) {
       eatDevilFruit(run, candidate.uid, fruitId);
     }
   }
 
-  // 3) Curar fora de batalha se algum titular estiver abaixo de 62% HP
+  // Curar fora de batalha se necessario
   const needsHealParty = run.crew.filter((m) => m.hp > 0 && m.hp / Math.max(1, m.maxHp) < 0.62).length >= 2;
   if (needsHealParty && (run.bag.consumables.tangerinas_nami || 0) > 0) {
     useConsumableOutOfBattle(run, 'tangerinas_nami');
@@ -416,21 +744,21 @@ function chooseNextNodeForBot(run, accessibleIds) {
   if (nodes.length === 1) return nodes[0];
 
   const avgHpRatio = run.crew.reduce((s, m) => s + m.hp / Math.max(1, m.maxHp), 0) / Math.max(1, run.crew.length);
-  const crewSize = run.crew.length;
+  const totalCrewSize = run.crew.length + run.bench.length;
 
   const scored = nodes.map((node) => {
     let score = 0;
     if (node.type === 'recruit') {
-      score += crewSize < 4 ? 100 : 12;
+      score += run.crew.length < 4 ? 105 : totalCrewSize < 6 ? 65 : 12;
     } else if (node.type === 'shop') {
-      score += avgHpRatio < 0.78 ? 85 : run.berries >= 200 ? 60 : 25;
+      score += avgHpRatio < 0.78 ? 85 : run.berries >= 220 ? 64 : 25;
     } else if (node.type === 'event') {
       score += 48;
     } else if (node.type === 'battle') {
       score += avgHpRatio >= 0.50 ? 45 : 22;
     } else if (node.type === 'elite') {
-      if (crewSize >= 3 && avgHpRatio >= 0.72) score += 52;
-      else if (crewSize >= 2 && avgHpRatio >= 0.80) score += 35;
+      if (run.crew.length >= 3 && avgHpRatio >= 0.72) score += 52;
+      else if (run.crew.length >= 2 && avgHpRatio >= 0.80) score += 35;
       else score -= 30;
     } else if (node.type === 'boss') {
       score += 100;
@@ -444,24 +772,23 @@ function chooseNextNodeForBot(run, accessibleIds) {
 
 function resolveRecruitNodeBot(run, node, rng) {
   const candidates = getRecruitCandidates(run, 3, rng);
-  if (candidates.length === 0 || (run.crew.length >= 4 && run.bench.length >= 1)) {
+  if (candidates.length === 0 || (run.crew.length >= 4 && run.bench.length >= 3)) {
     run.berries += 80;
     return;
   }
   const all = [...run.crew, ...run.bench];
   const avgLvl = Math.max(1, Math.round(all.reduce((s, m) => s + m.level, 0) / Math.max(1, all.length)));
-  const existingRoles = new Set(run.crew.map((m) => CREW_POOL[m.charId]?.role));
+  const existingRoles = new Set(all.map((m) => CREW_POOL[m.charId]?.role));
 
-  // Prioriza completar papeis uteis e Chapeus de Palha
   const ranked = [...candidates].sort((a, b) => {
     const scoreOf = (c) => {
-      let sc = (c.baseStats.hp * 0.4 + c.baseStats.atk * 2 + c.baseStats.spd);
+      let sc = c.baseStats.hp * 0.4 + c.baseStats.atk * 2 + c.baseStats.spd;
       if (c.isStrawHat) sc += 15;
       if (!existingRoles.has(c.role)) {
-        if (c.role === 'Medico' || c.role === 'Cozinheiro' || c.role === 'Navegador') sc += 20;
-        else sc += 10;
+        if (c.role === 'Médico' || c.role === 'Medico' || c.role === 'Cozinheiro' || c.role === 'Navegador') sc += 24;
+        else sc += 12;
       }
-      if (c.role === 'Espadachim' && existingRoles.has('Espadachim')) sc += 14;
+      if (c.role === 'Espadachim' && existingRoles.has('Espadachim')) sc += 15;
       return sc;
     };
     return scoreOf(b) - scoreOf(a);
@@ -472,12 +799,12 @@ function resolveRecruitNodeBot(run, node, rng) {
 
 function resolveShopNodeBot(run, node, island, rng) {
   const stock = buildShopStockForSim(node, island, rng);
-  const synergies = computeCrewSynergies(run.crew);
+  const synergies = computeCrewSynergies(run.crew, run.bench);
   const banquetPrice = synergies.cook && synergies.doctor ? 0 : (synergies.cook || synergies.doctor ? 40 : 80);
 
   const healAll = (pct) => {
     for (const m of [...run.crew, ...run.bench]) {
-      const stats = computeCharacterStats(m, run.crew);
+      const stats = computeCharacterStats(m, run.crew, run.bench);
       m.maxHp = stats.maxHp;
       const amt = pct >= 1 ? m.maxHp : Math.max(1, Math.round(m.maxHp * pct));
       m.hp = Math.min(m.maxHp, m.hp + amt);
@@ -494,24 +821,31 @@ function resolveShopNodeBot(run, node, island, rng) {
     healAll(1.0);
   }
 
-  // Comprar equipamentos primeiro se houver slots ou upgrades
+  // Comprar equipamentos priorizando afinidade de classe
   const sortedArsenal = [...stock.arsenal].sort((a, b) => {
     if (a.kind !== b.kind) return a.kind === 'equipment' ? -1 : 1;
+    const aAff = a.kind === 'equipment' && run.crew.some((m) => isEquipAffinityMatch(m, a.id)) ? 1 : 0;
+    const bAff = b.kind === 'equipment' && run.crew.some((m) => isEquipAffinityMatch(m, b.id)) ? 1 : 0;
+    if (aAff !== bAff) return bAff - aAff;
     return b.price - a.price;
   });
+
   for (const entry of sortedArsenal) {
     if (entry.bought || run.berries < entry.price) continue;
     if (entry.kind === 'equipment') {
       const hasFree = run.crew.some((m) => !m.equipId);
-      if (hasFree || run.berries >= entry.price + 120) {
+      const hasAffinityUpgrade = run.crew.some(
+        (m) => isEquipAffinityMatch(m, entry.id) && scoreEquipForMember(m, entry.id) > (m.equipId ? scoreEquipForMember(m, m.equipId) : 0) + 12
+      );
+      if (hasFree || hasAffinityUpgrade || run.berries >= entry.price + 180) {
         run.berries -= entry.price;
         entry.bought = true;
         run.bag.equips.push(entry.id);
       }
     } else if (entry.kind === 'consumable') {
-      if ((entry.id === 'carne_osso' || entry.id === 'tangerinas_nami' || entry.id === 'saque_binks') && run.berries >= entry.price + 40) {
+      if ((entry.id === 'carne_osso' || entry.id === 'tangerinas_nami' || entry.id === 'saque_binks') && run.berries >= entry.price + 50) {
         const curCount = run.bag.consumables[entry.id] || 0;
-        if (curCount < 3) {
+        if (curCount < 2) {
           run.berries -= entry.price;
           entry.bought = true;
           run.bag.consumables[entry.id] = curCount + 1;
@@ -520,7 +854,30 @@ function resolveShopNodeBot(run, node, island, rng) {
     }
   }
 
-  // Comprar Akuma no Mi se houver alguem sem fruta e dinheiro sobrando
+  // Dojo: gastar Berries excedentes evoluindo golpes especiais e treinando Haki nos titulares
+  const captain = run.crew[0];
+  if (captain) {
+    const up = getNextMoveUpgrade(captain);
+    if (up && run.berries >= up.cost + 40) {
+      upgradeMemberMove(run, captain.uid);
+    }
+  }
+  const hakiTarget = run.crew.find((m) => !m.haki?.armament);
+  if (hakiTarget && run.berries >= (getHakiCost('armament') || 300) + 60) {
+    learnHaki(run, hakiTarget.uid, 'armament');
+  }
+  const obsTarget = run.crew.find((m) => !m.haki?.observation);
+  if (obsTarget && run.berries >= (getHakiCost('observation') || 300) + 80) {
+    learnHaki(run, obsTarget.uid, 'observation');
+  }
+  for (const m of run.crew) {
+    const up = getNextMoveUpgrade(m);
+    if (up && run.berries >= up.cost + 60) {
+      upgradeMemberMove(run, m.uid);
+    }
+  }
+
+  // Comprar Akuma no Mi se houver alguem sem fruta e Berries sobrando
   if (run.crew.some((m) => canEatFruit(m).ok)) {
     for (const fEntry of stock.fruits) {
       if (!fEntry.bought && run.berries >= fEntry.price) {
@@ -569,7 +926,6 @@ function resolveEventNodeBot(run, rng) {
   const chosen = scored[0]?.opt || ev.options[0];
   const eff = chosen.effects || {};
   if (eff.berries) run.berries = Math.max(0, run.berries + eff.berries);
-  if (eff.bounty) run.bounty += eff.bounty;
   if (eff.healPct) {
     for (const m of [...run.crew, ...run.bench]) {
       const amt = Math.max(1, Math.round(m.maxHp * eff.healPct));
@@ -593,6 +949,35 @@ function resolveEventNodeBot(run, rng) {
     if (picked) run.bag.fruits.push(picked.id);
   }
   return eff.battleEnemyIds || null;
+}
+
+function claimPostIslandBonusBot(run, islandIdx, rng) {
+  if (run.islandBonusClaimed[islandIdx]) return;
+  const captain = run.crew[0];
+  if (captain && !captain.haki?.armament) {
+    learnHaki(run, captain.uid, 'armament', { free: true });
+    run.islandBonusClaimed[islandIdx] = { type: 'haki' };
+    return;
+  }
+  const upgradeCandidate = [...run.crew]
+    .filter((m) => Boolean(getNextMoveUpgrade(m)))
+    .sort((a, b) => (b.moveTier || 0) - (a.moveTier || 0))[0];
+  if (upgradeCandidate) {
+    upgradeMemberMove(run, upgradeCandidate.uid, { free: true });
+    run.islandBonusClaimed[islandIdx] = { type: 'move' };
+    return;
+  }
+  const hakiObsCandidate = run.crew.find((m) => !m.haki?.observation);
+  if (hakiObsCandidate) {
+    learnHaki(run, hakiObsCandidate.uid, 'observation', { free: true });
+    run.islandBonusClaimed[islandIdx] = { type: 'haki' };
+    return;
+  }
+  const rarePool = EQUIPMENT_LIST.filter((e) => e.rarity === 'Rara');
+  const picked = rarePool[Math.floor(rng() * rarePool.length)];
+  run.berries += 250;
+  if (picked) run.bag.equips.push(picked.id);
+  run.islandBonusClaimed[islandIdx] = { type: 'chest' };
 }
 
 function simulateSingleRun(starterId, seed) {
@@ -650,6 +1035,10 @@ function simulateSingleRun(starterId, seed) {
 
     if (nextNode.type === 'boss') {
       clearedIsland[islandIdx] = true;
+      awardIslandBounties(run, islandIdx);
+      if (islandIdx < ISLAND_LIST.length - 1) {
+        claimPostIslandBonusBot(run, islandIdx, rng);
+      }
       const adv = advanceToNextIsland(run, rng);
       if (adv.victory) {
         break;
@@ -657,10 +1046,17 @@ function simulateSingleRun(starterId, seed) {
     }
   }
 
+  if (run.status === 'defeat' && run.bounty === 0 && (run.stats.battlesWon > 0 || run.stats.totalDamage > 0)) {
+    withMockLocalStorage(() => {
+      recordRunToBountyRank(run);
+    });
+  }
+
   const avgEndLevel = run.crew.reduce((s, m) => s + m.level, 0) / Math.max(1, run.crew.length);
   return {
     starterId,
     victory: run.status === 'victory',
+    bounty: run.bounty,
     islandIndexEnded: run.islandIndex,
     reachedIsland,
     clearedIsland,
@@ -671,7 +1067,7 @@ function simulateSingleRun(starterId, seed) {
 }
 
 function runStatisticalSimulation() {
-  console.log('6. Executando simulacao estatistica de 150 runs (50 Luffy, 50 Zoro, 50 Sanji)...');
+  console.log('11. Executando simulacao estatistica V2 de 150 runs (50 Luffy, 50 Zoro, 50 Sanji)...');
   const results = [];
   for (const starterId of STARTER_IDS) {
     for (let i = 0; i < 50; i += 1) {
@@ -686,19 +1082,27 @@ function runStatisticalSimulation() {
   const totalTurns = results.reduce((s, r) => s + r.totalTurns, 0);
   const avgTurnsPerBattle = totalTurns / Math.max(1, totalBattles);
   const avgEndLevel = results.reduce((s, r) => s + r.avgEndLevel, 0) / results.length;
+  const avgBountyAll = results.reduce((s, r) => s + r.bounty, 0) / results.length;
+  const victoryRuns = results.filter((r) => r.victory);
+  const avgBountyWins = victoryRuns.length > 0
+    ? victoryRuns.reduce((s, r) => s + r.bounty, 0) / victoryRuns.length
+    : 0;
 
-  console.log('\n=== RELATORIO DE SIMULACAO (150 RUNS) ===');
+  console.log('\n=== RELATORIO DE SIMULACAO V2 (150 RUNS) ===');
   console.log(`Taxa de vitoria geral: ${wins}/${results.length} (${winRate.toFixed(1)}%)`);
   console.log(`Media de turnos por combate: ${avgTurnsPerBattle.toFixed(2)}`);
   console.log(`Nivel medio ao fim da run: ${avgEndLevel.toFixed(2)}`);
+  console.log(`Media de recompensa final (geral): ${Math.round(avgBountyAll).toLocaleString('pt-BR')} Berries`);
+  console.log(`Media de recompensa final (vitorias): ${Math.round(avgBountyWins).toLocaleString('pt-BR')} Berries`);
 
   const byStarter = {};
   for (const sid of STARTER_IDS) {
     const sub = results.filter((r) => r.starterId === sid);
     const sw = sub.filter((r) => r.victory).length;
     const rate = (sw / sub.length) * 100;
+    const starterBounty = sub.reduce((s, r) => s + r.bounty, 0) / sub.length;
     byStarter[sid] = rate;
-    console.log(`  - ${sid.toUpperCase()}: ${sw}/${sub.length} (${rate.toFixed(1)}%)`);
+    console.log(`  - ${sid.toUpperCase()}: ${sw}/${sub.length} (${rate.toFixed(1)}%) | Recompensa media: ${Math.round(starterBounty).toLocaleString('pt-BR')}`);
   }
 
   const islandNames = ['Ilha 1 (Morgan)', 'Ilha 2 (Buggy)', 'Ilha 3 (Kuro)'];
@@ -712,7 +1116,6 @@ function runStatisticalSimulation() {
     console.log(`  - ${islandNames[idx]}: chegaram ${reached}/150, venceram ${cleared}/${reached} (${clearOfReached.toFixed(1)}% dos que chegaram | ${clearOfTotal.toFixed(1)}% do total)`);
   }
 
-  // Criterios de aprovacao
   assert.ok(winRate >= 40 && winRate <= 75, `Taxa de vitoria geral fora da faixa 40%-75%: ${winRate.toFixed(1)}%`);
   for (const [idx, rate] of islandClearRates.entries()) {
     assert.ok(rate > 0 && rate < 100, `Ilha ${idx + 1} fora da faixa nao-trivial (0% < x < 100%): ${rate.toFixed(1)}%`);
@@ -720,12 +1123,17 @@ function runStatisticalSimulation() {
   for (const sid of STARTER_IDS) {
     assert.ok(byStarter[sid] >= 35 && byStarter[sid] <= 80, `Capitao ${sid} fora da faixa viavel 35%-80%: ${byStarter[sid].toFixed(1)}%`);
   }
-  console.log('=== APROVADO EM TODOS OS CRITERIOS DE BALANCEAMENTO ===\n');
+  console.log('=== APROVADO EM TODOS OS CRITERIOS V2 DE BALANCEAMENTO ===\n');
 }
 
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
 testCanonicalCombatRules();
+testV2BountyAndRanking();
+testV2ClassAffinity();
+testV2BenchPassives();
+testV2DojoAndHaki();
+testUiHelpers();
 testMapGeneration();
 runStatisticalSimulation();

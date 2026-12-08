@@ -6,6 +6,13 @@ import { generateIslandMap } from './map_gen.js';
 
 export const SAVE_KEY = 'glr_save_v1';
 export const SAVE_VERSION = 1;
+export const BOUNTY_RANK_KEY = 'glr_bounty_rank_v1';
+
+const MOVE_TIER_COSTS = [180, 340, 560];
+const HAKI_COSTS = {
+  armament: 300,
+  observation: 300
+};
 
 let uidCounter = 1;
 
@@ -16,6 +23,21 @@ function nextUid(prefix) {
 
 function getTemplate(charId) {
   return CREW_POOL[charId] || ENEMY_POOL[charId] || null;
+}
+
+function normRole(r) {
+  return String(r || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLowerCase();
+}
+
+function isFighterTemplate(tpl) {
+  if (!tpl) return false;
+  const r = normRole(tpl.role);
+  const c = normRole(tpl.className);
+  return r === 'lutador' || c === 'lutador' || r === 'capitao' || tpl.id === 'luffy';
 }
 
 function findMemberEntry(run, memberUid) {
@@ -37,86 +59,182 @@ export function xpToNext(level) {
 }
 
 /**
- * Calcula as sinergias ativas da tripulacao titular (ate 4 piratas).
- * Retorna um Array de sinergias ativas com propriedades booleanas e `.summary` anexados.
- * @param {Array} activeCrew Lista de tripulantes titulares
+ * Verifica se um equipamento possui afinidade com o papel ou classe do personagem.
+ * @param {object|string} charOrId Template do personagem, instancia ou id
+ * @param {object|string} equipOrId Objeto de equipamento ou id
+ * @returns {boolean}
  */
-export function computeCrewSynergies(activeCrew = []) {
-  const members = Array.isArray(activeCrew) ? activeCrew.filter(Boolean) : [];
-  let hasCook = false;
-  let hasNavigator = false;
-  let hasDoctor = false;
-  let hasSniper = false;
-  let swordsmanCount = 0;
-  let strawHatCount = 0;
+export function isEquipAffinityMatch(charOrId, equipOrId) {
+  const char =
+    typeof charOrId === 'string'
+      ? getTemplate(charOrId)
+      : charOrId?.charId
+        ? getTemplate(charOrId.charId)
+        : charOrId;
+  const equip = typeof equipOrId === 'string' ? EQUIPMENTS[equipOrId] : equipOrId;
 
-  for (const member of members) {
-    const tpl = getTemplate(member.charId);
-    if (!tpl) continue;
-    if (tpl.role === 'Cozinheiro') hasCook = true;
-    if (tpl.role === 'Navegador') hasNavigator = true;
-    if (tpl.role === 'Medico') hasDoctor = true;
-    if (tpl.role === 'Atirador') hasSniper = true;
-    if (tpl.role === 'Espadachim') swordsmanCount += 1;
-    if (tpl.isStrawHat) strawHatCount += 1;
+  if (!char || !equip || !Array.isArray(equip.preferredRoles) || equip.preferredRoles.length === 0) {
+    return false;
   }
 
+  const charRoles = new Set([normRole(char.role), normRole(char.className)].filter(Boolean));
+  if (isFighterTemplate(char)) {
+    charRoles.add('lutador');
+  }
+
+  return equip.preferredRoles.some((pref) => charRoles.has(normRole(pref)));
+}
+
+/**
+ * Calcula as sinergias ativas de toda a tripulacao do navio (titulares + reserva do conves).
+ * Retorna um Array de sinergias ativas com propriedades booleanas e `.summary` anexados.
+ * @param {Array} activeCrew Lista de tripulantes titulares
+ * @param {Array} bench Lista de tripulantes na reserva do conves
+ */
+export function computeCrewSynergies(activeCrew = [], bench = []) {
+  const activeListMembers = Array.isArray(activeCrew) ? activeCrew.filter(Boolean) : [];
+  const benchListMembers = Array.isArray(bench) ? bench.filter(Boolean) : [];
+
+  const counts = {
+    navigator: { active: 0, bench: 0 },
+    cook: { active: 0, bench: 0 },
+    doctor: { active: 0, bench: 0 },
+    sniper: { active: 0, bench: 0 },
+    swordsmen: { active: 0, bench: 0 },
+    fighters: { active: 0, bench: 0 },
+    strawhats: { active: 0, bench: 0 }
+  };
+
+  const countCrewMember = (member, zone) => {
+    const tpl = getTemplate(member.charId);
+    if (!tpl) return;
+    const role = normRole(tpl.role);
+    if (role === 'navegador') counts.navigator[zone] += 1;
+    if (role === 'cozinheiro') counts.cook[zone] += 1;
+    if (role === 'medico') counts.doctor[zone] += 1;
+    if (role === 'atirador') counts.sniper[zone] += 1;
+    if (role === 'espadachim') counts.swordsmen[zone] += 1;
+    if (isFighterTemplate(tpl)) counts.fighters[zone] += 1;
+    if (tpl.isStrawHat) counts.strawhats[zone] += 1;
+  };
+
+  for (const m of activeListMembers) countCrewMember(m, 'active');
+  for (const m of benchListMembers) countCrewMember(m, 'bench');
+
+  const navCount = counts.navigator.active + counts.navigator.bench;
+  const cookCount = counts.cook.active + counts.cook.bench;
+  const doctorCount = counts.doctor.active + counts.doctor.bench;
+  const sniperCount = counts.sniper.active + counts.sniper.bench;
+  const swordsmanCount = counts.swordsmen.active + counts.swordsmen.bench;
+  const fighterCount = counts.fighters.active + counts.fighters.bench;
+  const strawHatCount = counts.strawhats.active + counts.strawhats.bench;
+
   const summary = {
-    cook: hasCook,
-    navigator: hasNavigator,
-    doctor: hasDoctor,
-    sniper: hasSniper,
+    cook: cookCount >= 1,
+    navigator: navCount >= 1,
+    doctor: doctorCount >= 1,
+    sniper: sniperCount >= 1,
     swordsmen: swordsmanCount >= 2,
-    strawhats: strawHatCount >= 2
+    fighters: fighterCount >= 2,
+    strawhats: strawHatCount >= 2,
+    cookCount,
+    navigatorCount: navCount,
+    doctorCount,
+    sniperCount,
+    swordsmanCount,
+    fighterCount,
+    strawHatCount,
+    berriesBonusPct: navCount >= 1 ? 0.25 : 0,
+    spdBonusPct: navCount >= 1 ? 0.08 : 0,
+    cookHealPct: cookCount >= 2 ? 0.15 : cookCount >= 1 ? 0.10 : 0,
+    tavernDiscountPct: cookCount >= 2 ? 0.20 : cookCount >= 1 ? 0.10 : 0,
+    healMult: doctorCount >= 1 ? 1.35 : 1.0,
+    hpBonusPct: doctorCount >= 1 ? 0.10 : 0,
+    cureDotsAfterBattle: doctorCount >= 1,
+    evasionBonus: sniperCount >= 1 ? 0.06 : 0,
+    swordsmanCritBonus: swordsmanCount >= 2 ? 0.15 : swordsmanCount === 1 ? 0.06 : 0,
+    swordsmanAtkPct: swordsmanCount >= 2 ? 0.08 : 0,
+    fighterHpPct: fighterCount >= 2 ? 0.08 : 0,
+    willGainPct: fighterCount >= 2 ? 0.15 : 0,
+    strawHatAllPct: strawHatCount >= 4 ? 0.12 : strawHatCount >= 2 ? 0.08 : 0
   };
 
   const activeList = [];
+
   if (summary.cook) {
     activeList.push({
       id: 'cook',
-      name: 'Cozinheiro de Bordo',
-      description: 'Restaura +8% de HP da equipe ao fim de cada batalha.',
-      active: true
+      name: cookCount >= 2 ? 'Cozinha do Baratie (2+)' : 'Cozinheiro de Bordo',
+      description:
+        cookCount >= 2
+          ? 'Restaura +15% de HP apos batalhas e garante desconto na Taverna.'
+          : 'Restaura +10% de HP da equipe ao fim de cada batalha e desconto na Taverna.',
+      active: true,
+      count: cookCount,
+      fromBench: counts.cook.bench > 0
     });
   }
   if (summary.navigator) {
     activeList.push({
       id: 'navigator',
       name: 'Olhar de Navegadora',
-      description: 'Concede +20% Berries ganhos em vitorias.',
-      active: true
+      description: 'Concede +25% Berries em batalhas/eventos e +8% VEL para todo o bando.',
+      active: true,
+      count: navCount,
+      fromBench: counts.navigator.bench > 0
     });
   }
   if (summary.doctor) {
     activeList.push({
       id: 'doctor',
       name: 'Medico do Bando',
-      description: 'Itens e tecnicas de cura recuperam +30% a mais de HP.',
-      active: true
+      description: '+35% eficacia em curas, +10% HP maximo para o bando e remove queimadura/sangramento pos-luta.',
+      active: true,
+      count: doctorCount,
+      fromBench: counts.doctor.bench > 0
     });
   }
   if (summary.sniper) {
     activeList.push({
       id: 'sniper',
       name: 'Cobertura de Atirador',
-      description: 'Disparo inicial gratuito em um inimigo no comeco da batalha.',
-      active: true
+      description: 'Disparo gratuito na abertura do combate e +6% esquiva para todo o bando.',
+      active: true,
+      count: sniperCount,
+      fromBench: counts.sniper.bench > 0
     });
   }
-  if (summary.swordsmen) {
+  if (swordsmanCount >= 1) {
     activeList.push({
       id: 'swordsmen',
-      name: 'Dupla de Espadachins',
-      description: 'Espadachins ativos recebem +10% ATQ e +8% chance critica.',
-      active: true
+      name: swordsmanCount >= 2 ? 'Dupla de Espadachins' : 'Corte de Espadachim',
+      description:
+        swordsmanCount >= 2
+          ? 'Espadachins recebem +15% chance critica e +8% ATQ.'
+          : 'Espadachins recebem +6% chance critica (+15% e +8% ATQ com 2+ espadachins).',
+      active: true,
+      count: swordsmanCount,
+      fromBench: counts.swordsmen.bench > 0
+    });
+  }
+  if (summary.fighters) {
+    activeList.push({
+      id: 'fighters',
+      name: 'Espirito de Lutadores',
+      description: 'Lutadores recebem +8% HP maximo e +15% ganho de Vontade por golpe.',
+      active: true,
+      count: fighterCount,
+      fromBench: counts.fighters.bench > 0
     });
   }
   if (summary.strawhats) {
     activeList.push({
       id: 'strawhats',
-      name: 'Lacos do Chapeu de Palha',
-      description: 'Concede +8% em todos os atributos base da tripulacao ativa.',
-      active: true
+      name: strawHatCount >= 4 ? 'Bando do Chapeu de Palha (4+)' : 'Lacos do Chapeu de Palha',
+      description: `Concede +${Math.round(summary.strawHatAllPct * 100)}% em todos os atributos base da tripulacao.`,
+      active: true,
+      count: strawHatCount,
+      fromBench: counts.strawhats.bench > 0
     });
   }
 
@@ -126,16 +244,54 @@ export function computeCrewSynergies(activeCrew = []) {
   activeList.doctor = summary.doctor;
   activeList.sniper = summary.sniper;
   activeList.swordsmen = summary.swordsmen;
+  activeList.fighters = summary.fighters;
   activeList.strawhats = summary.strawhats;
   return activeList;
 }
 
+function resolveSynergySummary(crewOrOpts = null, benchArg = []) {
+  if (!crewOrOpts) return {};
+  if (Array.isArray(crewOrOpts)) {
+    return computeCrewSynergies(crewOrOpts, benchArg).summary;
+  }
+  if (typeof crewOrOpts === 'object') {
+    if (crewOrOpts.synergies) {
+      const syn = crewOrOpts.synergies;
+      return syn.summary || syn;
+    }
+    if (Array.isArray(crewOrOpts.crew) || Array.isArray(crewOrOpts.bench)) {
+      return computeCrewSynergies(crewOrOpts.crew || [], crewOrOpts.bench || []).summary;
+    }
+    if (crewOrOpts.summary) {
+      return crewOrOpts.summary;
+    }
+    // Compatibilidade com objeto legado { strawHatActive, swordsmenActive } ou summary direto
+    if (
+      'strawHatAllPct' in crewOrOpts ||
+      'hpBonusPct' in crewOrOpts ||
+      'swordsmanCritBonus' in crewOrOpts
+    ) {
+      return crewOrOpts;
+    }
+    const strawHatActive = Boolean(crewOrOpts.strawHatActive || crewOrOpts.strawhats);
+    const swordsmenActive = Boolean(crewOrOpts.swordsmenActive || crewOrOpts.swordsmen);
+    return {
+      strawHatAllPct: strawHatActive ? 0.08 : 0,
+      swordsmanAtkPct: swordsmenActive ? 0.08 : 0,
+      swordsmanCritBonus: swordsmenActive ? 0.15 : 0
+    };
+  }
+  return {};
+}
+
 /**
- * Calcula atributos efetivos de um tripulante somando nivel, Akuma no Mi, equipamento e sinergias.
+ * Calcula atributos efetivos de um tripulante somando nivel, Akuma no Mi, equipamento (e afinidade), Haki e sinergias.
+ * Aceita `(member, run.crew, run.bench)`, `(member, { crew, bench, synergies })` ou `(member, run.crew)`.
  * @param {object} member Instancia do tripulante
- * @param {Array|object|null} context Opcional: array `activeCrew` ou `{ strawHatActive, swordsmenActive, synergies }`
+ * @param {Array|object|null} crewOrOpts Contexto da tripulacao ou opcoes
+ * @param {Array} benchArg Reserva do conves opcional
  */
-export function computeCharacterStats(member, context = null) {
+export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) {
   const tpl = getTemplate(member?.charId);
   if (!tpl) {
     return {
@@ -147,33 +303,29 @@ export function computeCharacterStats(member, context = null) {
       critChance: 0.05,
       evasion: 0.03,
       hasHaki: false,
+      hasArmamentHaki: false,
+      hasObservationHaki: false,
       seastoneAttack: false,
       berryBonus: 0,
       skillPowerBonus: 0,
       splashPct: 0,
+      equipAffinityActive: false,
+      willGainBonusPct: 0,
+      healBonusPct: 0,
       dmgKind: 'impact',
       fruit: null,
       item: null
     };
   }
 
-  let strawHatActive = false;
-  let swordsmenActive = false;
-  if (Array.isArray(context)) {
-    const syn = computeCrewSynergies(context);
-    strawHatActive = syn.strawhats;
-    swordsmenActive = syn.swordsmen;
-  } else if (context && typeof context === 'object') {
-    const syn = context.synergies || context;
-    strawHatActive = Boolean(syn.strawHatActive || syn.strawhats);
-    swordsmenActive = Boolean(syn.swordsmenActive || syn.swordsmen);
-  }
-
+  const synSummary = resolveSynergySummary(crewOrOpts, benchArg);
   const level = Math.max(1, Number(member.level || 1));
   const fruit = member.fruitId ? FRUITS[member.fruitId] || null : null;
   const item = member.equipId ? EQUIPMENTS[member.equipId] || null : null;
   const fp = fruit?.passive || {};
   const is = item?.stats || {};
+  const equipAffinityActive = Boolean(item && isEquipAffinityMatch(tpl, item));
+  const cb = equipAffinityActive ? item.classBonus || {} : {};
 
   let hp = tpl.baseStats.hp + (level - 1) * tpl.growth.hp;
   let atk = tpl.baseStats.atk + (level - 1) * tpl.growth.atk;
@@ -188,23 +340,45 @@ export function computeCharacterStats(member, context = null) {
   spd *= fp.spdMult || 1;
   wil *= fp.wilMult || 1;
 
-  // Bonus planos de equipamento
-  hp += is.hpFlat || 0;
-  atk += is.atkFlat || 0;
-  def += is.defFlat || 0;
-  spd += is.spdFlat || 0;
-  wil += is.wilFlat || 0;
+  // Bonus planos de equipamento e afinidade de classe
+  hp += (is.hpFlat || 0) + (cb.hpFlat || 0);
+  atk += (is.atkFlat || 0) + (cb.atkFlat || 0);
+  def += (is.defFlat || 0) + (cb.defFlat || 0);
+  spd += (is.spdFlat || 0) + (cb.spdFlat || 0);
+  wil += (is.wilFlat || 0) + (cb.wilFlat || 0);
 
-  // Sinergias
-  if (strawHatActive) {
-    hp *= 1.08;
-    atk *= 1.08;
-    def *= 1.08;
-    spd *= 1.08;
-    wil *= 1.08;
+  // Haki treinado
+  const hasArmament = Boolean(member?.haki?.armament);
+  const hasObservation = Boolean(member?.haki?.observation);
+  if (hasArmament) {
+    atk *= 1.14;
+    def *= 1.10;
   }
-  if (swordsmenActive && tpl.role === 'Espadachim') {
-    atk *= 1.10;
+  if (hasObservation) {
+    spd *= 1.12;
+  }
+
+  // Sinergias do navio
+  const strawHatAllPct = Number(synSummary.strawHatAllPct || 0);
+  if (strawHatAllPct > 0) {
+    const mult = 1 + strawHatAllPct;
+    hp *= mult;
+    atk *= mult;
+    def *= mult;
+    spd *= mult;
+    wil *= mult;
+  }
+  if (synSummary.hpBonusPct) {
+    hp *= 1 + synSummary.hpBonusPct;
+  }
+  if (synSummary.fighterHpPct && isFighterTemplate(tpl)) {
+    hp *= 1 + synSummary.fighterHpPct;
+  }
+  if (synSummary.spdBonusPct) {
+    spd *= 1 + synSummary.spdBonusPct;
+  }
+  if (synSummary.swordsmanAtkPct && normRole(tpl.role) === 'espadachim') {
+    atk *= 1 + synSummary.swordsmanAtkPct;
   }
 
   const maxHp = Math.max(1, Math.round(hp));
@@ -213,16 +387,36 @@ export function computeCharacterStats(member, context = null) {
   const finalSpd = Math.max(1, Math.round(spd));
   const finalWil = Math.max(1, Math.round(wil));
 
+  const swordsmanCrit = normRole(tpl.role) === 'espadachim' ? Number(synSummary.swordsmanCritBonus || 0) : 0;
   const critChance = clamp(
-    0.06 + finalWil * 0.002 + (fp.critBonus || 0) + (is.critBonus || 0) + (swordsmenActive && tpl.role === 'Espadachim' ? 0.08 : 0),
+    0.06 +
+      finalWil * 0.002 +
+      (fp.critBonus || 0) +
+      (is.critBonus || 0) +
+      (cb.critBonus || 0) +
+      (hasObservation ? 0.10 : 0) +
+      swordsmanCrit,
     0,
     0.75
   );
   const evasion = clamp(
-    0.03 + Math.max(0, (finalSpd - 10) * 0.0025) + (fp.evasion || 0) + (is.evasionBonus || 0),
+    0.03 +
+      Math.max(0, (finalSpd - 10) * 0.0025) +
+      (fp.evasion || 0) +
+      (is.evasionBonus || 0) +
+      (cb.evasionBonus || 0) +
+      (hasObservation ? 0.14 : 0) +
+      Number(synSummary.evasionBonus || 0),
     0,
-    0.60
+    0.65
   );
+
+  const willGainBonusPct =
+    Number(is.willGainBonusPct || 0) +
+    Number(cb.willGainBonusPct || 0) +
+    (isFighterTemplate(tpl) ? Number(synSummary.willGainPct || 0) : 0);
+
+  const healBonusPct = Number(is.healBonusPct || 0) + Number(cb.healBonusPct || 0);
 
   return {
     maxHp,
@@ -232,24 +426,192 @@ export function computeCharacterStats(member, context = null) {
     wil: finalWil,
     critChance,
     evasion,
-    hasHaki: Boolean(is.hasHaki || tpl.hasHaki),
-    seastoneAttack: Boolean(is.seastoneAttack),
-    berryBonus: Number(is.berriesBonusPct || 0),
-    skillPowerBonus: Number(is.skillPowerBonus || 0),
-    splashPct: Number(fp.splashPct || 0) + Number(is.splashPct || 0),
+    hasHaki: Boolean(is.hasHaki || cb.hasHaki || tpl.hasHaki || hasArmament),
+    hasArmamentHaki: hasArmament,
+    hasObservationHaki: hasObservation,
+    seastoneAttack: Boolean(is.seastoneAttack || cb.seastoneAttack),
+    berryBonus: Number(is.berriesBonusPct || 0) + Number(cb.berriesBonusPct || 0),
+    skillPowerBonus: Number(is.skillPowerBonus || 0) + Number(cb.skillPowerBonus || 0),
+    splashPct: Number(fp.splashPct || 0) + Number(is.splashPct || 0) + Number(cb.splashPct || 0),
+    equipAffinityActive,
+    willGainBonusPct,
+    healBonusPct,
     dmgKind: fp.dmgKindOverride || tpl.basicMove?.dmgKind || 'impact',
     fruit,
     item
   };
 }
 
-function syncMemberMaxHp(member, activeCrew = null, scaleHp = true) {
+/**
+ * Calcula a pontuacao real de poder de um tripulante considerando atributos, nivel,
+ * golpe evoluido, Akuma no Mi, equipamento e Haki.
+ */
+export function computeMemberPowerScore(member, crewOrRun = null) {
+  if (!member) return 0;
+  let stats;
+  if (crewOrRun && !Array.isArray(crewOrRun) && (Array.isArray(crewOrRun.crew) || Array.isArray(crewOrRun.bench))) {
+    stats = computeCharacterStats(member, { crew: crewOrRun.crew, bench: crewOrRun.bench, synergies: crewOrRun.synergies });
+  } else {
+    stats = computeCharacterStats(member, crewOrRun);
+  }
+
+  const score =
+    stats.maxHp * 0.45 +
+    stats.atk * 3.1 +
+    stats.def * 2.2 +
+    stats.spd * 2.0 +
+    stats.wil * 2.4 +
+    (member.level || 1) * 14 +
+    (member.moveTier || 0) * 38 +
+    (member.fruitId ? 45 : 0) +
+    (member.equipId ? 25 : 0) +
+    (member.haki?.armament ? 55 : 0) +
+    (member.haki?.observation ? 55 : 0);
+
+  return Math.round(score);
+}
+
+/**
+ * Retorna a tecnica especial ativa do tripulante conforme seu moveTier no Dojo
+ * e eventual Akuma no Mi nao nativa.
+ * - Sem fruta nao nativa: usa `moveTree[moveTier]` (ou `specialMove`).
+ * - Com fruta nao nativa em `moveTier === 0`: usa o golpe da fruta comida.
+ * - Com fruta nao nativa e `moveTier >= 1`: usa o golpe evoluido do Dojo com +10% de poder por tier
+ *   (ou o golpe da fruta com +10% por tier se tiver poder base maior em alvo unico).
+ */
+export function getMemberActiveSpecial(member) {
+  const char = getTemplate(member?.charId);
+  const tree = char?.moveTree;
+  const maxTier = Array.isArray(tree) ? Math.max(0, tree.length - 1) : 0;
+  const tier = clamp(Math.floor(member?.moveTier || 0), 0, maxTier);
+  const baseSpecial =
+    (Array.isArray(tree) && tree[tier]) ||
+    char?.specialMove || {
+      name: 'Tecnica Especial',
+      dmgKind: 'impact',
+      power: 1.5,
+      target: 'single'
+    };
+
+  const fruit = member?.fruitId ? FRUITS[member.fruitId] || null : null;
+  const hasNonNativeFruit = Boolean(fruit?.specialMove && member.fruitId !== char?.nativeFruitId);
+
+  if (!hasNonNativeFruit) {
+    return { ...baseSpecial, tier };
+  }
+
+  if (tier === 0) {
+    return { ...fruit.specialMove, tier: 0, fromFruit: true };
+  }
+
+  const chosen =
+    baseSpecial.target === 'all' || (baseSpecial.power || 0) >= (fruit.specialMove.power || 0)
+      ? baseSpecial
+      : fruit.specialMove;
+
+  return {
+    ...chosen,
+    tier,
+    fruitBoosted: true,
+    power: Number(((chosen.power || 1.5) * (1 + tier * 0.10)).toFixed(2))
+  };
+}
+
+export function getNextMoveUpgrade(member) {
+  if (!member) return null;
+  const char = CREW_POOL[member.charId];
+  const tree = char?.moveTree;
+  if (!Array.isArray(tree) || tree.length === 0) return null;
+  const currentTier = Math.max(0, Math.floor(member.moveTier || 0));
+  if (currentTier >= tree.length - 1) return null;
+
+  const nextTier = currentTier + 1;
+  const cost = MOVE_TIER_COSTS[currentTier] ?? 560;
+  return {
+    currentTier,
+    nextTier,
+    currentMove: tree[currentTier],
+    nextMove: tree[nextTier],
+    cost
+  };
+}
+
+export function upgradeMemberMove(run, memberUid, { free = false } = {}) {
+  const found = findMemberEntry(run, memberUid);
+  if (!found) {
+    return { ok: false, reason: 'Tripulante nao encontrado.' };
+  }
+  const upgrade = getNextMoveUpgrade(found.member);
+  if (!upgrade) {
+    return { ok: false, reason: 'A tecnica especial deste pirata ja atingiu o nivel maximo.' };
+  }
+  const cost = free ? 0 : upgrade.cost;
+  if (!free && (run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (necessario ${cost} Berries).` };
+  }
+  if (!free) {
+    run.berries -= cost;
+  }
+  found.member.moveTier = upgrade.nextTier;
+  return {
+    ok: true,
+    member: found.member,
+    nextMove: upgrade.nextMove,
+    tier: upgrade.nextTier,
+    cost
+  };
+}
+
+export function getHakiCost(kind) {
+  return HAKI_COSTS[kind] ?? null;
+}
+
+export function learnHaki(run, memberUid, kind, { free = false } = {}) {
+  if (kind !== 'armament' && kind !== 'observation') {
+    return { ok: false, reason: 'Tipo de Haki invalido.' };
+  }
+  const found = findMemberEntry(run, memberUid);
+  if (!found) {
+    return { ok: false, reason: 'Tripulante nao encontrado.' };
+  }
+  if (!found.member.haki || typeof found.member.haki !== 'object') {
+    found.member.haki = { armament: false, observation: false };
+  }
+  if (found.member.haki[kind]) {
+    return { ok: false, reason: 'Este tripulante ja domina esse tipo de Haki.' };
+  }
+
+  const cost = free ? 0 : getHakiCost(kind);
+  if (!free && (run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (necessario ${cost} Berries).` };
+  }
+  if (!free) {
+    run.berries -= cost;
+  }
+  found.member.haki[kind] = true;
+  const stats = syncMemberMaxHp(found.member, run.crew, run.bench, true);
+  return {
+    ok: true,
+    member: found.member,
+    kind,
+    cost,
+    stats
+  };
+}
+
+function syncMemberMaxHp(member, activeCrew = null, bench = [], scaleHp = true) {
+  let resolvedBench = bench;
+  let resolvedScale = scaleHp;
+  if (typeof bench === 'boolean') {
+    resolvedScale = bench;
+    resolvedBench = [];
+  }
   const prevMax = Math.max(1, member.maxHp || 1);
-  const stats = computeCharacterStats(member, activeCrew);
+  const stats = computeCharacterStats(member, activeCrew, resolvedBench);
   member.maxHp = stats.maxHp;
   if (member.hp <= 0) {
     member.hp = 0;
-  } else if (scaleHp) {
+  } else if (resolvedScale) {
     const ratio = member.hp / prevMax;
     member.hp = clamp(Math.round(stats.maxHp * ratio), 1, stats.maxHp);
   } else {
@@ -270,6 +632,9 @@ export function createCrewMember(charId, level = 1) {
     xp: 0,
     hp: 1,
     maxHp: 1,
+    bounty: 0,
+    moveTier: 0,
+    haki: { armament: false, observation: false },
     fruitId: char.nativeFruitId || null,
     equipId: null
   };
@@ -286,6 +651,7 @@ export function createNewRun(starterId = 'luffy', rng = Math.random) {
 
   const run = {
     version: SAVE_VERSION,
+    runId: nextUid('run'),
     starterId: validStarter,
     islandIndex: 0,
     map,
@@ -293,7 +659,10 @@ export function createNewRun(starterId = 'luffy', rng = Math.random) {
     crew: [starter],
     bench: [],
     berries: 180,
-    bounty: 1000000,
+    bounty: 0,
+    bountyHistory: [],
+    rankRecorded: false,
+    islandBonusClaimed: {},
     bag: {
       fruits: [],
       equips: [],
@@ -345,7 +714,7 @@ export function eatDevilFruit(run, memberUid, fruitId) {
 
   bagFruits.splice(fruitIdx, 1);
   found.member.fruitId = fruitId;
-  const stats = syncMemberMaxHp(found.member, found.zone === 'crew' ? run.crew : null, true);
+  const stats = syncMemberMaxHp(found.member, run.crew, run.bench, true);
   return { ok: true, member: found.member, fruit, stats };
 }
 
@@ -363,7 +732,7 @@ export function equipItemToMember(run, memberUid, equipId) {
     if (previousEquipId) {
       run.bag.equips.push(previousEquipId);
       found.member.equipId = null;
-      syncMemberMaxHp(found.member, found.zone === 'crew' ? run.crew : null, true);
+      syncMemberMaxHp(found.member, run.crew, run.bench, true);
     }
     return { ok: true, member: found.member, previousEquipId };
   }
@@ -381,7 +750,7 @@ export function equipItemToMember(run, memberUid, equipId) {
     run.bag.equips.push(previousEquipId);
   }
   found.member.equipId = equipId;
-  const stats = syncMemberMaxHp(found.member, found.zone === 'crew' ? run.crew : null, true);
+  const stats = syncMemberMaxHp(found.member, run.crew, run.bench, true);
   return { ok: true, member: found.member, previousEquipId, stats };
 }
 
@@ -457,7 +826,6 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
     (char) => (char.minIsland || 1) <= maxIsland && !ownedIds.has(char.id)
   );
 
-  // Embaralha com Fisher-Yates usando o rng fornecido
   const shuffled = [...eligible];
   for (let i = shuffled.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
@@ -477,15 +845,15 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
     return { ok: false, reason: 'Sem unidades desse item na bolsa.' };
   }
 
-  const synergies = computeCrewSynergies(run.crew);
-  const healMult = synergies.doctor ? 1.30 : 1.0;
+  const synergies = computeCrewSynergies(run.crew, run.bench);
+  const healMult = synergies.summary.healMult || 1.0;
   const effect = item.effect || {};
   const healed = [];
 
   if (effect.target === 'party') {
     const everyone = [...(run.crew || []), ...(run.bench || [])];
     for (const member of everyone) {
-      const stats = computeCharacterStats(member, run.crew);
+      const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
       member.maxHp = stats.maxHp;
       if (member.hp < member.maxHp) {
         const prevHp = member.hp;
@@ -505,7 +873,7 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
       return { ok: false, reason: 'Alvo invalido para cura.' };
     }
     const member = found.member;
-    const stats = computeCharacterStats(member, found.zone === 'crew' ? run.crew : null);
+    const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
     member.maxHp = stats.maxHp;
     if (member.hp >= member.maxHp) {
       return { ok: false, reason: 'Este tripulante ja esta com o HP cheio.' };
@@ -528,7 +896,9 @@ export function grantXpToCrew(run, totalXp) {
   const baseXp = Math.max(0, Math.round(totalXp || 0));
   if (baseXp <= 0) return events;
 
-  const applyToMember = (member, xpAmount, isActive) => {
+  const synergies = computeCrewSynergies(run.crew, run.bench);
+
+  const applyToMember = (member, xpAmount) => {
     if (xpAmount <= 0) return;
     const tpl = CREW_POOL[member.charId];
     const oldLevel = member.level;
@@ -541,7 +911,7 @@ export function grantXpToCrew(run, totalXp) {
     }
 
     if (member.level > oldLevel) {
-      const stats = computeCharacterStats(member, isActive ? run.crew : null);
+      const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
       member.maxHp = stats.maxHp;
       const hpDiff = Math.max(0, member.maxHp - oldMaxHp);
       if (member.hp > 0) {
@@ -560,14 +930,102 @@ export function grantXpToCrew(run, totalXp) {
   };
 
   for (const member of run.crew || []) {
-    applyToMember(member, baseXp, true);
+    applyToMember(member, baseXp);
   }
   const benchXp = Math.round(baseXp * 0.5);
   for (const member of run.bench || []) {
-    applyToMember(member, benchXp, false);
+    applyToMember(member, benchXp);
   }
 
   return events;
+}
+
+function evaluateIslandBountiesInternal(run, islandIndex, { scale = 1, requireIncrease = true } = {}) {
+  if (!run) {
+    return { islandIndex: 0, totalBefore: 0, totalAfter: 0, delta: 0, awards: [] };
+  }
+  const idx = typeof islandIndex === 'number' ? islandIndex : (run.islandIndex || 0);
+  if (!Array.isArray(run.bountyHistory)) {
+    run.bountyHistory = [];
+  }
+
+  const totalBefore = Math.round(run.bounty || 0);
+  const synergies = computeCrewSynergies(run.crew || [], run.bench || []);
+  const islandMult = 1 + idx * 0.65;
+  const battlesWon = run.stats?.battlesWon || 0;
+  const bossesDefeated = run.stats?.bossesDefeated || 0;
+  const totalDamage = run.stats?.totalDamage || 0;
+  const progressMult =
+    1 + Math.min(0.45, battlesWon * 0.02 + bossesDefeated * 0.08 + Math.min(0.15, totalDamage / 40000));
+
+  const allMembers = [...(run.crew || []), ...(run.bench || [])];
+  const awards = [];
+
+  for (const member of allMembers) {
+    const tpl = getTemplate(member.charId);
+    const powerScore = computeMemberPowerScore(member, { crew: run.crew, bench: run.bench, synergies });
+    const oldBounty = Math.round(member.bounty || 0);
+    const rawCandidate =
+      Math.pow(Math.max(100, powerScore) / 100, 1.65) * 620000 * islandMult * progressMult * scale;
+    let newBounty = Math.round(rawCandidate / 100000) * 100000;
+    if (requireIncrease) {
+      newBounty = Math.max(newBounty, oldBounty + 100000, 100000);
+    } else {
+      newBounty = Math.max(newBounty, oldBounty, 100000);
+    }
+    member.bounty = newBounty;
+    awards.push({
+      uid: member.uid,
+      charId: member.charId,
+      name: tpl?.shortName || tpl?.name || member.charId,
+      oldBounty,
+      newBounty,
+      delta: newBounty - oldBounty,
+      powerScore
+    });
+  }
+
+  const totalAfter = awards.reduce((sum, a) => sum + a.newBounty, 0);
+  run.bounty = totalAfter;
+  const delta = totalAfter - totalBefore;
+
+  const entry = {
+    islandIndex: idx,
+    totalBefore,
+    totalAfter,
+    delta,
+    awards
+  };
+  run.bountyHistory.push(entry);
+  return entry;
+}
+
+/**
+ * Avalia e atribui recompensas da Marinha para toda a tripulacao ao concluir uma ilha.
+ * Evita duplicar avaliacoes para a mesma `islandIndex`.
+ */
+export function awardIslandBounties(run, islandIndex = run?.islandIndex) {
+  if (!run) {
+    return { islandIndex: 0, totalBefore: 0, totalAfter: 0, delta: 0, awards: [] };
+  }
+  const idx = typeof islandIndex === 'number' ? islandIndex : (run.islandIndex || 0);
+  if (!Array.isArray(run.bountyHistory)) {
+    run.bountyHistory = [];
+  }
+
+  const existing = run.bountyHistory.find((entry) => entry.islandIndex === idx);
+  if (existing) {
+    return {
+      islandIndex: idx,
+      totalBefore: existing.totalAfter ?? (run.bounty || 0),
+      totalAfter: existing.totalAfter ?? (run.bounty || 0),
+      delta: 0,
+      awards: [],
+      alreadyAwarded: true
+    };
+  }
+
+  return evaluateIslandBountiesInternal(run, idx, { scale: 1, requireIncrease: true });
 }
 
 export function advanceToNextIsland(run, rng = Math.random) {
@@ -582,10 +1040,10 @@ export function advanceToNextIsland(run, rng = Math.random) {
   run.map = generateIslandMap(run.islandIndex, rng);
   run.currentNodeId = run.map.currentNodeId;
 
-  const synergies = computeCrewSynergies(run.crew);
-  const healPct = synergies.cook ? 0.75 : 0.50;
+  const synergies = computeCrewSynergies(run.crew, run.bench);
+  const healPct = synergies.summary.cookCount >= 2 ? 0.85 : synergies.cook ? 0.75 : 0.50;
   for (const member of [...(run.crew || []), ...(run.bench || [])]) {
-    const stats = computeCharacterStats(member, run.crew);
+    const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
     member.maxHp = stats.maxHp;
     const minRestored = Math.max(1, Math.round(member.maxHp * 0.50));
     const healed = member.hp + Math.round(member.maxHp * healPct);
@@ -613,6 +1071,18 @@ function rehydrateMapReferences(map) {
   return map;
 }
 
+function migrateMember(member) {
+  if (!member || typeof member !== 'object') return;
+  member.bounty ??= 0;
+  member.moveTier ??= 0;
+  if (!member.haki || typeof member.haki !== 'object') {
+    member.haki = { armament: false, observation: false };
+  } else {
+    member.haki.armament = Boolean(member.haki.armament);
+    member.haki.observation = Boolean(member.haki.observation);
+  }
+}
+
 export function saveRun(run) {
   if (typeof localStorage === 'undefined' || !run) return false;
   try {
@@ -630,6 +1100,17 @@ export function loadRun() {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.version !== SAVE_VERSION) return null;
+
+    parsed.runId ??= nextUid('run');
+    parsed.bounty ??= 0;
+    parsed.bountyHistory ??= [];
+    parsed.rankRecorded ??= false;
+    parsed.islandBonusClaimed ??= {};
+
+    for (const member of [...(parsed.crew || []), ...(parsed.bench || [])]) {
+      migrateMember(member);
+    }
+
     if (parsed.map) {
       rehydrateMapReferences(parsed.map);
     }
@@ -647,4 +1128,92 @@ export function clearSavedRun() {
   } catch {
     return false;
   }
+}
+
+export function loadBountyRank() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(BOUNTY_RANK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry) => entry && typeof entry.bounty === 'number')
+      .sort((a, b) => b.bounty - a.bounty || (b.battlesWon || 0) - (a.battlesWon || 0))
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function recordRunToBountyRank(run) {
+  const existingRank = loadBountyRank();
+  if (!run) return existingRank;
+  if (run.rankRecorded === true) {
+    return existingRank;
+  }
+
+  const idx = run.islandIndex || 0;
+  if (!Array.isArray(run.bountyHistory)) {
+    run.bountyHistory = [];
+  }
+
+  const alreadyEvaluatedCurrent = run.bountyHistory.some((h) => h.islandIndex === idx);
+  const battlesWon = run.stats?.battlesWon || 0;
+  const bossesDefeated = run.stats?.bossesDefeated || 0;
+  const totalDamage = run.stats?.totalDamage || 0;
+  const hasProgress = battlesWon > 0 || totalDamage > 0 || run.status === 'victory';
+
+  if (!alreadyEvaluatedCurrent && hasProgress) {
+    if (run.status === 'victory' || bossesDefeated > idx) {
+      awardIslandBounties(run, idx);
+    } else {
+      const partialScale = clamp(0.38 + (battlesWon % 5) * 0.12, 0.38, 0.80);
+      evaluateIslandBountiesInternal(run, idx, {
+        scale: partialScale,
+        requireIncrease: (run.bounty || 0) === 0
+      });
+    }
+  }
+
+  const captain =
+    (run.crew || []).find((m) => m.charId === run.starterId) ||
+    (run.crew || [])[0] ||
+    (run.bench || [])[0] ||
+    null;
+  const captainId = captain?.charId || run.starterId || 'luffy';
+  const captainName = CREW_POOL[captainId]?.shortName || CREW_POOL[captainId]?.name || captainId;
+
+  const entry = {
+    runId: run.runId || nextUid('run'),
+    captainId,
+    captainName,
+    crewSize: (run.crew?.length || 0) + (run.bench?.length || 0),
+    islandReached: idx + 1,
+    victory: run.status === 'victory',
+    bounty: Math.round(run.bounty || 0),
+    battlesWon,
+    dateIso: new Date().toISOString()
+  };
+
+  const merged = existingRank.filter((item) => item.runId !== entry.runId);
+  merged.push(entry);
+  merged.sort(
+    (a, b) =>
+      b.bounty - a.bounty ||
+      Number(Boolean(b.victory)) - Number(Boolean(a.victory)) ||
+      (b.battlesWon || 0) - (a.battlesWon || 0)
+  );
+  const top12 = merged.slice(0, 12);
+  run.rankRecorded = true;
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(BOUNTY_RANK_KEY, JSON.stringify(top12));
+    } catch {
+      // Ignora erro de quota ou modo privado
+    }
+  }
+
+  return top12;
 }

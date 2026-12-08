@@ -9,7 +9,8 @@ import {
   getTypeMeta,
   getPortraitAttrs,
   iconSvg,
-  mapSpriteSvg
+  mapSpriteSvg,
+  itemIconHtml
 } from './helpers.js';
 
 function getLeadEnemy(node, island) {
@@ -74,7 +75,7 @@ export function renderMapView(container, run, state, actions) {
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const map = run.map;
   const accessibleIds = new Set(getAccessibleNodeIds(map, run.currentNodeId));
-  const synergies = computeCrewSynergies(run.crew);
+  const synergies = computeCrewSynergies(run.crew, run.bench);
 
   // Mantem no selecionado valido ou pre-seleciona o primeiro acessivel para facilitar clique rapido
   let selectedId = state.selectedNodeId;
@@ -83,7 +84,6 @@ export function renderMapView(container, run, state, actions) {
     state.selectedNodeId = selectedId;
   }
   const selectedNode = map.nodeById?.[selectedId] || null;
-  const isSelectedAccessible = selectedNode ? accessibleIds.has(selectedNode.id) : false;
 
   // Linhas SVG entre nos conectados
   const edgeLines = [];
@@ -104,7 +104,7 @@ export function renderMapView(container, run, state, actions) {
     }
   }
 
-  // Marcadores dos nos com sprites reconheciveis (retratos OPTC para batalhas + pixel sprites para locais/eventos)
+  // Marcadores dos nos com sprites reconheciveis + popover direto ancorado no no selecionado
   const nodeButtons = (map.nodes || []).map((node) => {
     const isCurrent = node.id === (run.currentNodeId || map.currentNodeId);
     const isAccessible = accessibleIds.has(node.id);
@@ -136,28 +136,56 @@ export function renderMapView(container, run, state, actions) {
       spriteHtml = `<span class="map-node-pixel-svg">${mapSpriteSvg(node.type, pxSize)}</span>`;
     }
 
+    let popoverHtml = '';
+    if (isSelected) {
+      const posClass = node.y < 26 ? 'pos-bottom' : 'pos-top';
+      const alignClass = node.x < 26 ? 'align-left' : (node.x > 74 ? 'align-right' : 'align-center');
+      const shortTitle = node.label || tooltipText;
+      const descText = getNodeDescription(node, island);
+      popoverHtml = `
+        <div class="map-node-popover ${posClass} ${alignClass}" role="dialog" aria-label="${esc(shortTitle)}">
+          <div class="map-popover-main">
+            <strong class="map-popover-title">${esc(shortTitle)}</strong>
+            <p class="map-popover-desc">${esc(descText)}</p>
+          </div>
+          <div class="map-popover-action">
+            ${isAccessible
+              ? `<button type="button" class="btn btn-xs btn-gold" data-enter-node="${esc(node.id)}">Ir</button>`
+              : `<span class="map-popover-status">${node.completed ? 'Concluído' : 'Bloqueado'}</span>`
+            }
+          </div>
+        </div>
+      `;
+    }
+
     return `
-      <button
-        type="button"
+      <div
         class="map-node map-node-${esc(node.type)} ${isCombatNode ? 'is-combat-node' : 'is-sprite-node'} ${statusCls} ${currentCls} ${selectedCls}"
         style="left: ${node.x}%; top: ${node.y}%;"
         data-node-id="${esc(node.id)}"
-        aria-label="${esc(tooltipText)}"
       >
-        <span class="map-node-tooltip">${esc(tooltipText)}</span>
-        <span class="map-node-sprite-wrap">
-          ${spriteHtml}
-          ${isDoneNonStart ? `<span class="map-node-done-badge">${iconSvg('check', 12)}</span>` : ''}
-        </span>
-        ${miniTag ? `<span class="map-node-tag ${node.type === 'boss' ? 'is-boss-tag' : ''}">${esc(miniTag)}</span>` : ''}
-      </button>
+        <button
+          type="button"
+          class="map-node-trigger"
+          aria-label="${esc(tooltipText)}"
+          aria-expanded="${isSelected ? 'true' : 'false'}"
+        >
+          ${!isSelected ? `<span class="map-node-tooltip">${esc(tooltipText)}</span>` : ''}
+          <span class="map-node-sprite-wrap">
+            ${spriteHtml}
+            ${isDoneNonStart ? `<span class="map-node-done-badge">${iconSvg('check', 12)}</span>` : ''}
+          </span>
+          ${miniTag ? `<span class="map-node-tag ${node.type === 'boss' ? 'is-boss-tag' : ''}">${esc(miniTag)}</span>` : ''}
+        </button>
+        ${popoverHtml}
+      </div>
     `;
   }).join('');
 
   // Painel esquerdo: Bando ativo (clicavel para abrir modal da equipe)
   const crewCards = (run.crew || []).map((member) => {
     const tpl = CREW_POOL[member.charId];
-    const stats = computeCharacterStats(member, run.crew);
+    const stats = computeCharacterStats(member, run.crew, run.bench);
     const maxHp = Math.max(1, stats.maxHp);
     const hpRatio = Math.max(0, Math.min(1, member.hp / maxHp));
     const typeMeta = getTypeMeta(tpl?.type || 'STR');
@@ -190,7 +218,10 @@ export function renderMapView(container, run, state, actions) {
   const synergyItems = synergies.length > 0
     ? synergies.map((s) => `
         <div class="synergy-chip">
-          <span class="synergy-name">${esc(s.name)}</span>
+          <div class="synergy-head-row">
+            <span class="synergy-name">${esc(s.name)}</span>
+            ${s.fromBench ? `<span class="synergy-bench-badge">(Convés)</span>` : ''}
+          </div>
           <span class="synergy-desc">${esc(s.description)}</span>
         </div>
       `).join('')
@@ -204,6 +235,7 @@ export function renderMapView(container, run, state, actions) {
         return `
           <div class="quick-bag-row">
             <div class="quick-bag-meta">
+              ${itemIconHtml('consumable', itemId, 20)}
               <span class="quick-bag-name">${esc(item.name)}</span>
               <span class="quick-bag-qty">x${qty}</span>
             </div>
@@ -258,26 +290,6 @@ export function renderMapView(container, run, state, actions) {
             ${nodeButtons}
           </div>
         </div>
-
-        <div class="map-preview-bar pixel-panel">
-          <div class="map-preview-info">
-            <div class="map-preview-head">
-              <span class="map-preview-icon">${
-                (selectedNode && (selectedNode.type === 'battle' || selectedNode.type === 'elite' || selectedNode.type === 'boss') && getLeadEnemy(selectedNode, island))
-                  ? `<img class="map-preview-thumb" ${getPortraitAttrs(getLeadEnemy(selectedNode, island).images?.thumb, getLeadEnemy(selectedNode, island).shortName, getLeadEnemy(selectedNode, island).type)} alt="" />`
-                  : mapSpriteSvg(selectedNode?.type || 'start', 24)
-              }</span>
-              <strong class="map-preview-label">${esc(selectedNode?.label || 'Selecione uma rota')}</strong>
-            </div>
-            <p class="map-preview-desc">${esc(getNodeDescription(selectedNode, island))}</p>
-          </div>
-          <div class="map-preview-cta">
-            ${isSelectedAccessible
-              ? `<button type="button" class="btn btn-gold" data-enter-node="${esc(selectedNode.id)}">Entrar</button>`
-              : `<span class="map-preview-status">${selectedNode?.completed ? 'Concluído' : 'Bloqueado'}</span>`
-            }
-          </div>
-        </div>
       </section>
 
       <aside class="map-sidebar map-sidebar-right">
@@ -307,13 +319,13 @@ export function renderMapView(container, run, state, actions) {
   `;
 
   // Listeners dos nos
-  container.querySelectorAll('[data-node-id]').forEach((btn) => {
-    const nodeId = btn.dataset.nodeId;
-    btn.addEventListener('click', () => {
+  container.querySelectorAll('[data-node-id]').forEach((nodeEl) => {
+    const nodeId = nodeEl.dataset.nodeId;
+    nodeEl.addEventListener('click', () => {
       state.selectedNodeId = nodeId;
       actions.onSelectNode(nodeId);
     });
-    btn.addEventListener('dblclick', () => {
+    nodeEl.addEventListener('dblclick', () => {
       if (accessibleIds.has(nodeId)) {
         actions.onEnterNode(nodeId);
       }
@@ -322,7 +334,8 @@ export function renderMapView(container, run, state, actions) {
 
   const enterBtn = container.querySelector('[data-enter-node]');
   if (enterBtn) {
-    enterBtn.addEventListener('click', () => {
+    enterBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
       actions.onEnterNode(enterBtn.dataset.enterNode);
     });
   }

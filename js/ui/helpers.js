@@ -64,6 +64,80 @@ export function getFruitImageAttrs(fruitId, fruitName) {
   return `src="${esc(src)}" data-fallback="${esc(fallback)}" onerror="if(this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"`;
 }
 
+function itemBadgeSvg(iconKind) {
+  const base = 'viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
+  switch (iconKind) {
+    case 'sword':
+      return `<svg ${base}><path d="M19 4L9 14" stroke="#e2f1ff" stroke-width="2.4"/><path d="M20 3l-2 4-3-3 5-1z" fill="#f8fafc"/><path d="M7.5 12.5l4 4" stroke="#f5c542" stroke-width="2.4"/><path d="M5 19l3.5-3.5" stroke="#93c5fd" stroke-width="2.6"/><circle cx="4.5" cy="19.5" r="1.3" fill="#f5c542"/></svg>`;
+    case 'claw':
+      return `<svg ${base}><path d="M6 17L12 5M11 19L16 6M16 18L20 9" stroke="#e2e8f0" stroke-width="2.2"/><path d="M4 17h14v3H4z" fill="#475569" stroke="#94a3b8" stroke-width="1.4"/></svg>`;
+    case 'gloves':
+      return `<svg ${base}><rect x="6" y="6" width="12" height="10" rx="3" fill="#64748b" stroke="#cbd5e1" stroke-width="1.8"/><path d="M8 10h8M7 16v3h10v-3" stroke="#94a3b8" stroke-width="2"/></svg>`;
+    case 'band':
+      return `<svg ${base}><rect x="6" y="7" width="12" height="10" rx="2" fill="#dc2626" stroke="#fca5a5" stroke-width="1.6"/><path d="M6 11h12M6 14h12" stroke="#e2e8f0" stroke-width="1.8"/><path d="M18 10l3-2M18 13l3 2" stroke="#f87171" stroke-width="1.8"/></svg>`;
+    case 'slingshot':
+      return `<svg ${base}><path d="M12 20v-7M12 13L7 5M12 13l5-8" stroke="#c27832" stroke-width="2.4"/><path d="M7 5l5 3 5-3" stroke="#fbbf24" stroke-width="1.6"/><circle cx="12" cy="8" r="1.8" fill="#f59e0b"/></svg>`;
+    case 'cannon':
+      return `<svg ${base}><path d="M5 13l11-5 3 6-11 4-3-5z" fill="#334155" stroke="#94a3b8" stroke-width="1.6"/><circle cx="9" cy="17" r="3" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8"/><path d="M18 7l2-2M20 9l2-1" stroke="#f97316" stroke-width="2"/></svg>`;
+    case 'goggles':
+      return `<svg ${base}><circle cx="8" cy="13" r="4" fill="#0ea5e9" fill-opacity="0.35" stroke="#bae6fd" stroke-width="2"/><circle cx="16" cy="13" r="4" fill="#0ea5e9" fill-opacity="0.35" stroke="#bae6fd" stroke-width="2"/><path d="M12 13h0M4 12l2-3M20 12l-2-3" stroke="#f59e0b" stroke-width="2"/></svg>`;
+    case 'staff':
+      return `<svg ${base}><path d="M6 19L18 5" stroke="#38bdf8" stroke-width="2.4"/><circle cx="18" cy="5" r="2.2" fill="#facc15"/><circle cx="12" cy="12" r="2" fill="#ef4444"/><circle cx="6" cy="19" r="2" fill="#38bdf8"/></svg>`;
+    case 'compass':
+      return `<svg ${base}><circle cx="12" cy="12" r="7.5" fill="#1e3a5f" stroke="#f5c542" stroke-width="2"/><polygon points="15,9 13,14 9,15 11,10" fill="#ef4444"/><circle cx="12" cy="12" r="1.2" fill="#fef08a"/></svg>`;
+    case 'medkit':
+      return `<svg ${base}><rect x="4" y="7" width="16" height="12" rx="2.5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.6"/><path d="M9 7V5h6v2" stroke="#94a3b8" stroke-width="1.8"/><path d="M12 10v6M9 13h6" stroke="#ef4444" stroke-width="2.4"/></svg>`;
+    case 'boots':
+      return `<svg ${base}><path d="M8 5h5v8l4 2v4H7V5z" fill="#475569" stroke="#cbd5e1" stroke-width="1.8"/><path d="M7 16h10" stroke="#94a3b8" stroke-width="1.6"/></svg>`;
+    case 'knife':
+      return `<svg ${base}><path d="M7 5h10v8l-4 2H7V5z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.6"/><path d="M7 15v5" stroke="#b45309" stroke-width="3"/></svg>`;
+    case 'cape':
+      return `<svg ${base}><path d="M7 5l5 2 5-2 3 14-8-2-8 2 3-14z" fill="#f8fafc" stroke="#93c5fd" stroke-width="1.8"/><path d="M8 7h8" stroke="#f5c542" stroke-width="2"/></svg>`;
+    case 'ring':
+      return `<svg ${base}><circle cx="12" cy="14" r="5.5" stroke="#f5c542" stroke-width="2.6"/><polygon points="12,4 15,8 12,10 9,8" fill="#38bdf8" stroke="#bae6fd" stroke-width="1.2"/></svg>`;
+    case 'seastone':
+      return `<svg ${base}><circle cx="8" cy="14" r="3.8" stroke="#7dd3fc" stroke-width="2.2" fill="#0c4a6e" fill-opacity="0.6"/><circle cx="16" cy="14" r="3.8" stroke="#7dd3fc" stroke-width="2.2" fill="#0c4a6e" fill-opacity="0.6"/><path d="M10.5 11.5L13.5 11.5" stroke="#e0f2fe" stroke-width="2"/></svg>`;
+    case 'haki':
+      return `<svg ${base}><rect x="6" y="4" width="12" height="16" rx="2" fill="#2e1065" stroke="#c084fc" stroke-width="1.8"/><path d="M9 9h6M9 13h6M12 7v10" stroke="#f5c542" stroke-width="1.8"/></svg>`;
+    case 'bandana':
+      return `<svg ${base}><path d="M5 12c0-4 3-6 7-6s7 2 7 6l-7 3-7-3z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/><path d="M18 13l3 3M17 15l2 3" stroke="#cbd5e1" stroke-width="1.8"/><circle cx="12" cy="10.5" r="1.4" fill="#f8fafc"/></svg>`;
+    case 'meat':
+      return `<svg ${base}><path d="M8 9c0-3 3-5 6-5 4 0 6 3 6 6 0 4-3 6-7 6-2.5 0-5-2-5-7z" fill="#b45309" stroke="#fdba74" stroke-width="1.6"/><path d="M4 18l5-4" stroke="#f8fafc" stroke-width="3"/><circle cx="3.5" cy="18.5" r="1.6" fill="#f8fafc"/></svg>`;
+    case 'sake':
+      return `<svg ${base}><path d="M10 4h4v3l3 4v8H7v-8l3-4V4z" fill="#15803d" stroke="#86efac" stroke-width="1.6"/><rect x="9" y="12" width="6" height="4" rx="1" fill="#fef3c7"/></svg>`;
+    case 'tangerine':
+      return `<svg ${base}><circle cx="12" cy="13.5" r="6" fill="#f97316" stroke="#fed7aa" stroke-width="1.6"/><path d="M12 7.5c0-2 2-3.5 4-3" stroke="#22c55e" stroke-width="2"/><ellipse cx="14.5" cy="5.5" rx="2.2" ry="1.2" fill="#4ade80"/></svg>`;
+    case 'cannonball':
+      return `<svg ${base}><circle cx="11" cy="14" r="6" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/><path d="M15.5 9.5L18 6" stroke="#d97706" stroke-width="2"/><circle cx="19" cy="5" r="1.8" fill="#facc15"/></svg>`;
+    case 'pill':
+      return `<svg ${base}><circle cx="12" cy="12" r="6.5" fill="#facc15" stroke="#fef08a" stroke-width="1.8"/><path d="M7.5 12h9" stroke="#854d0e" stroke-width="1.6"/><circle cx="10" cy="9.5" r="1.1" fill="#ffffff" fill-opacity="0.7"/></svg>`;
+    default:
+      return `<svg ${base}><circle cx="12" cy="12" r="7" fill="#334155" stroke="#93c5fd" stroke-width="1.8"/></svg>`;
+  }
+}
+
+export function itemIconHtml(kind, itemOrFruitId, size = 26) {
+  const s = Math.max(14, Number(size || 26));
+  if (kind === 'fruit') {
+    const fruit = FRUITS[itemOrFruitId];
+    return `<img class="item-inline-icon is-fruit" ${getFruitImageAttrs(itemOrFruitId, fruit?.name)} width="${s}" height="${s}" alt="" />`;
+  }
+  const entry = kind === 'equipment' ? EQUIPMENTS[itemOrFruitId] : CONSUMABLES[itemOrFruitId];
+  const iconKind = entry?.iconKind || (kind === 'equipment' ? 'sword' : 'meat');
+  return `<span class="item-icon-badge icon-${esc(iconKind)}" style="width:${s}px;height:${s}px">${itemBadgeSvg(iconKind)}</span>`;
+}
+
+export function formatRewardTag(d) {
+  if (d && typeof d === 'object') {
+    const label = d.label || d.name || '';
+    if (d.kind && d.id) {
+      return `<span class="outcome-pill outcome-pill-icon">${itemIconHtml(d.kind, d.id, 18)}<span>${esc(label)}</span></span>`;
+    }
+    return `<span class="outcome-pill">${esc(label)}</span>`;
+  }
+  return `<span class="outcome-pill">${esc(d)}</span>`;
+}
+
 export function iconSvg(name, size = 18) {
   const s = Number(size || 18);
   const common = `width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
