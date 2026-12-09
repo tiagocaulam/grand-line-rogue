@@ -79,8 +79,58 @@ export const ISLANDS = {
     bossEncounter: ['kuro', 'django'],
     recruitPoolIds: ['usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'alvida_smooth', 'patty', 'carne', 'smoker_ally', 'django_ally', 'pearl_ally'],
     shopTier: 3
+  },
+  baratie: {
+    id: 'baratie',
+    order: 4,
+    name: 'Baratie',
+    subtitle: 'Restaurante Flutuante sob Ataque da Frota de Krieg',
+    description: 'O famoso restaurante marítimo do Chef Zeff é invadido pela faminta Frota Pirata de Don Krieg, o homem mais temido do East Blue.',
+    levelRange: [8, 11],
+    bossId: 'don_krieg',
+    mapBg: PIXEL_MAPS.baratie,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['krieg_fighter', 'krieg_slasher'],
+      ['krieg_slasher', 'krieg_shooter'],
+      ['krieg_striker', 'krieg_shooter'],
+      ['krieg_fighter', 'krieg_striker', 'krieg_slasher']
+    ],
+    eliteEncounters: [
+      ['pearl', 'krieg_fighter'],
+      ['gin_enemy', 'krieg_slasher', 'krieg_shooter']
+    ],
+    bossEncounter: ['don_krieg', 'gin_enemy'],
+    recruitPoolIds: ['sanji', 'zeff', 'patty', 'carne', 'gin', 'pearl_ally', 'usopp', 'chopper', 'tashigi', 'smoker_ally', 'django_ally', 'yosaku', 'johnny'],
+    shopTier: 4
+  },
+  arlong_park: {
+    id: 'arlong_park',
+    order: 5,
+    name: 'Arlong Park',
+    subtitle: 'Domínio dos Piratas Homens-Peixe',
+    description: 'A fortaleza de Arlong oprime a Vila Cocoyashi há oito anos, com a cumplicidade do corrupto Capitão Nezumi da Marinha.',
+    levelRange: [10, 13],
+    bossId: 'arlong',
+    mapBg: PIXEL_MAPS.arlong_park,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['fishman_karate', 'fishman_sword'],
+      ['fishman_sword', 'fishman_pistol'],
+      ['fishman_spear', 'fishman_pistol'],
+      ['fishman_karate', 'fishman_spear', 'fishman_sword'],
+      ['nezumi', 'fishman_pistol']
+    ],
+    eliteEncounters: [
+      ['kuroobi', 'fishman_karate'],
+      ['choo', 'fishman_pistol', 'fishman_spear'],
+      ['hatchan', 'fishman_sword']
+    ],
+    bossEncounter: ['arlong', 'hatchan'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'yosaku', 'johnny'],
+    shopTier: 5
   }
 };
 
-export const ISLAND_ORDER = ['shells_town', 'orange_town', 'syrup_village'];
+export const ISLAND_ORDER = ['shells_town', 'orange_town', 'syrup_village', 'baratie', 'arlong_park'];
 export const ISLAND_LIST = ISLAND_ORDER.map((id) => ISLANDS[id]);

@@ -491,7 +491,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     const nextBtnLabel = !isVictory
       ? 'Ver Resumo da Viagem'
       : isBoss
-        ? (run.islandIndex >= 2 ? 'Ver Conquista do East Blue!' : 'Navegar para a Próxima Ilha!')
+        ? (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Ver Conquista do East Blue!' : 'Navegar para a Próxima Ilha!')
         : 'Voltar ao Mapa';
 
     resultSlot.innerHTML = `

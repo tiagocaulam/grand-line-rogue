@@ -164,7 +164,7 @@ function testDataIntegrity() {
   }
 
   // ISLANDS
-  assert.equal(ISLAND_LIST.length, 3, 'Deve haver exatamente 3 ilhas no East Blue');
+  assert.equal(ISLAND_LIST.length, 5, 'Deve haver exatamente 5 ilhas no East Blue (ate Arlong Park)');
   for (const [id, island] of Object.entries(ISLANDS)) {
     assert.equal(island.id, id);
     assert.ok(ENEMY_POOL[island.bossId], `bossId invalido em ISLANDS.${id}: ${island.bossId}`);
@@ -584,7 +584,7 @@ function testUiHelpers() {
 
 function testMapGeneration() {
   console.log('10. Gerando e validando 150 mapas (50 por ilha)...');
-  for (let islandIndex = 0; islandIndex < 3; islandIndex += 1) {
+  for (let islandIndex = 0; islandIndex < ISLAND_LIST.length; islandIndex += 1) {
     for (let i = 0; i < 50; i += 1) {
       const map = generateIslandMap(islandIndex, makeRng(1000 * (islandIndex + 1) + i));
       assert.equal(map.layers.length, 7, 'Mapa deve ter 7 camadas (0 a 6)');
@@ -1117,9 +1117,9 @@ function runStatisticalSimulation() {
     console.log(`  - ${sid.toUpperCase()}: ${sw}/${sub.length} (${rate.toFixed(1)}%) | Recompensa media: ${Math.round(starterBounty).toLocaleString('pt-BR')}`);
   }
 
-  const islandNames = ['Ilha 1 (Morgan)', 'Ilha 2 (Buggy)', 'Ilha 3 (Kuro)'];
+  const islandNames = ['Ilha 1 (Morgan)', 'Ilha 2 (Buggy)', 'Ilha 3 (Kuro)', 'Ilha 4 (Don Krieg)', 'Ilha 5 (Arlong)'];
   const islandClearRates = [];
-  for (let idx = 0; idx < 3; idx += 1) {
+  for (let idx = 0; idx < ISLAND_LIST.length; idx += 1) {
     const reached = results.filter((r) => r.reachedIsland[idx]).length;
     const cleared = results.filter((r) => r.clearedIsland[idx]).length;
     const clearOfReached = reached > 0 ? (cleared / reached) * 100 : 0;

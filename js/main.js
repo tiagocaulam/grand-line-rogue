@@ -251,7 +251,7 @@ function renderHomeView(container) {
 
       <header class="home-hero">
         <h1 class="home-title">ONE PIECE: GRAND LINE ROGUE</h1>
-        <p class="home-subtitle">Arco East Blue: 3 Ilhas</p>
+        <p class="home-subtitle">Arco East Blue: ${ISLAND_LIST.length} Ilhas</p>
       </header>
 
       ${continueBannerHtml}

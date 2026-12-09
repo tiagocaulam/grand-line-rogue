@@ -12,7 +12,9 @@ export const PIXEL_MAPS = {
   oceanBg: 'assets/pixel/ocean_sky_bg.png',
   shells_town: 'assets/pixel/map_shells_town.png',
   orange_town: 'assets/pixel/map_orange_town.png',
-  syrup_village: 'assets/pixel/map_syrup_village.png'
+  syrup_village: 'assets/pixel/map_syrup_village.png',
+  baratie: 'assets/pixel/map_baratie.png',
+  arlong_park: 'assets/pixel/map_arlong_park.png'
 };
 
 export const FRUIT_IMAGES = {

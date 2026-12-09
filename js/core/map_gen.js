@@ -223,7 +223,7 @@ function connectLayersPlanar(prevLayer, nextLayer, rng) {
 
 /**
  * Gera um mapa DAG vertical de 7 camadas (0 a 6) para a ilha informada.
- * @param {number} islandIndex Indice da ilha (0 a 2)
+ * @param {number} islandIndex Indice da ilha (0 a ISLAND_LIST.length - 1)
  * @param {Function} rng Gerador pseudoaleatorio [0,1)
  */
 export function generateIslandMap(islandIndex = 0, rng = Math.random) {
