@@ -1,4 +1,5 @@
 import { optcPaths } from './assets.js';
+import { RAW_ENEMY_POOL_EXT } from './enemies_ext.js';
 
 export const STARTER_IDS = ['luffy', 'zoro', 'sanji'];
 
@@ -1892,5 +1893,5 @@ const RAW_ENEMY_POOL = {
 };
 
 export const ENEMY_POOL = Object.fromEntries(
-  Object.entries(RAW_ENEMY_POOL).map(([id, data]) => [id, withOptc(data)])
+  Object.entries({ ...RAW_ENEMY_POOL, ...RAW_ENEMY_POOL_EXT }).map(([id, data]) => [id, withOptc(data)])
 );

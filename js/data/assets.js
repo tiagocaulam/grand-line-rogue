@@ -14,7 +14,12 @@ export const PIXEL_MAPS = {
   orange_town: 'assets/pixel/map_orange_town.png',
   syrup_village: 'assets/pixel/map_syrup_village.png',
   baratie: 'assets/pixel/map_baratie.png',
-  arlong_park: 'assets/pixel/map_arlong_park.png'
+  arlong_park: 'assets/pixel/map_arlong_park.png',
+  loguetown: 'assets/pixel/map_loguetown.png',
+  whisky_peak: 'assets/pixel/map_whisky_peak.png',
+  little_garden: 'assets/pixel/map_little_garden.png',
+  drum_island: 'assets/pixel/map_drum_island.png',
+  alabasta: 'assets/pixel/map_alabasta.png'
 };
 
 export const FRUIT_IMAGES = {

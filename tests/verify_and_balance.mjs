@@ -164,7 +164,7 @@ function testDataIntegrity() {
   }
 
   // ISLANDS
-  assert.equal(ISLAND_LIST.length, 5, 'Deve haver exatamente 5 ilhas no East Blue (ate Arlong Park)');
+  assert.equal(ISLAND_LIST.length, 10, 'Deve haver exatamente 10 ilhas (ate Alabasta)');
   for (const [id, island] of Object.entries(ISLANDS)) {
     assert.equal(island.id, id);
     assert.ok(ENEMY_POOL[island.bossId], `bossId invalido em ISLANDS.${id}: ${island.bossId}`);
@@ -1117,7 +1117,7 @@ function runStatisticalSimulation() {
     console.log(`  - ${sid.toUpperCase()}: ${sw}/${sub.length} (${rate.toFixed(1)}%) | Recompensa media: ${Math.round(starterBounty).toLocaleString('pt-BR')}`);
   }
 
-  const islandNames = ['Ilha 1 (Morgan)', 'Ilha 2 (Buggy)', 'Ilha 3 (Kuro)', 'Ilha 4 (Don Krieg)', 'Ilha 5 (Arlong)'];
+  const islandNames = ISLAND_LIST.map((isl, i) => `Ilha ${i + 1} (${isl.name})`);
   const islandClearRates = [];
   for (let idx = 0; idx < ISLAND_LIST.length; idx += 1) {
     const reached = results.filter((r) => r.reachedIsland[idx]).length;

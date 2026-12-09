@@ -129,8 +129,128 @@ export const ISLANDS = {
     bossEncounter: ['arlong', 'hatchan'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'yosaku', 'johnny'],
     shopTier: 5
+  },
+  loguetown: {
+    id: 'loguetown',
+    order: 6,
+    name: 'Loguetown',
+    subtitle: 'A Cidade do Começo e do Fim',
+    description: 'Onde Gol D. Roger nasceu e foi executado. O Capitão Smoker guarda a última parada antes da Grand Line.',
+    levelRange: [12, 15],
+    bossId: 'smoker_enemy',
+    mapBg: PIXEL_MAPS.loguetown,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['navy_knuckle', 'navy_saber'],
+      ['navy_saber', 'navy_pistol'],
+      ['navy_halberd', 'navy_cannon'],
+      ['navy_knuckle', 'navy_halberd', 'navy_pistol']
+    ],
+    eliteEncounters: [
+      ['tashigi_enemy', 'navy_saber'],
+      ['tashigi_enemy', 'navy_pistol', 'navy_cannon']
+    ],
+    bossEncounter: ['smoker_enemy', 'tashigi_enemy'],
+    recruitPoolIds: ['sanji', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'mohji_ally', 'alvida_smooth', 'fullbody_ally'],
+    shopTier: 6
+  },
+  whisky_peak: {
+    id: 'whisky_peak',
+    order: 7,
+    name: 'Whisky Peak',
+    subtitle: 'A Cidade dos Caçadores de Recompensa',
+    description: 'Uma recepção calorosa esconde a armadilha da Baroque Works. Mr. 5 e Miss Valentine caçam a Princesa Vivi.',
+    levelRange: [14, 17],
+    bossId: 'mr5',
+    mapBg: PIXEL_MAPS.whisky_peak,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['bw_millions_knuckle', 'bw_millions_saber'],
+      ['bw_millions_saber', 'bw_millions_pistol'],
+      ['bw_millions_polearm', 'bw_millions_pistol'],
+      ['bw_millions_knuckle', 'bw_millions_polearm', 'bw_millions_saber']
+    ],
+    eliteEncounters: [
+      ['mr9', 'bw_millions_knuckle'],
+      ['mr8', 'bw_millions_pistol', 'bw_millions_saber']
+    ],
+    bossEncounter: ['mr5', 'miss_valentine'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'zeff', 'alvida_smooth'],
+    shopTier: 7
+  },
+  little_garden: {
+    id: 'little_garden',
+    order: 8,
+    name: 'Little Garden',
+    subtitle: 'Ilha Pré-Histórica dos Gigantes',
+    description: 'Selva jurássica onde os gigantes Dorry e Brogy duelam há 100 anos — e Mr. 3 prepara sua armadilha de cera.',
+    levelRange: [16, 19],
+    bossId: 'mr3',
+    mapBg: PIXEL_MAPS.little_garden,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['bw_billions_knuckle', 'bw_billions_saber'],
+      ['bw_billions_saber', 'bw_billions_pistol'],
+      ['bw_billions_halberd', 'bw_billions_pistol'],
+      ['bw_billions_knuckle', 'bw_billions_halberd', 'bw_billions_saber']
+    ],
+    eliteEncounters: [
+      ['dorry_enemy'],
+      ['miss_goldenweek', 'bw_billions_knuckle', 'bw_billions_pistol']
+    ],
+    bossEncounter: ['mr3', 'miss_goldenweek'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'yosaku', 'johnny'],
+    shopTier: 8
+  },
+  drum_island: {
+    id: 'drum_island',
+    order: 9,
+    name: 'Ilha de Drum',
+    subtitle: 'O Reino Sem Médicos',
+    description: 'Ilha de inverno eterno. O tirano Wapol retorna com Chess e Kuromarimo para reconquistar o castelo no topo das montanhas.',
+    levelRange: [18, 21],
+    bossId: 'wapol',
+    mapBg: PIXEL_MAPS.drum_island,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['drum_soldier_saber', 'drum_soldier_halberd'],
+      ['drum_soldier_saber', 'drum_soldier_pistol'],
+      ['drum_soldier_halberd', 'drum_soldier_cannon'],
+      ['drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol']
+    ],
+    eliteEncounters: [
+      ['chess', 'kuromarimo'],
+      ['chessmarimo', 'drum_soldier_pistol']
+    ],
+    bossEncounter: ['wapol', 'chess'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'patty', 'carne'],
+    shopTier: 9
+  },
+  alabasta: {
+    id: 'alabasta',
+    order: 10,
+    name: 'Alabasta',
+    subtitle: 'O Reino do Deserto e a Utopia de Crocodile',
+    description: 'A guerra civil arde em Alubarna. Mr. 0 — Sir Crocodile — está prestes a tomar o reino e o segredo de Pluton.',
+    levelRange: [20, 23],
+    bossId: 'crocodile',
+    mapBg: PIXEL_MAPS.alabasta,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['bw_knuckle_alabasta', 'bw_saber_alabasta'],
+      ['bw_saber_alabasta', 'bw_pistol_alabasta'],
+      ['bw_bazooka', 'bw_polearm'],
+      ['bw_knuckle_alabasta', 'bw_polearm', 'bw_pistol_alabasta']
+    ],
+    eliteEncounters: [
+      ['mr2', 'bw_saber_alabasta'],
+      ['miss_all_sunday', 'bw_bazooka', 'bw_pistol_alabasta']
+    ],
+    bossEncounter: ['crocodile', 'miss_all_sunday'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'cabaji_ally', 'mohji_ally'],
+    shopTier: 10
   }
 };
 
-export const ISLAND_ORDER = ['shells_town', 'orange_town', 'syrup_village', 'baratie', 'arlong_park'];
+export const ISLAND_ORDER = ['shells_town', 'orange_town', 'syrup_village', 'baratie', 'arlong_park', 'loguetown', 'whisky_peak', 'little_garden', 'drum_island', 'alabasta'];
 export const ISLAND_LIST = ISLAND_ORDER.map((id) => ISLANDS[id]);
