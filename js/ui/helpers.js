@@ -1,4 +1,11 @@
-import { createFallbackAvatar, FRUIT_IMAGES } from '../data/assets.js';
+import {
+  createFallbackAvatar,
+  FRUIT_IMAGES,
+  CLASS_ICONS,
+  MAP_NODE_ICONS,
+  ITEM_ICONS,
+  EVENT_SCENES
+} from '../data/assets.js';
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS, FRUIT_LIST } from '../data/fruits.js';
 import { EQUIPMENT_LIST, CONSUMABLE_LIST, EQUIPMENTS, CONSUMABLES } from '../data/items.js';
@@ -128,9 +135,31 @@ export function itemIconHtml(kind, itemOrFruitId, size = 26) {
     const fruit = FRUITS[itemOrFruitId];
     return `<img class="item-inline-icon is-fruit" ${getFruitImageAttrs(itemOrFruitId, fruit?.name)} width="${s}" height="${s}" alt="" />`;
   }
+  const spriteSrc = ITEM_ICONS[itemOrFruitId];
   const entry = kind === 'equipment' ? EQUIPMENTS[itemOrFruitId] : CONSUMABLES[itemOrFruitId];
   const iconKind = entry?.iconKind || (kind === 'equipment' ? 'sword' : 'meat');
+  if (spriteSrc) {
+    return `<span class="item-icon-badge is-sprite icon-${esc(iconKind)}" style="width:${s}px;height:${s}px"><img class="item-sprite-img" src="${esc(spriteSrc)}" width="${s}" height="${s}" alt="" loading="lazy" /></span>`;
+  }
   return `<span class="item-icon-badge icon-${esc(iconKind)}" style="width:${s}px;height:${s}px">${itemBadgeSvg(iconKind)}</span>`;
+}
+
+export function normalizeRoleKey(role, isBoss = false) {
+  if (isBoss) return 'chefe';
+  const clean = String(role || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return CLASS_ICONS[clean] ? clean : 'default';
+}
+
+export function roleIconHtml(role, size = 16, opts = {}) {
+  const s = Math.max(10, Number(size || 16));
+  const key = normalizeRoleKey(role, Boolean(opts?.isBoss));
+  const src = CLASS_ICONS[key] || CLASS_ICONS.default;
+  const label = role || (opts?.isBoss ? 'Chefe' : 'Pirata');
+  return `<img class="role-class-icon" src="${esc(src)}" width="${s}" height="${s}" alt="${esc(label)}" title="${esc(label)}" />`;
 }
 
 export function formatRewardTag(d) {
@@ -194,6 +223,10 @@ export function iconSvg(name, size = 18) {
 
 export function mapSpriteSvg(kind, size = 44) {
   const s = Number(size || 44);
+  if (MAP_NODE_ICONS[kind]) {
+    const qBadge = kind === 'event' ? `<span class="map-event-qmark" aria-hidden="true">?</span>` : '';
+    return `<img class="map-node-sprite-img is-kind-${esc(kind)}" src="${esc(MAP_NODE_ICONS[kind])}" width="${s}" height="${s}" alt="" />${qBadge}`;
+  }
   const base = `width="${s}" height="${s}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"`;
 
   if (kind === 'recruit') {
@@ -381,6 +414,14 @@ export function attackSpriteSvg(dmgKind, actorType = 'STR', actorRole = '', size
     <rect x="2" y="6" width="2" height="4" fill="#fca5a5"/>
     <rect x="6" y="8" width="4" height="2" fill="#d97706"/>
   </svg>`;
+}
+
+export function eventSceneHtml(eventId, title = '') {
+  const sceneSrc = EVENT_SCENES[eventId];
+  if (sceneSrc) {
+    return `<img class="event-scene-img" src="${esc(sceneSrc)}" alt="${esc(title)}" loading="eager" />`;
+  }
+  return eventSceneSvg(eventId);
 }
 
 export function eventSceneSvg(eventId) {

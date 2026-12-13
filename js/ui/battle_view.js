@@ -21,6 +21,7 @@ import {
   getTypeMeta,
   getPortraitAttrs,
   itemIconHtml,
+  roleIconHtml,
   attackSpriteSvg
 } from './helpers.js';
 import {
@@ -55,14 +56,14 @@ const STATUS_LABELS = {
 };
 
 const ALLY_FRONT_SLOTS = {
-  1: [{ x: 35, y: 74 }],
-  2: [{ x: 36, y: 67 }, { x: 32, y: 81 }],
-  3: [{ x: 35, y: 63 }, { x: 39, y: 74 }, { x: 31, y: 83 }]
+  1: [{ x: 35, y: 78 }],
+  2: [{ x: 37, y: 69 }, { x: 32, y: 89 }],
+  3: [{ x: 35, y: 63 }, { x: 40, y: 78 }, { x: 30, y: 92 }]
 };
 
 const ALLY_BACK_SLOTS = {
-  1: [{ x: 15, y: 74 }],
-  2: [{ x: 17, y: 66 }, { x: 12, y: 80 }]
+  1: [{ x: 15, y: 78 }],
+  2: [{ x: 17, y: 67 }, { x: 11, y: 88 }]
 };
 
 function getHpColorClass(ratio) {
@@ -157,11 +158,10 @@ export function renderBattleView(container, run, node, battle, actions) {
   function destroy() {
     destroyed = true;
     clearTimer();
+    window.removeEventListener('resize', onWindowResize);
   }
 
   function renderArenaUnitHtml(unit, idx, slot) {
-    const typeMeta = getTypeMeta(unit.type);
-    const fruit = unit.fruitId ? FRUITS[unit.fruitId] : null;
     const isAlly = unit.side === 'ally';
     const scale = getUnitBattleScale(unit);
     const spriteUrl = getUnitBattleSpriteUrl(unit);
@@ -185,26 +185,39 @@ export function renderBattleView(container, run, node, battle, actions) {
             alt="${esc(unit.shortName)}"
           />
         </div>
-        <div class="arena-unit-hud">
-          <div class="arena-hud-top">
-            <span class="type-pill type-pill-xxs" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
-            <span class="arena-unit-name">${esc(unit.shortName)}</span>
-            <span class="arena-unit-lvl">Nv.${unit.level}</span>
+      </div>
+    `;
+  }
+
+  function renderArenaHudHtml(unit, slot) {
+    const typeMeta = getTypeMeta(unit.type);
+    const isAlly = unit.side === 'ally';
+    const scale = getUnitBattleScale(unit);
+    const hudZ = Math.round(slot.y) + (unit.isBoss ? 2 : 0);
+
+    return `
+      <div
+        class="arena-hud-pin ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
+        data-hud-uid="${esc(unit.uid)}"
+        data-side="${isAlly ? 'ally' : 'enemy'}"
+        style="left:${slot.x}%;top:calc(${slot.y}% - var(--arena-base-h) * ${scale.toFixed(2)} - 8px);z-index:${hudZ};--unit-scale:${scale.toFixed(2)};"
+      >
+        <div class="arena-hud-name-line">${esc(unit.shortName)}</div>
+        <div class="arena-hud-capsule">
+          <span class="arena-class-badge" style="background:${typeMeta.bg};border-color:${typeMeta.color};" title="${esc(unit.role || unit.type)} (${esc(typeMeta.label)})">
+            ${roleIconHtml(unit.role, 14, { isBoss: unit.isBoss })}
+          </span>
+          <div class="arena-bars-col">
+            <div class="hp-bar-track arena-hp-track">
+              <div class="hp-bar-fill hp-high" data-role="hp-fill" style="width:100%"></div>
+              <div class="arena-shield-fill" data-role="shield-fill" style="width:0%"></div>
+            </div>
+            <div class="will-bar-track arena-will-track">
+              <div class="will-bar-fill" data-role="will-fill" style="width:0%"></div>
+            </div>
           </div>
-          <div class="hp-bar-track arena-hp-track">
-            <div class="hp-bar-fill hp-high" data-role="hp-fill" style="width:100%"></div>
-          </div>
-          <div class="will-bar-track arena-will-track">
-            <div class="will-bar-fill" data-role="will-fill" style="width:0%"></div>
-          </div>
-          <div class="arena-hud-meta">
-            <span class="arena-hp-text" data-role="hp-text">${unit.hp}/${unit.maxHp}</span>
-            <span class="arena-badges-row" data-role="badges">
-              ${fruit ? `<span class="status-badge badge-fruit" title="${esc(fruit.name)}">FRUTA</span>` : ''}
-            </span>
-          </div>
-          <div class="combatant-ready-banner" data-role="ready-banner"></div>
         </div>
+        <div class="arena-badges-row" data-role="badges"></div>
       </div>
     `;
   }
@@ -221,6 +234,12 @@ export function renderBattleView(container, run, node, battle, actions) {
     .join('');
   const enemiesHtml = battle.enemies
     .map((u, idx) => renderArenaUnitHtml(u, idx + battle.allies.length, enemySlots.get(u.uid) || { x: 75, y: 75 }))
+    .join('');
+  const alliesHudHtml = battle.allies
+    .map((u) => renderArenaHudHtml(u, allySlots.get(u.uid) || { x: 25, y: 75 }))
+    .join('');
+  const enemiesHudHtml = battle.enemies
+    .map((u) => renderArenaHudHtml(u, enemySlots.get(u.uid) || { x: 75, y: 75 }))
     .join('');
 
   container.innerHTML = `
@@ -259,6 +278,10 @@ export function renderBattleView(container, run, node, battle, actions) {
             ${alliesHtml}
             ${enemiesHtml}
           </div>
+          <div class="battle-hud-layer" data-role="hud-layer">
+            ${alliesHudHtml}
+            ${enemiesHudHtml}
+          </div>
         </div>
 
         <div class="battle-vfx-layer" data-role="vfx-layer"></div>
@@ -269,23 +292,65 @@ export function renderBattleView(container, run, node, battle, actions) {
   `;
 
   const stageWrap = container.querySelector('[data-role="stage-wrap"]');
+  const arenaStage = container.querySelector('.battle-arena-stage');
   const vfxLayer = container.querySelector('[data-role="vfx-layer"]');
   const feedLine = container.querySelector('[data-role="feed-line"]');
   const basicAttackBtn = container.querySelector('[data-basic-attack="1"]');
   const resultSlot = container.querySelector('[data-role="result-slot"]');
 
+  function positionUnitHud(uid) {
+    if (destroyed || !arenaStage) return;
+    const ref = cardRefs.get(uid);
+    if (!ref || !ref.hudEl) return;
+    const stageRect = arenaStage.getBoundingClientRect();
+    const targetEl = ref.spriteEl || ref.bodyEl || ref.cardEl;
+    if (!targetEl || stageRect.height <= 0) return;
+    const spriteRect = targetEl.getBoundingClientRect();
+    if (spriteRect.height <= 0) return;
+    const topPx = Math.max(24, Math.round(spriteRect.top - stageRect.top - 4));
+    ref.hudEl.style.top = `${topPx}px`;
+  }
+
+  function positionAllHuds() {
+    for (const uid of cardRefs.keys()) {
+      positionUnitHud(uid);
+    }
+  }
+
+  const onWindowResize = () => {
+    if (!destroyed) positionAllHuds();
+  };
+  window.addEventListener('resize', onWindowResize);
+
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
     const uid = unitEl.dataset.uid;
+    const escapedUid = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(uid) : uid;
+    const hudEl = container.querySelector(`.arena-hud-pin[data-hud-uid="${escapedUid}"]`);
+    const spriteEl = unitEl.querySelector('.arena-unit-sprite');
     cardRefs.set(uid, {
       cardEl: unitEl,
+      hudEl,
       bodyEl: unitEl.querySelector('.arena-unit-body'),
-      spriteEl: unitEl.querySelector('.arena-unit-sprite'),
-      hpFill: unitEl.querySelector('[data-role="hp-fill"]'),
-      hpText: unitEl.querySelector('[data-role="hp-text"]'),
-      willFill: unitEl.querySelector('[data-role="will-fill"]'),
-      badgesEl: unitEl.querySelector('[data-role="badges"]'),
-      readyBanner: unitEl.querySelector('[data-role="ready-banner"]')
+      spriteEl,
+      hpFill: hudEl?.querySelector('[data-role="hp-fill"]') || null,
+      shieldFill: hudEl?.querySelector('[data-role="shield-fill"]') || null,
+      willFill: hudEl?.querySelector('[data-role="will-fill"]') || null,
+      badgesEl: hudEl?.querySelector('[data-role="badges"]') || null
     });
+    if (spriteEl) {
+      spriteEl.addEventListener('load', () => {
+        if (!destroyed) positionUnitHud(uid);
+      });
+    }
+    unitEl.addEventListener('transitionend', (e) => {
+      if (!destroyed && (e.propertyName === 'top' || e.propertyName === 'left')) {
+        positionUnitHud(uid);
+      }
+    });
+  });
+
+  requestAnimationFrame(() => {
+    if (!destroyed) positionAllHuds();
   });
 
   // Auto-trim assincrono das artes full/transparent para ancorar pes no chao
@@ -298,6 +363,9 @@ export function renderBattleView(container, run, node, battle, actions) {
       if (ref?.spriteEl) {
         ref.spriteEl.src = trimmedUrl;
         ref.spriteEl.classList.add('is-trimmed');
+        requestAnimationFrame(() => {
+          if (!destroyed) positionUnitHud(unit.uid);
+        });
       }
     });
   }
@@ -314,52 +382,78 @@ export function renderBattleView(container, run, node, battle, actions) {
       const maxHp = Math.max(1, u.maxHp);
       const hpRatio = Math.max(0, Math.min(1, u.hp / maxHp));
       const hpPct = Math.round(hpRatio * 100);
+      const shieldPct = u.shield > 0 ? Math.min(100, Math.max(4, Math.round((u.shield / maxHp) * 100))) : 0;
       const willPct = Math.max(0, Math.min(100, Math.round(u.will || 0)));
 
       // Atualiza posicao caso a retaguarda tenha avancado para a linha de frente
       const slot = (u.side === 'ally' ? currentAllySlots : currentEnemySlots).get(u.uid);
       if (slot) {
-        ref.cardEl.style.left = `${slot.x}%`;
-        ref.cardEl.style.top = `${slot.y}%`;
+        const nextLeft = `${slot.x}%`;
+        const nextTop = `${slot.y}%`;
+        const slotMoved = ref.cardEl.style.left !== nextLeft || ref.cardEl.style.top !== nextTop;
+        ref.cardEl.style.left = nextLeft;
+        ref.cardEl.style.top = nextTop;
+        const zVal = String(Math.round(slot.y) + (u.isBoss ? 2 : 0));
         if (!ref.cardEl.classList.contains('is-dashing')) {
-          ref.cardEl.style.zIndex = String(Math.round(slot.y) + (u.isBoss ? 2 : 0));
+          ref.cardEl.style.zIndex = zVal;
+        }
+        if (ref.hudEl) {
+          ref.hudEl.style.left = nextLeft;
+          ref.hudEl.style.zIndex = zVal;
+          if (slotMoved) {
+            const scale = getUnitBattleScale(u);
+            ref.hudEl.style.top = `calc(${slot.y}% - var(--arena-base-h) * ${scale.toFixed(2)} - 8px)`;
+          }
         }
       }
       ref.cardEl.classList.toggle('is-backrow', u.row === 'back');
       ref.cardEl.classList.toggle('is-frontrow', u.row !== 'back');
+      if (ref.hudEl) {
+        ref.hudEl.classList.toggle('is-backrow', u.row === 'back');
+        ref.hudEl.classList.toggle('is-frontrow', u.row !== 'back');
+      }
 
-      ref.hpFill.style.width = `${hpPct}%`;
-      ref.hpFill.className = `hp-bar-fill ${getHpColorClass(hpRatio)}`;
-      ref.hpText.textContent = u.shield > 0
-        ? `${u.hp}/${maxHp} (+${u.shield})`
-        : `${u.hp}/${maxHp}`;
-      ref.willFill.style.width = `${willPct}%`;
+      if (ref.hpFill) {
+        ref.hpFill.style.width = `${hpPct}%`;
+        ref.hpFill.className = `hp-bar-fill ${getHpColorClass(hpRatio)}`;
+      }
+      if (ref.shieldFill) {
+        ref.shieldFill.style.width = `${shieldPct}%`;
+      }
+      if (ref.willFill) {
+        ref.willFill.style.width = `${willPct}%`;
+      }
 
-      ref.cardEl.classList.toggle('is-dead', u.hp <= 0);
-      ref.cardEl.classList.toggle('is-active-actor', u.uid === nextUid && u.hp > 0);
-      ref.cardEl.classList.toggle('is-targeted', u.uid === selectedTargetUid && u.hp > 0);
-
+      const isDead = u.hp <= 0;
+      const isActiveActor = u.uid === nextUid && u.hp > 0;
+      const isTargeted = u.uid === selectedTargetUid && u.hp > 0;
       const isReadyManual = u.side === 'ally' && u.uid === awaitingManualSpecialUid && u.hp > 0;
-      ref.cardEl.classList.toggle('is-special-ready', isReadyManual);
-      ref.readyBanner.textContent = isReadyManual ? 'Especial!' : '';
 
-      const badges = [];
-      if (u.fruitId) {
-        badges.push(`<span class="status-badge badge-fruit">FRUTA</span>`);
+      ref.cardEl.classList.toggle('is-dead', isDead);
+      ref.cardEl.classList.toggle('is-active-actor', isActiveActor);
+      ref.cardEl.classList.toggle('is-targeted', isTargeted);
+      ref.cardEl.classList.toggle('is-special-ready', isReadyManual);
+
+      if (ref.hudEl) {
+        ref.hudEl.classList.toggle('is-dead', isDead);
+        ref.hudEl.classList.toggle('is-active-actor', isActiveActor);
+        ref.hudEl.classList.toggle('is-targeted', isTargeted);
+        ref.hudEl.classList.toggle('is-special-ready', isReadyManual || (willPct >= 100 && !isDead));
       }
-      if (u.shield > 0) {
-        badges.push(`<span class="status-badge badge-shield">ESCUDO</span>`);
-      }
-      if (u.tempBuffTurns > 0) {
-        badges.push(`<span class="status-badge badge-buff">BUFF</span>`);
-      }
-      for (const [st, turns] of Object.entries(u.statuses || {})) {
-        if (turns > 0) {
-          const lbl = STATUS_LABELS[st] || st.toUpperCase();
-          badges.push(`<span class="status-badge badge-${esc(st)}">${esc(lbl)}</span>`);
+
+      if (ref.badgesEl) {
+        const badges = [];
+        if (u.tempBuffTurns > 0) {
+          badges.push(`<span class="status-badge badge-buff">BUFF</span>`);
         }
+        for (const [st, turns] of Object.entries(u.statuses || {})) {
+          if (turns > 0) {
+            const lbl = STATUS_LABELS[st] || st.toUpperCase();
+            badges.push(`<span class="status-badge badge-${esc(st)}">${esc(lbl)}</span>`);
+          }
+        }
+        ref.badgesEl.innerHTML = badges.join('');
       }
-      ref.badgesEl.innerHTML = badges.join('');
     }
   }
 

@@ -49,7 +49,73 @@ export const FRUIT_IMAGES = {
   mera_mera: 'https://images.api-onepiece.com/fruits/a3a4f5f2d3b965e3836613b5d3036348.jpg',
   yami_yami: 'https://images.api-onepiece.com/fruits/d108706dfcaa5bcf3cddd184ddbb52a5.png',
   hito_hito: 'https://images.api-onepiece.com/fruits/28c479a3d76524452745f40bde7a0c37.png',
-  uo_uo: 'https://images.api-onepiece.com/fruits/f640990d0f10e51a1bc097ffe6ab511c.jpg'
+  uo_uo: 'https://images.api-onepiece.com/fruits/f640990d0f10e51a1bc097ffe6ab511c.jpg',
+  moku_moku: 'assets/icons/items/moku_moku.png'
+};
+
+export const CLASS_ICONS = {
+  lutador: 'assets/icons/classes/lutador.png',
+  espadachim: 'assets/icons/classes/espadachim.png',
+  atirador: 'assets/icons/classes/atirador.png',
+  navegador: 'assets/icons/classes/navegador.png',
+  cozinheiro: 'assets/icons/classes/cozinheiro.png',
+  medico: 'assets/icons/classes/medico.png',
+  capitao: 'assets/icons/classes/capitao.png',
+  chefe: 'assets/icons/classes/chefe.png',
+  default: 'assets/icons/classes/lutador.png'
+};
+
+export const MAP_NODE_ICONS = {
+  start: 'assets/icons/map/start.png',
+  shop: 'assets/icons/map/shop.png',
+  treasure: 'assets/icons/map/treasure.png',
+  recruit: 'assets/icons/map/recruit.png',
+  event: 'assets/icons/map/event.png'
+};
+
+export const ITEM_ICONS = {
+  wado_ichimonji: 'assets/icons/items/wado_ichimonji.png',
+  bandana_pirata: 'assets/icons/items/bandana_pirata.png',
+  clima_tact: 'assets/icons/items/clima_tact.png',
+  estilingue_kabuto: 'assets/icons/items/estilingue_kabuto.png',
+  botas_ferro: 'assets/icons/items/botas_ferro.png',
+  capa_marinha: 'assets/icons/items/capa_marinha.png',
+  algemas_kairoseki: 'assets/icons/items/algemas_kairoseki.png',
+  anel_tesouro: 'assets/icons/items/anel_tesouro.png',
+  log_pose: 'assets/icons/items/log_pose.png',
+  garras_gato: 'assets/icons/items/garras_gato.png',
+  canhao_buggy: 'assets/icons/items/canhao_buggy.png',
+  manoplas_ferro: 'assets/icons/items/manoplas_ferro.png',
+  faixa_punho_aco: 'assets/icons/items/faixa_punho_aco.png',
+  yubashiri: 'assets/icons/items/yubashiri.png',
+  oculos_sniper: 'assets/icons/items/oculos_sniper.png',
+  faca_chef: 'assets/icons/items/faca_chef.png',
+  maleta_drum: 'assets/icons/items/maleta_drum.png',
+  carne_osso: 'assets/icons/items/carne_osso.png',
+  saque_binks: 'assets/icons/items/saque_binks.png',
+  tangerinas_nami: 'assets/icons/items/tangerinas_nami.png',
+  bala_canhao: 'assets/icons/items/bala_canhao.png',
+  bomba_fumaca: 'assets/icons/items/bomba_fumaca.png',
+  pilula_rumble: 'assets/icons/items/pilula_rumble.png',
+  elixir_reanimacao: 'assets/icons/items/elixir_reanimacao.png',
+  pergaminho_tecnica: 'assets/icons/items/pergaminho_tecnica.png',
+  manual_armamento: 'assets/icons/items/manual_armamento.png',
+  manual_observacao: 'assets/icons/items/manual_observacao.png'
+};
+
+export const EVENT_SCENES = {
+  bau_recife: 'assets/events/event_bau_recife.jpg',
+  tesouro_nami: 'assets/events/event_tesouro_nami.jpg',
+  carne_taverna: 'assets/events/event_carne_taverna.jpg',
+  fruta_deriva: 'assets/events/event_fruta_deriva.jpg',
+  emboscada_nezumi: 'assets/events/event_emboscada_nezumi.jpg',
+  treino_espadas: 'assets/events/event_treino_espadas.jpg',
+  mercador_kairoseki: 'assets/events/event_mercador_kairoseki.jpg',
+  cobica_buggy: 'assets/events/event_cobica_buggy.jpg',
+  mapa_grand_line: 'assets/events/event_mapa_grand_line.jpg',
+  saque_binks_fogueira: 'assets/events/event_saque_binks_fogueira.jpg',
+  desafio_tiro_alvo: 'assets/events/event_desafio_tiro_alvo.jpg',
+  santuario_espadachim: 'assets/events/event_santuario_espadachim.jpg'
 };
 
 const TYPE_PALETTES = {

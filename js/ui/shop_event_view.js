@@ -29,7 +29,7 @@ import {
   getItemById,
   iconSvg,
   itemIconHtml,
-  eventSceneSvg,
+  eventSceneHtml,
   formatRewardTag,
   showToast
 } from './helpers.js';
@@ -121,7 +121,7 @@ export function renderShopView(container, run, node, state, actions) {
     return `
       <div class="tavern-grid">
         <article class="shop-service-card pixel-panel">
-          <div class="service-icon">${iconSvg('heal', 24)}</div>
+          <div class="service-icon">${itemIconHtml('consumable', 'carne_osso', 32)}</div>
           <h3>Descanso Rápido no Cais</h3>
           <p>Recupera 30% do HP máximo de toda a tripulação e reanima aliados desmaiados sem custo.</p>
           <button
@@ -135,7 +135,7 @@ export function renderShopView(container, run, node, state, actions) {
         </article>
 
         <article class="shop-service-card pixel-panel">
-          <div class="service-icon">${iconSvg('shop', 24)}</div>
+          <div class="service-icon">${itemIconHtml('consumable', 'saque_binks', 32)}</div>
           <h3>Banquete da Taverna</h3>
           <p>Carne, suco e descanso completo para restaurar 100% do HP de todo o bando.</p>
           <div class="service-discount-note">${esc(discountNote)}</div>
@@ -442,7 +442,7 @@ export function renderEventView(container, run, node, actions) {
   const ev = pickEventForNode(node, run);
   const outcome = node.payload?.eventOutcome || null;
 
-  const portraitHtml = `<div class="event-scene-wrap">${eventSceneSvg(ev.id)}</div>`;
+  const portraitHtml = `<div class="event-scene-wrap">${eventSceneHtml(ev.id, ev.title)}</div>`;
 
   let bodyHtml = '';
   if (!outcome) {

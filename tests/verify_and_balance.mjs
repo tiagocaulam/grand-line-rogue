@@ -46,7 +46,7 @@ import {
 } from '../js/core/state.js';
 import { generateIslandMap, getAccessibleNodeIds } from '../js/core/map_gen.js';
 import { createBattleState, stepBattle, runAutoBattle, finalizeBattleToRun } from '../js/sim/battle_engine.js';
-import { itemIconHtml, ensureShopStock } from '../js/ui/helpers.js';
+import { itemIconHtml, roleIconHtml, mapSpriteSvg, eventSceneHtml, ensureShopStock } from '../js/ui/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -574,17 +574,23 @@ function testV2DojoAndHaki() {
 }
 
 function testUiHelpers() {
-  console.log('9. Testando helpers de UI (itemIconHtml para itens, consumiveis e frutas)...');
+  console.log('9. Testando helpers de UI (sprites de itens, classes, mapa e cenas de eventos)...');
 
   const badObjStr = '[object ' + 'Object]';
   for (const eq of EQUIPMENT_LIST) {
     const html = itemIconHtml('equipment', eq.id, 24);
-    assert.ok(html.includes('<svg') && html.includes('</svg>'), `SVG invalido para equipamento ${eq.id}`);
+    assert.ok(
+      html.includes('<img') && html.includes('src="assets/icons/items/'),
+      `Sprite IMG invalido para equipamento ${eq.id}`
+    );
     assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em equipamento ${eq.id}`);
   }
   for (const cons of CONSUMABLE_LIST) {
     const html = itemIconHtml('consumable', cons.id, 24);
-    assert.ok(html.includes('<svg') && html.includes('</svg>'), `SVG invalido para consumivel ${cons.id}`);
+    assert.ok(
+      html.includes('<img') && html.includes('src="assets/icons/items/'),
+      `Sprite IMG invalido para consumivel ${cons.id}`
+    );
     assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em consumivel ${cons.id}`);
   }
   for (const fruit of FRUIT_LIST) {
@@ -593,7 +599,24 @@ function testUiHelpers() {
     assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em fruta ${fruit.id}`);
   }
 
-  console.log(`   OK: itemIconHtml validado para ${EQUIPMENT_LIST.length} equipamentos, ${CONSUMABLE_LIST.length} consumiveis e ${FRUIT_LIST.length} frutas.`);
+  for (const role of ['Lutador', 'Espadachim', 'Atirador', 'Navegador', 'Cozinheiro', 'Médico', 'Capitão']) {
+    const html = roleIconHtml(role, 14);
+    assert.ok(html.includes('<img') && html.includes('src="assets/icons/classes/'), `Icone de classe invalido para ${role}`);
+  }
+  assert.ok(roleIconHtml('Capitão', 14, { isBoss: true }).includes('chefe.png'), 'Boss deve usar icone chefe.png');
+
+  for (const nodeKind of ['start', 'shop', 'treasure', 'recruit', 'event']) {
+    const html = mapSpriteSvg(nodeKind, 42);
+    assert.ok(html.includes('<img') && html.includes('src="assets/icons/map/'), `Sprite de mapa invalido para ${nodeKind}`);
+  }
+  assert.ok(mapSpriteSvg('event', 38).includes('map-event-qmark'), 'Evento ? deve exibir badge ? sobre o sprite');
+
+  for (const ev of EVENTS) {
+    const html = eventSceneHtml(ev.id, ev.title);
+    assert.ok(html.includes('<img') && html.includes('src="assets/events/'), `Arte de evento invalida para ${ev.id}`);
+  }
+
+  console.log(`   OK: itemIconHtml, roleIconHtml, mapSpriteSvg e eventSceneHtml (${EVENTS.length} eventos) validados.`);
 }
 
 function testMapGeneration() {

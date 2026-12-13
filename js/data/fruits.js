@@ -359,7 +359,7 @@ export const FRUITS = {
     rarity: 'Épica',
     price: 1250,
     rangedBackline: true,
-    img: null,
+    img: FRUIT_IMAGES.moku_moku,
     shopEligible: false,
     shortEffect: 'Intangibilidade Logia (35% esquiva contra golpes sem Haki), +15% DEF e +10% esquiva.',
     description: 'Permite transformar o corpo em fumaça densa para envolver, imobilizar e anular ataques comuns sem Haki.',
