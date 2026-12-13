@@ -1,11 +1,6 @@
-import {
-  createFallbackAvatar,
-  FRUIT_IMAGES,
-  CLASS_ICONS,
-  MAP_NODE_ICONS,
-  ITEM_ICONS,
-  EVENT_SCENES
-} from '../data/assets.js';
+import { createFallbackAvatar, FRUIT_IMAGES } from '../data/assets.js';
+import { itemSpriteSvg, mapNodeSpriteSvg, roleClassIconSvg } from './icons.js';
+import { eventDioramaSvg } from './event_scenes.js';
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS, FRUIT_LIST } from '../data/fruits.js';
 import { EQUIPMENT_LIST, CONSUMABLE_LIST, EQUIPMENTS, CONSUMABLES } from '../data/items.js';
@@ -71,78 +66,27 @@ export function getFruitImageAttrs(fruitId, fruitName) {
   return `src="${esc(src)}" data-fallback="${esc(fallback)}" onerror="if(this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"`;
 }
 
-function itemBadgeSvg(iconKind) {
-  const base = 'viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"';
-  switch (iconKind) {
-    case 'sword':
-      return `<svg ${base}><path d="M19 4L9 14" stroke="#e2f1ff" stroke-width="2.4"/><path d="M20 3l-2 4-3-3 5-1z" fill="#f8fafc"/><path d="M7.5 12.5l4 4" stroke="#f5c542" stroke-width="2.4"/><path d="M5 19l3.5-3.5" stroke="#93c5fd" stroke-width="2.6"/><circle cx="4.5" cy="19.5" r="1.3" fill="#f5c542"/></svg>`;
-    case 'claw':
-      return `<svg ${base}><path d="M6 17L12 5M11 19L16 6M16 18L20 9" stroke="#e2e8f0" stroke-width="2.2"/><path d="M4 17h14v3H4z" fill="#475569" stroke="#94a3b8" stroke-width="1.4"/></svg>`;
-    case 'gloves':
-      return `<svg ${base}><rect x="6" y="6" width="12" height="10" rx="3" fill="#64748b" stroke="#cbd5e1" stroke-width="1.8"/><path d="M8 10h8M7 16v3h10v-3" stroke="#94a3b8" stroke-width="2"/></svg>`;
-    case 'band':
-      return `<svg ${base}><rect x="6" y="7" width="12" height="10" rx="2" fill="#dc2626" stroke="#fca5a5" stroke-width="1.6"/><path d="M6 11h12M6 14h12" stroke="#e2e8f0" stroke-width="1.8"/><path d="M18 10l3-2M18 13l3 2" stroke="#f87171" stroke-width="1.8"/></svg>`;
-    case 'slingshot':
-      return `<svg ${base}><path d="M12 20v-7M12 13L7 5M12 13l5-8" stroke="#c27832" stroke-width="2.4"/><path d="M7 5l5 3 5-3" stroke="#fbbf24" stroke-width="1.6"/><circle cx="12" cy="8" r="1.8" fill="#f59e0b"/></svg>`;
-    case 'cannon':
-      return `<svg ${base}><path d="M5 13l11-5 3 6-11 4-3-5z" fill="#334155" stroke="#94a3b8" stroke-width="1.6"/><circle cx="9" cy="17" r="3" fill="#1e293b" stroke="#f59e0b" stroke-width="1.8"/><path d="M18 7l2-2M20 9l2-1" stroke="#f97316" stroke-width="2"/></svg>`;
-    case 'goggles':
-      return `<svg ${base}><circle cx="8" cy="13" r="4" fill="#0ea5e9" fill-opacity="0.35" stroke="#bae6fd" stroke-width="2"/><circle cx="16" cy="13" r="4" fill="#0ea5e9" fill-opacity="0.35" stroke="#bae6fd" stroke-width="2"/><path d="M12 13h0M4 12l2-3M20 12l-2-3" stroke="#f59e0b" stroke-width="2"/></svg>`;
-    case 'staff':
-      return `<svg ${base}><path d="M6 19L18 5" stroke="#38bdf8" stroke-width="2.4"/><circle cx="18" cy="5" r="2.2" fill="#facc15"/><circle cx="12" cy="12" r="2" fill="#ef4444"/><circle cx="6" cy="19" r="2" fill="#38bdf8"/></svg>`;
-    case 'compass':
-      return `<svg ${base}><circle cx="12" cy="12" r="7.5" fill="#1e3a5f" stroke="#f5c542" stroke-width="2"/><polygon points="15,9 13,14 9,15 11,10" fill="#ef4444"/><circle cx="12" cy="12" r="1.2" fill="#fef08a"/></svg>`;
-    case 'medkit':
-      return `<svg ${base}><rect x="4" y="7" width="16" height="12" rx="2.5" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.6"/><path d="M9 7V5h6v2" stroke="#94a3b8" stroke-width="1.8"/><path d="M12 10v6M9 13h6" stroke="#ef4444" stroke-width="2.4"/></svg>`;
-    case 'boots':
-      return `<svg ${base}><path d="M8 5h5v8l4 2v4H7V5z" fill="#475569" stroke="#cbd5e1" stroke-width="1.8"/><path d="M7 16h10" stroke="#94a3b8" stroke-width="1.6"/></svg>`;
-    case 'knife':
-      return `<svg ${base}><path d="M7 5h10v8l-4 2H7V5z" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.6"/><path d="M7 15v5" stroke="#b45309" stroke-width="3"/></svg>`;
-    case 'cape':
-      return `<svg ${base}><path d="M7 5l5 2 5-2 3 14-8-2-8 2 3-14z" fill="#f8fafc" stroke="#93c5fd" stroke-width="1.8"/><path d="M8 7h8" stroke="#f5c542" stroke-width="2"/></svg>`;
-    case 'ring':
-      return `<svg ${base}><circle cx="12" cy="14" r="5.5" stroke="#f5c542" stroke-width="2.6"/><polygon points="12,4 15,8 12,10 9,8" fill="#38bdf8" stroke="#bae6fd" stroke-width="1.2"/></svg>`;
-    case 'seastone':
-      return `<svg ${base}><circle cx="8" cy="14" r="3.8" stroke="#7dd3fc" stroke-width="2.2" fill="#0c4a6e" fill-opacity="0.6"/><circle cx="16" cy="14" r="3.8" stroke="#7dd3fc" stroke-width="2.2" fill="#0c4a6e" fill-opacity="0.6"/><path d="M10.5 11.5L13.5 11.5" stroke="#e0f2fe" stroke-width="2"/></svg>`;
-    case 'haki':
-      return `<svg ${base}><rect x="6" y="4" width="12" height="16" rx="2" fill="#2e1065" stroke="#c084fc" stroke-width="1.8"/><path d="M9 9h6M9 13h6M12 7v10" stroke="#f5c542" stroke-width="1.8"/></svg>`;
-    case 'bandana':
-      return `<svg ${base}><path d="M5 12c0-4 3-6 7-6s7 2 7 6l-7 3-7-3z" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/><path d="M18 13l3 3M17 15l2 3" stroke="#cbd5e1" stroke-width="1.8"/><circle cx="12" cy="10.5" r="1.4" fill="#f8fafc"/></svg>`;
-    case 'meat':
-      return `<svg ${base}><path d="M8 9c0-3 3-5 6-5 4 0 6 3 6 6 0 4-3 6-7 6-2.5 0-5-2-5-7z" fill="#b45309" stroke="#fdba74" stroke-width="1.6"/><path d="M4 18l5-4" stroke="#f8fafc" stroke-width="3"/><circle cx="3.5" cy="18.5" r="1.6" fill="#f8fafc"/></svg>`;
-    case 'sake':
-      return `<svg ${base}><path d="M10 4h4v3l3 4v8H7v-8l3-4V4z" fill="#15803d" stroke="#86efac" stroke-width="1.6"/><rect x="9" y="12" width="6" height="4" rx="1" fill="#fef3c7"/></svg>`;
-    case 'tangerine':
-      return `<svg ${base}><circle cx="12" cy="13.5" r="6" fill="#f97316" stroke="#fed7aa" stroke-width="1.6"/><path d="M12 7.5c0-2 2-3.5 4-3" stroke="#22c55e" stroke-width="2"/><ellipse cx="14.5" cy="5.5" rx="2.2" ry="1.2" fill="#4ade80"/></svg>`;
-    case 'cannonball':
-      return `<svg ${base}><circle cx="11" cy="14" r="6" fill="#1e293b" stroke="#94a3b8" stroke-width="1.8"/><path d="M15.5 9.5L18 6" stroke="#d97706" stroke-width="2"/><circle cx="19" cy="5" r="1.8" fill="#facc15"/></svg>`;
-    case 'pill':
-      return `<svg ${base}><circle cx="12" cy="12" r="6.5" fill="#facc15" stroke="#fef08a" stroke-width="1.8"/><path d="M7.5 12h9" stroke="#854d0e" stroke-width="1.6"/><circle cx="10" cy="9.5" r="1.1" fill="#ffffff" fill-opacity="0.7"/></svg>`;
-    case 'elixir':
-      return `<svg ${base}><path d="M9 4h6v3l3 5v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-6l3-5V4z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.7"/><path d="M12 11v5M9.5 13.5h5" stroke="#ffffff" stroke-width="2"/><rect x="9" y="3" width="6" height="2" rx="1" fill="#f5c542"/></svg>`;
-    case 'scroll':
-      return `<svg ${base}><rect x="6" y="5" width="12" height="14" rx="2" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/><rect x="4" y="4" width="16" height="3" rx="1.5" fill="#b45309"/><rect x="4" y="17" width="16" height="3" rx="1.5" fill="#b45309"/><path d="M9 10h6M9 13.5h4" stroke="#92400e" stroke-width="1.8"/></svg>`;
-    case 'smoke':
-      return `<svg ${base}><circle cx="12" cy="14" r="5.5" fill="#475569" stroke="#cbd5e1" stroke-width="1.7"/><path d="M10 8c0-2 2-3.5 4-3.5M14 7c1.5 0 3 1 3 2.5" stroke="#e2e8f0" stroke-width="1.8"/><circle cx="12" cy="14" r="2" fill="#94a3b8"/></svg>`;
-    default:
-      return `<svg ${base}><circle cx="12" cy="12" r="7" fill="#334155" stroke="#93c5fd" stroke-width="1.8"/></svg>`;
-  }
-}
-
 export function itemIconHtml(kind, itemOrFruitId, size = 26) {
   const s = Math.max(14, Number(size || 26));
   if (kind === 'fruit') {
     const fruit = FRUITS[itemOrFruitId];
     return `<img class="item-inline-icon is-fruit" ${getFruitImageAttrs(itemOrFruitId, fruit?.name)} width="${s}" height="${s}" alt="" />`;
   }
-  const spriteSrc = ITEM_ICONS[itemOrFruitId];
   const entry = kind === 'equipment' ? EQUIPMENTS[itemOrFruitId] : CONSUMABLES[itemOrFruitId];
   const iconKind = entry?.iconKind || (kind === 'equipment' ? 'sword' : 'meat');
-  if (spriteSrc) {
-    return `<span class="item-icon-badge is-sprite icon-${esc(iconKind)}" style="width:${s}px;height:${s}px"><img class="item-sprite-img" src="${esc(spriteSrc)}" width="${s}" height="${s}" alt="" loading="lazy" /></span>`;
-  }
-  return `<span class="item-icon-badge icon-${esc(iconKind)}" style="width:${s}px;height:${s}px">${itemBadgeSvg(iconKind)}</span>`;
+  return `<span class="item-icon-badge is-pixel-icon icon-${esc(iconKind)}" style="width:${s}px;height:${s}px">${itemSpriteSvg(itemOrFruitId, iconKind, s)}</span>`;
 }
+
+const VALID_ROLE_KEYS = new Set([
+  'lutador',
+  'espadachim',
+  'atirador',
+  'navegador',
+  'cozinheiro',
+  'medico',
+  'capitao',
+  'chefe'
+]);
 
 export function normalizeRoleKey(role, isBoss = false) {
   if (isBoss) return 'chefe';
@@ -151,15 +95,14 @@ export function normalizeRoleKey(role, isBoss = false) {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
-  return CLASS_ICONS[clean] ? clean : 'default';
+  return VALID_ROLE_KEYS.has(clean) ? clean : 'lutador';
 }
 
 export function roleIconHtml(role, size = 16, opts = {}) {
   const s = Math.max(10, Number(size || 16));
   const key = normalizeRoleKey(role, Boolean(opts?.isBoss));
-  const src = CLASS_ICONS[key] || CLASS_ICONS.default;
   const label = role || (opts?.isBoss ? 'Chefe' : 'Pirata');
-  return `<img class="role-class-icon" src="${esc(src)}" width="${s}" height="${s}" alt="${esc(label)}" title="${esc(label)}" />`;
+  return `<span class="role-icon-wrap" title="${esc(label)}" aria-label="${esc(label)}">${roleClassIconSvg(key, s)}</span>`;
 }
 
 export function formatRewardTag(d) {
@@ -222,99 +165,7 @@ export function iconSvg(name, size = 18) {
 }
 
 export function mapSpriteSvg(kind, size = 44) {
-  const s = Number(size || 44);
-  if (MAP_NODE_ICONS[kind]) {
-    const qBadge = kind === 'event' ? `<span class="map-event-qmark" aria-hidden="true">?</span>` : '';
-    return `<img class="map-node-sprite-img is-kind-${esc(kind)}" src="${esc(MAP_NODE_ICONS[kind])}" width="${s}" height="${s}" alt="" />${qBadge}`;
-  }
-  const base = `width="${s}" height="${s}" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true"`;
-
-  if (kind === 'recruit') {
-    // Chapeu de Palha pixel art (equivalente visual imediato da Pokebola no mapa)
-    return `<svg ${base}>
-      <rect x="5" y="3" width="6" height="1" fill="#2b1806"/>
-      <rect x="4" y="4" width="1" height="3" fill="#2b1806"/>
-      <rect x="11" y="4" width="1" height="3" fill="#2b1806"/>
-      <rect x="5" y="4" width="6" height="3" fill="#f5c542"/>
-      <rect x="6" y="4" width="2" height="1" fill="#ffe98a"/>
-      <rect x="4" y="7" width="8" height="2" fill="#c92626"/>
-      <rect x="5" y="7" width="3" height="1" fill="#ef4444"/>
-      <rect x="2" y="9" width="12" height="1" fill="#2b1806"/>
-      <rect x="1" y="10" width="1" height="2" fill="#2b1806"/>
-      <rect x="14" y="10" width="1" height="2" fill="#2b1806"/>
-      <rect x="2" y="10" width="12" height="2" fill="#f0b429"/>
-      <rect x="3" y="10" width="10" height="1" fill="#ffd966"/>
-      <rect x="2" y="12" width="12" height="1" fill="#2b1806"/>
-    </svg>`;
-  }
-
-  if (kind === 'shop') {
-    // Taverna / Estaleiro pixel art (equivalente ao Centro/Loja no mapa)
-    return `<svg ${base}>
-      <rect x="3" y="2" width="10" height="1" fill="#1e1410"/>
-      <rect x="2" y="3" width="12" height="2" fill="#b83227"/>
-      <rect x="3" y="3" width="10" height="1" fill="#e04838"/>
-      <rect x="1" y="5" width="14" height="2" fill="#99241b"/>
-      <rect x="2" y="7" width="12" height="7" fill="#e8d6b3"/>
-      <rect x="1" y="7" width="1" height="7" fill="#1e1410"/>
-      <rect x="14" y="7" width="1" height="7" fill="#1e1410"/>
-      <rect x="6" y="9" width="4" height="5" fill="#6b3e1b"/>
-      <rect x="7" y="10" width="2" height="4" fill="#4a280e"/>
-      <rect x="3" y="9" width="2" height="2" fill="#5ec8f2"/>
-      <rect x="11" y="9" width="2" height="2" fill="#5ec8f2"/>
-      <rect x="6" y="7" width="4" height="1" fill="#f5c542"/>
-      <rect x="2" y="14" width="12" height="1" fill="#1e1410"/>
-    </svg>`;
-  }
-
-  if (kind === 'treasure') {
-    // Bau de tesouro pirata pixel art 16x16
-    return `<svg ${base}>
-      <rect x="2" y="4" width="12" height="1" fill="#231206"/>
-      <rect x="1" y="5" width="14" height="8" fill="#231206"/>
-      <rect x="2" y="5" width="12" height="3" fill="#a85a1c"/>
-      <rect x="3" y="5" width="10" height="1" fill="#d97f2b"/>
-      <rect x="2" y="8" width="12" height="1" fill="#f5c542"/>
-      <rect x="2" y="9" width="12" height="4" fill="#7c3f11"/>
-      <rect x="4" y="5" width="1" height="8" fill="#f5c542"/>
-      <rect x="11" y="5" width="1" height="8" fill="#f5c542"/>
-      <rect x="7" y="8" width="2" height="2" fill="#ffe98a"/>
-      <rect x="2" y="13" width="12" height="1" fill="#231206"/>
-    </svg>`;
-  }
-
-  if (kind === 'event') {
-    // Interrogacao pixel art grande estilo Pokelike
-    return `<svg ${base}>
-      <rect x="5" y="1" width="6" height="1" fill="#0d131f"/>
-      <rect x="4" y="2" width="8" height="1" fill="#0d131f"/>
-      <rect x="3" y="3" width="10" height="3" fill="#0d131f"/>
-      <rect x="5" y="2" width="6" height="1" fill="#ffffff"/>
-      <rect x="4" y="3" width="3" height="3" fill="#ffffff"/>
-      <rect x="9" y="3" width="3" height="3" fill="#ffffff"/>
-      <rect x="8" y="6" width="4" height="2" fill="#0d131f"/>
-      <rect x="9" y="6" width="2" height="2" fill="#ffffff"/>
-      <rect x="6" y="7" width="4" height="3" fill="#0d131f"/>
-      <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
-      <rect x="6" y="11" width="4" height="3" fill="#0d131f"/>
-      <rect x="7" y="12" width="2" height="1" fill="#ffffff"/>
-    </svg>`;
-  }
-
-  // start: Navio Pirata pixel art no porto
-  return `<svg ${base}>
-    <rect x="7" y="1" width="1" height="9" fill="#4d2c12"/>
-    <rect x="8" y="2" width="4" height="2" fill="#1b1f26"/>
-    <rect x="9" y="2" width="2" height="1" fill="#ffffff"/>
-    <rect x="4" y="4" width="7" height="5" fill="#f4efe6"/>
-    <rect x="5" y="5" width="4" height="3" fill="#ffffff"/>
-    <rect x="6" y="6" width="2" height="1" fill="#1b1f26"/>
-    <rect x="2" y="10" width="12" height="2" fill="#7c471e"/>
-    <rect x="3" y="12" width="10" height="1" fill="#593112"/>
-    <rect x="1" y="13" width="14" height="2" fill="#2b82d9"/>
-    <rect x="2" y="13" width="4" height="1" fill="#7cd9ff"/>
-    <rect x="10" y="13" width="3" height="1" fill="#7cd9ff"/>
-  </svg>`;
+  return mapNodeSpriteSvg(kind, size);
 }
 
 export function attackSpriteSvg(dmgKind, actorType = 'STR', actorRole = '', size = 28) {
@@ -416,87 +267,12 @@ export function attackSpriteSvg(dmgKind, actorType = 'STR', actorRole = '', size
   </svg>`;
 }
 
-export function eventSceneHtml(eventId, title = '') {
-  const sceneSrc = EVENT_SCENES[eventId];
-  if (sceneSrc) {
-    return `<img class="event-scene-img" src="${esc(sceneSrc)}" alt="${esc(title)}" loading="eager" />`;
-  }
-  return eventSceneSvg(eventId);
+export function eventSceneHtml(eventId) {
+  return eventDioramaSvg(eventId);
 }
 
 export function eventSceneSvg(eventId) {
-  const id = String(eventId || '');
-  // Cenas tematicas de local/item para eventos '?' (sem retratos de personagens soltos)
-  const wrap = (bg1, bg2, inner) => `
-    <svg class="event-scene-svg" viewBox="0 0 180 96" aria-hidden="true">
-      <defs>
-        <linearGradient id="evg_${esc(id)}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stop-color="${bg1}"/>
-          <stop offset="100%" stop-color="${bg2}"/>
-        </linearGradient>
-      </defs>
-      <rect width="180" height="96" rx="8" fill="url(#evg_${esc(id)})"/>
-      ${inner}
-    </svg>
-  `;
-
-  if (id.includes('bau') || id.includes('tesouro') || id.includes('cobi')) {
-    return wrap('#0c3b5e', '#081e36', `
-      <path d="M0 72 Q45 64 90 72 T180 72 L180 96 L0 96 Z" fill="#134e6f"/>
-      <rect x="62" y="42" width="56" height="32" rx="4" fill="#8b4513" stroke="#f5c542" stroke-width="3"/>
-      <line x1="62" y1="54" x2="118" y2="54" stroke="#f5c542" stroke-width="3"/>
-      <rect x="85" y="50" width="10" height="9" rx="2" fill="#ffe98a"/>
-      <circle cx="48" cy="34" r="3" fill="#fde047"/><circle cx="132" cy="28" r="2.5" fill="#fde047"/>
-    `);
-  }
-  if (id.includes('carne') || id.includes('saque') || id.includes('taverna')) {
-    return wrap('#451a03', '#1c0a00', `
-      <rect x="18" y="64" width="144" height="16" rx="3" fill="#78350f"/>
-      <ellipse cx="76" cy="54" rx="22" ry="13" fill="#b45309" stroke="#fdba74" stroke-width="2"/>
-      <line x1="44" y1="54" x2="56" y2="54" stroke="#f8fafc" stroke-width="5" stroke-linecap="round"/>
-      <rect x="114" y="34" width="20" height="30" rx="3" fill="#15803d" stroke="#86efac" stroke-width="2"/>
-      <rect x="119" y="24" width="10" height="10" fill="#15803d"/>
-      <rect x="118" y="46" width="12" height="10" rx="1" fill="#fef3c7"/>
-    `);
-  }
-  if (id.includes('fruta')) {
-    return wrap('#1e1b4b', '#090d24', `
-      <path d="M0 68 Q45 58 90 68 T180 68 L180 96 L0 96 Z" fill="#1d4ed8" fill-opacity="0.6"/>
-      <circle cx="90" cy="48" r="20" fill="#7e22ce" stroke="#e9d5ff" stroke-width="2.5"/>
-      <path d="M90 28 C90 16 102 14 106 20" fill="none" stroke="#4ade80" stroke-width="3" stroke-linecap="round"/>
-      <path d="M80 46 a6 6 0 1 1 8 6" fill="none" stroke="#f3e8ff" stroke-width="2"/>
-      <path d="M94 52 a5 5 0 1 1 6 5" fill="none" stroke="#f3e8ff" stroke-width="2"/>
-    `);
-  }
-  if (id.includes('espada') || id.includes('santuario') || id.includes('treino')) {
-    return wrap('#1e293b', '#0f172a', `
-      <path d="M48 74 L132 22" stroke="#e2e8f0" stroke-width="5" stroke-linecap="round"/>
-      <path d="M132 74 L48 22" stroke="#38bdf8" stroke-width="5" stroke-linecap="round"/>
-      <circle cx="90" cy="48" r="14" fill="none" stroke="#f5c542" stroke-width="2.5"/>
-    `);
-  }
-  if (id.includes('kairoseki') || id.includes('marinha') || id.includes('nezumi')) {
-    return wrap('#0f2942', '#081526', `
-      <rect x="34" y="26" width="112" height="52" rx="6" fill="#1e3a5f" stroke="#93c5fd" stroke-width="2"/>
-      <circle cx="72" cy="52" r="12" fill="none" stroke="#7dd3fc" stroke-width="4"/>
-      <circle cx="108" cy="52" r="12" fill="none" stroke="#7dd3fc" stroke-width="4"/>
-      <line x1="84" y1="52" x2="96" y2="52" stroke="#e0f2fe" stroke-width="4"/>
-    `);
-  }
-  if (id.includes('mapa')) {
-    return wrap('#3b2313', '#1c1008', `
-      <rect x="36" y="18" width="108" height="60" rx="5" fill="#e9d8b4" stroke="#8b5a2b" stroke-width="3"/>
-      <path d="M52 60 Q78 30 104 48 T130 34" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-dasharray="4 3"/>
-      <path d="M124 28 L136 40 M136 28 L124 40" stroke="#dc2626" stroke-width="3"/>
-    `);
-  }
-  // Alvo / oceano generico
-  return wrap('#0e3a5c', '#071c33', `
-    <circle cx="90" cy="46" r="24" fill="#1e293b" stroke="#f5c542" stroke-width="3"/>
-    <circle cx="90" cy="46" r="14" fill="#dc2626"/>
-    <circle cx="90" cy="46" r="5" fill="#fef08a"/>
-    <path d="M0 78 Q45 70 90 78 T180 78 L180 96 L0 96 Z" fill="#1d4ed8" fill-opacity="0.5"/>
-  `);
+  return eventDioramaSvg(eventId);
 }
 
 let toastTimer = null;
