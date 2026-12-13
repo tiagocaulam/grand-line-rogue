@@ -1,6 +1,6 @@
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
-import { getRecruitCandidates, markRecruitCandidatesSeen, computeCharacterStats, createCrewMember } from '../core/state.js';
+import { MAX_ACTIVE_CREW, getRecruitCandidates, markRecruitCandidatesSeen, computeCharacterStats, createCrewMember } from '../core/state.js';
 import {
   esc,
   getTypeMeta,
@@ -130,9 +130,9 @@ export function renderRecruitView(container, run, node, actions) {
       <header class="decision-header">
         <h1 class="pixel-yellow-title">Um novo companheiro apareceu!</h1>
         <p class="decision-subtitle">
-          ${run.crew.length < 4
-            ? `Escolha um pirata para entrar na equipe titular (${run.crew.length}/4).`
-            : 'Sua linha de frente está completa. O novo aliado irá para o Convés.'}
+          ${run.crew.length < MAX_ACTIVE_CREW
+            ? `Escolha um pirata para entrar na equipe titular (${run.crew.length}/${MAX_ACTIVE_CREW}).`
+            : `Sua linha de frente está completa (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW}). O novo aliado irá para o Convés.`}
         </p>
       </header>
 
@@ -145,7 +145,7 @@ export function renderRecruitView(container, run, node, actions) {
 
       <div class="decision-footer-actions">
         <button type="button" class="btn btn-secondary" data-skip-recruit="1">
-          Pular (+80 Berries)
+          Pular (+50 Berries)
         </button>
       </div>
 
@@ -165,7 +165,7 @@ export function renderRecruitView(container, run, node, actions) {
   const skipBtn = container.querySelector('[data-skip-recruit]');
   if (skipBtn) {
     skipBtn.addEventListener('click', () => {
-      actions.onSkip(80);
+      actions.onSkip(50);
     });
   }
 }

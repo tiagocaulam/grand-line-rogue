@@ -1,6 +1,7 @@
 import { STARTER_IDS, CREW_POOL } from './data/characters.js';
 import { FRUITS } from './data/fruits.js';
 import { ISLAND_LIST } from './data/islands.js';
+import { PIXEL_MAPS } from './data/assets.js';
 import { EQUIPMENTS, EQUIPMENT_LIST } from './data/items.js';
 import { getAccessibleNodeIds } from './core/map_gen.js';
 import {
@@ -30,6 +31,7 @@ import {
 } from './audio/sfx.js';
 import {
   esc,
+  formatNumber,
   formatBerries,
   formatBounty,
   getTypeMeta,
@@ -46,6 +48,7 @@ import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
 import { renderCrewView, renderBagView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
 import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
+import { exportRunSummaryImage } from './ui/run_export.js';
 
 const appRoot = document.getElementById('app');
 
@@ -93,7 +96,7 @@ function renderBountyRankBoard(rankList, highlightRunId = null, title = 'Mural d
           <span>${esc(entry.captainName || capTpl?.shortName || 'Pirata')}</span>
           ${isCurrent ? `<span class="rank-you-badge">Atual</span>` : ''}
         </td>
-        <td class="rank-island">${islandNum}/3 (${esc(islandName)})</td>
+        <td class="rank-island">${islandNum}/${ISLAND_LIST.length} (${esc(islandName)})</td>
         <td class="rank-status"><span class="rank-status-pill ${statusCls}">${esc(statusLabel)}</span></td>
         <td class="rank-bounty">${esc(formatBounty(entry.bounty))}</td>
       </tr>
@@ -182,7 +185,7 @@ function renderHomeView(container) {
       <section class="continue-banner pixel-panel">
         <div class="continue-info">
           <div class="continue-kicker">Viagem em Andamento</div>
-          <h2 class="continue-title">${esc(savedIsland.name)} (${savedIsland.order}/3)</h2>
+          <h2 class="continue-title">${esc(savedIsland.name)} (${savedIsland.order}/${ISLAND_LIST.length})</h2>
           <div class="continue-meta">
             <span>Capitão: ${esc(savedCaptain?.shortName || 'Pirata')}</span>
             <span>Tripulantes: ${(saved.crew?.length || 0) + (saved.bench?.length || 0)}</span>
@@ -349,7 +352,7 @@ function renderIslandVictoryView(container, run) {
   const levelUpsHtml = levelUps.length > 0
     ? `
       <div class="victory-levelups-list">
-        ${levelUps.map((lu) => `<span class="victory-lvl-pill">${esc(lu.name)} subiu para Nv.${lu.newLevel}!</span>`).join('')}
+        ${levelUps.map((lu) => `<span class="victory-lvl-pill">${esc(lu.name)} subiu para Nv.${lu.newLevel}!${lu.unlockedMoveName ? ` (${esc(lu.unlockedMoveName)})` : ''}</span>`).join('')}
       </div>
     `
     : `<p class="muted-note">Todos os tripulantes acumularam experiência de combate nesta ilha.</p>`;
@@ -404,6 +407,66 @@ function renderIslandVictoryView(container, run) {
   });
 }
 
+function renderCrewGroupStageHtml(allCrew) {
+  if (!allCrew || allCrew.length === 0) return '';
+  const captain = allCrew[0];
+  const others = allCrew.slice(1);
+  const leftCount = Math.floor(others.length / 2);
+  const leftSide = others.slice(0, leftCount).reverse();
+  const rightSide = others.slice(leftCount);
+  const ordered = [
+    ...leftSide.map((m, i) => ({ m, depth: leftSide.length - i, isCap: false })),
+    { m: captain, depth: 0, isCap: true },
+    ...rightSide.map((m, i) => ({ m, depth: i + 1, isCap: false }))
+  ];
+
+  const spritesHtml = ordered.map(({ m, depth, isCap }) => {
+    const tpl = CREW_POOL[m.charId];
+    const zIndex = 20 - depth;
+    const scale = isCap ? 1.06 : Math.max(0.78, 0.96 - depth * 0.05);
+    return `
+      <div class="group-stage-slot ${isCap ? 'is-captain' : ''}" style="z-index:${zIndex};transform:scale(${scale});" title="${esc(tpl?.name || m.charId)}">
+        <img class="group-stage-sprite" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+      </div>
+    `;
+  }).join('');
+
+  return `
+    <section class="crew-group-stage pixel-panel" style="background-image: linear-gradient(rgba(8,18,32,0.22), rgba(8,18,32,0.82)), url('${esc(PIXEL_MAPS.oceanBg)}');">
+      <div class="group-stage-badge">Bando Completo: ${allCrew.length} ${allCrew.length === 1 ? 'Pirata' : 'Piratas'}</div>
+      <div class="group-stage-row">${spritesHtml}</div>
+    </section>
+  `;
+}
+
+function getRunMvpInfo(allCrew) {
+  const mvp = [...(allCrew || [])].sort((a, b) => (b.damageDealt || 0) - (a.damageDealt || 0))[0] || null;
+  if (!mvp) return { name: '-', damage: 0 };
+  const tpl = CREW_POOL[mvp.charId];
+  return { name: tpl?.shortName || mvp.charId, damage: mvp.damageDealt || 0 };
+}
+
+function bindExportRunButton(container, run) {
+  const btn = container.querySelector('[data-export-run-png]');
+  if (!btn) return;
+  btn.addEventListener('click', async () => {
+    if (btn.disabled) return;
+    playClick();
+    const prevText = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Gerando Imagem...';
+    try {
+      await exportRunSummaryImage(run);
+      showToast('Imagem da run exportada (PNG)!', 'success');
+    } catch {
+      showToast('Não foi possível exportar a imagem neste navegador.', 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = prevText;
+    }
+  });
+}
+
 function renderCampaignVictoryView(container, run) {
   awardIslandBounties(run, run.islandIndex);
   const rankList = recordRunToBountyRank(run);
@@ -415,6 +478,7 @@ function renderCampaignVictoryView(container, run) {
   const crewTitle = capTpl?.id === 'luffy'
     ? 'Bando do Chapéu de Palha'
     : `Bando de ${capTpl?.shortName || 'Piratas'}`;
+  const mvp = getRunMvpInfo(allCrew);
 
   const individualPostersHtml = allCrew.map((m) => {
     const tpl = CREW_POOL[m.charId];
@@ -423,7 +487,7 @@ function renderCampaignVictoryView(container, run) {
         <div class="wanted-header">WANTED</div>
         <div class="wanted-sub">DEAD OR ALIVE</div>
         <div class="wanted-frame">
-          <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+          <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
         </div>
         <div class="wanted-name">${esc((tpl?.shortName || m.charId).toUpperCase())}</div>
         <div class="wanted-crew-name">${esc(tpl?.role || 'Pirata')} Nv.${m.level}</div>
@@ -436,10 +500,12 @@ function renderCampaignVictoryView(container, run) {
     <div class="victory-screen campaign-victory-screen">
       <div class="campaign-hero-card pixel-panel">
         <div class="victory-kicker">Campanha Completa</div>
-        <h1 class="pixel-yellow-title">Conquista do East Blue!</h1>
+        <h1 class="pixel-yellow-title">Vitória até Alabasta!</h1>
         <p class="victory-desc">
-          Morgan, Buggy e o Capitão Kuro caíram diante do ${esc(crewTitle)}! O navio agora está pronto para cruzar a Reverse Mountain rumo à Grand Line.
+          Do East Blue até Sir Crocodile em Alabasta, todos os chefes caíram diante do ${esc(crewTitle)}! A viagem pela Grand Line entrou para a história.
         </p>
+
+        ${renderCrewGroupStageHtml(allCrew)}
 
         <div class="wanted-crew-total-banner">
           <div>
@@ -450,10 +516,10 @@ function renderCampaignVictoryView(container, run) {
         </div>
 
         <div class="campaign-stats-grid">
-          <div class="stat-tile"><span>Recompensa Total</span><strong>${esc(formatBounty(run.bounty))}</strong></div>
-          <div class="stat-tile"><span>Berries Restantes</span><strong>${esc(formatBerries(run.berries))}</strong></div>
-          <div class="stat-tile"><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
-          <div class="stat-tile"><span>Dano Total</span><strong>${run.stats?.totalDamage || 0}</strong></div>
+          <div class="stat-tile"><span>MVP (Maior Dano)</span><strong>${esc(mvp.name)} (${esc(formatNumber(mvp.damage))})</strong></div>
+          <div class="stat-tile"><span>Adversários Vencidos</span><strong>${run.stats?.enemiesDefeated || 0} (${run.stats?.battlesWon || 0} lutas)</strong></div>
+          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${ISLAND_LIST.length}/${ISLAND_LIST.length} (Shells Town -> Alabasta)</strong></div>
+          <div class="stat-tile"><span>Berries (Ouro Final)</span><strong>${esc(formatBerries(run.berries))}</strong></div>
         </div>
 
         <div class="campaign-posters-section">
@@ -461,14 +527,21 @@ function renderCampaignVictoryView(container, run) {
           <div class="wanted-posters-grid">${individualPostersHtml}</div>
         </div>
 
-        <button type="button" class="btn btn-gold btn-block" data-campaign-restart="1">
-          Nova Aventura
-        </button>
+        <div class="victory-actions-row">
+          <button type="button" class="btn btn-secondary" data-export-run-png="1">
+            Exportar Imagem da Run (PNG)
+          </button>
+          <button type="button" class="btn btn-gold" data-campaign-restart="1">
+            Nova Aventura
+          </button>
+        </div>
       </div>
 
       ${renderBountyRankBoard(rankList, run.runId)}
     </div>
   `;
+
+  bindExportRunButton(container, run);
 
   container.querySelector('[data-campaign-restart]')?.addEventListener('click', () => {
     playClick();
@@ -487,6 +560,7 @@ function renderRunDefeatView(container, run) {
   const rankList = recordRunToBountyRank(run);
   const reachedIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
+  const mvp = getRunMvpInfo(allCrew);
 
   container.innerHTML = `
     <div class="victory-screen campaign-victory-screen">
@@ -497,33 +571,30 @@ function renderRunDefeatView(container, run) {
           Seu bando lutou bravamente, alcançou <strong>${esc(formatBounty(run.bounty))}</strong> de recompensa e deixou sua marca no East Blue.
         </p>
 
+        ${renderCrewGroupStageHtml(allCrew)}
+
         <div class="campaign-stats-grid defeat-stats-grid">
-          <div class="stat-tile"><span>Recompensa Final</span><strong>${esc(formatBounty(run.bounty))}</strong></div>
-          <div class="stat-tile"><span>Ilha Alcançada</span><strong>${reachedIsland.order}/3 (${esc(reachedIsland.name)})</strong></div>
-          <div class="stat-tile"><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
-          <div class="stat-tile"><span>Dano Total Causado</span><strong>${run.stats?.totalDamage || 0}</strong></div>
+          <div class="stat-tile"><span>MVP (Maior Dano)</span><strong>${esc(mvp.name)} (${esc(formatNumber(mvp.damage))})</strong></div>
+          <div class="stat-tile"><span>Adversários Vencidos</span><strong>${run.stats?.enemiesDefeated || 0} (${run.stats?.battlesWon || 0} lutas)</strong></div>
+          <div class="stat-tile"><span>Ilha Alcançada</span><strong>${reachedIsland.order}/${ISLAND_LIST.length} (${esc(reachedIsland.name)})</strong></div>
+          <div class="stat-tile"><span>Berries Restantes</span><strong>${esc(formatBerries(run.berries))}</strong></div>
         </div>
 
-        <div class="victory-crew-row">
-          ${allCrew.map((m) => {
-            const tpl = CREW_POOL[m.charId];
-            return `
-              <div class="victory-crew-chip">
-                <img ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
-                <span>${esc(tpl?.shortName || m.charId)} Nv.${m.level}</span>
-              </div>
-            `;
-          }).join('')}
+        <div class="victory-actions-row">
+          <button type="button" class="btn btn-secondary" data-export-run-png="1">
+            Exportar Imagem da Run (PNG)
+          </button>
+          <button type="button" class="btn btn-gold" data-defeat-home="1">
+            Voltar ao Início
+          </button>
         </div>
-
-        <button type="button" class="btn btn-gold" data-defeat-home="1">
-          Voltar ao Início
-        </button>
       </div>
 
       ${renderBountyRankBoard(rankList, run.runId)}
     </div>
   `;
+
+  bindExportRunButton(container, run);
 
   container.querySelector('[data-defeat-home]')?.addEventListener('click', () => {
     playClick();
@@ -897,7 +968,7 @@ function render() {
         }
         if (isBoss) {
           if (run.islandIndex >= ISLAND_LIST.length - 1) {
-            awardIslandBounties(run, 2);
+            awardIslandBounties(run, run.islandIndex);
             advanceToNextIsland(run);
             recordRunToBountyRank(run);
             saveRun(run);

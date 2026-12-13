@@ -15,6 +15,7 @@ import {
   moveToBench,
   useConsumableOutOfBattle,
   getMemberActiveSpecial,
+  getNextMoveUpgrade,
   isEquipAffinityMatch
 } from '../core/state.js';
 import { playClick, playHeal, playSpecial } from '../audio/sfx.js';
@@ -356,7 +357,7 @@ export function renderCrewView(container, run, state, actions) {
           <div class="wanted-header">WANTED</div>
           <div class="wanted-sub">DEAD OR ALIVE</div>
           <div class="wanted-frame">
-            <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+            <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
           </div>
           <div class="wanted-name">${esc((tpl?.shortName || m.charId).toUpperCase())}</div>
           <div class="wanted-crew-name">${esc(tpl?.role || 'Pirata')} Nv.${m.level}</div>
@@ -384,7 +385,7 @@ export function renderCrewView(container, run, state, actions) {
           <div class="wanted-stamps-list">${stamps}</div>
           <div class="wanted-run-stats">
             <div><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
-            <div><span>Chefes Derrotados</span><strong>${run.stats?.bossesDefeated || 0}/3</strong></div>
+            <div><span>Chefes Derrotados</span><strong>${run.stats?.bossesDefeated || 0}/${ISLAND_LIST.length}</strong></div>
             <div><span>Tripulantes</span><strong>${allMembers.length}</strong></div>
             <div><span>Dano Total</span><strong>${run.stats?.totalDamage || 0}</strong></div>
           </div>
@@ -1144,10 +1145,20 @@ export function renderBagDetailModal(container, run, state, actions) {
     const qty = run.bag?.consumables?.[sel.id] || 0;
     const isParty = item.effect?.target === 'party';
     const isRevive = Boolean(item.effect?.revive);
+    const isUpgradeMove = Boolean(item.effect?.upgradeMove);
+    const learnHakiKind = item.effect?.learnHaki || null;
     modalTitle = `${item.name} (x${qty})`;
 
+    let filterFn = null;
+    if (!isParty && item.usableOutOfBattle) {
+      if (isUpgradeMove) filterFn = (m) => Boolean(getNextMoveUpgrade(m));
+      else if (learnHakiKind) filterFn = (m) => !m.haki?.[learnHakiKind];
+      else if (isRevive) filterFn = (m) => m.hp <= 0;
+      else filterFn = (m) => m.hp > 0;
+    }
+
     const targetMember = (!isParty && item.usableOutOfBattle)
-      ? resolveTargetMember(isRevive ? (m) => m.hp <= 0 : (m) => m.hp > 0)
+      ? resolveTargetMember(filterFn, true)
       : null;
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const targetStats = targetMember ? computeCharacterStats(targetMember, run.crew, run.bench) : null;
@@ -1159,7 +1170,33 @@ export function renderBagDetailModal(container, run, state, actions) {
     let actionLabel = 'Usar';
 
     if (targetMember && targetStats) {
-      if (isRevive) {
+      if (isUpgradeMove) {
+        const up = getNextMoveUpgrade(targetMember);
+        if (!up) {
+          previewText = `${targetTpl?.shortName || targetMember.charId} já atingiu o estágio máximo da técnica.`;
+          canUse = false;
+          actionLabel = 'Técnica no máximo';
+        } else {
+          const curPwr = Math.round((up.currentMove.power || 1.5) * 100);
+          const nextPwr = Math.round((up.nextMove.power || 1.5) * 100);
+          previewText = `${targetTpl?.shortName || targetMember.charId} evolui: ${up.currentMove.name} (${curPwr}%) -> ${up.nextMove.name} (${nextPwr}%)${up.nextMove.target === 'all' ? ' [Em Área]' : ''}.`;
+          canUse = true;
+          actionLabel = `Evoluir técnica de ${targetTpl?.shortName || targetMember.charId}`;
+        }
+      } else if (learnHakiKind) {
+        const already = Boolean(targetMember.haki?.[learnHakiKind]);
+        const hakiName = learnHakiKind === 'armament' ? 'Haki do Armamento' : 'Haki da Observação';
+        const hakiDesc = learnHakiKind === 'armament' ? '+14% ATQ, +10% DEF e perfura Logia' : '+14% Esquiva, +10% Crítico e +12% Velocidade';
+        if (already) {
+          previewText = `${targetTpl?.shortName || targetMember.charId} já domina ${hakiName}.`;
+          canUse = false;
+          actionLabel = 'Haki já dominado';
+        } else {
+          previewText = `${targetTpl?.shortName || targetMember.charId} desperta ${hakiName}: ${hakiDesc}.`;
+          canUse = true;
+          actionLabel = `Ensinar ${hakiName}`;
+        }
+      } else if (isRevive) {
         if (targetMember.hp > 0) {
           previewText = `${targetTpl?.shortName || targetMember.charId} não está desnorteado.`;
           canUse = false;
@@ -1194,33 +1231,59 @@ export function renderBagDetailModal(container, run, state, actions) {
           <p>${esc(item.shortEffect)}</p>
         </div>
       </div>
-      ${!item.usableOutOfBattle
-        ? `<p class="bag-buff-muted">Uso exclusivo durante combates.</p>`
-        : isParty
-          ? `
-            <div class="bag-buff-preview">
-              Cura todos os piratas conscientes do bando. Aliados desnorteados (0 HP) não são reanimados por comida.
-            </div>
-            <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>
-          `
-          : `
-            <div class="bag-target-label">${isRevive ? 'Escolha quem vai reanimar:' : 'Escolha quem vai receber:'}</div>
-            ${renderPirateTargetGrid(
-              targetMember?.uid,
-              (m) => {
-                const st = computeCharacterStats(m, run.crew, run.bench);
-                if (m.hp <= 0) return `<span class="bag-target-pill is-lock">CAÍDO</span>`;
-                return `<span class="bag-target-pill">${m.hp}/${st.maxHp}</span>`;
-              },
-              (m) => (isRevive ? m.hp > 0 : m.hp <= 0)
-            )}
-            ${targetMember ? `
-              <div class="bag-buff-preview">${esc(previewText)}</div>
-              <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(targetMember.uid)}" ${canUse ? '' : 'disabled'}>
-                ${esc(actionLabel)}
-              </button>
-            ` : ''}
-          `
+      ${item.autoBattle
+        ? `<div class="bag-buff-preview">
+            <strong>Disparo Automático em Combate:</strong> Basta carregar este item na bolsa. Ele ativa automaticamente durante as batalhas no momento certo!
+           </div>`
+        : !item.usableOutOfBattle
+          ? `<p class="bag-buff-muted">Uso exclusivo em combate.</p>`
+          : isParty
+            ? `
+              <div class="bag-buff-preview">
+                Cura todos os piratas conscientes do bando. Aliados desnorteados (0 HP) não são reanimados por comida.
+              </div>
+              <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-party-use="${esc(sel.id)}">Usar em Todo Bando</button>
+            `
+            : `
+              <div class="bag-target-label">${
+                isUpgradeMove
+                  ? 'Escolha quem vai evoluir a técnica:'
+                  : learnHakiKind
+                    ? 'Escolha quem vai despertar este Haki:'
+                    : isRevive
+                      ? 'Escolha quem vai reanimar:'
+                      : 'Escolha quem vai receber:'
+              }</div>
+              ${renderPirateTargetGrid(
+                targetMember?.uid,
+                (m) => {
+                  if (isUpgradeMove) {
+                    return getNextMoveUpgrade(m)
+                      ? `<span class="bag-target-pill is-aff">NV.${(m.moveTier || 0) + 1}</span>`
+                      : `<span class="bag-target-pill is-lock">MÁX</span>`;
+                  }
+                  if (learnHakiKind) {
+                    return m.haki?.[learnHakiKind]
+                      ? `<span class="bag-target-pill is-lock">OK</span>`
+                      : `<span class="bag-target-pill is-aff">LIVRE</span>`;
+                  }
+                  const st = computeCharacterStats(m, run.crew, run.bench);
+                  if (m.hp <= 0) return `<span class="bag-target-pill is-lock">CAÍDO</span>`;
+                  return `<span class="bag-target-pill">${m.hp}/${st.maxHp}</span>`;
+                },
+                (m) => {
+                  if (isUpgradeMove) return !getNextMoveUpgrade(m);
+                  if (learnHakiKind) return Boolean(m.haki?.[learnHakiKind]);
+                  return isRevive ? m.hp > 0 : m.hp <= 0;
+                }
+              )}
+              ${targetMember ? `
+                <div class="bag-buff-preview">${esc(previewText)}</div>
+                <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(targetMember.uid)}" ${canUse ? '' : 'disabled'}>
+                  ${esc(actionLabel)}
+                </button>
+              ` : ''}
+            `
       }
     `;
   } else if (sel.kind === 'equipment') {
@@ -1353,9 +1416,20 @@ export function renderBagDetailModal(container, run, state, actions) {
       const uid = btn.dataset.bagTargetUid;
       const res = useConsumableOutOfBattle(run, itemId, uid);
       if (res.ok) {
-        playHeal();
+        if (res.upgradedMove || res.learnedHaki) {
+          playSpecial();
+        } else {
+          playHeal();
+        }
         actions.onSave();
-        showToast(res.revived ? 'Tripulante reanimado!' : 'Tripulante recuperado!', 'success');
+        const msg = res.upgradedMove
+          ? `Técnica evoluída para ${res.upgradedMove.name}!`
+          : res.learnedHaki
+            ? `${res.learnedHaki === 'armament' ? 'Haki do Armamento' : 'Haki da Observação'} despertado!`
+            : res.revived
+              ? 'Tripulante reanimado!'
+              : 'Tripulante recuperado!';
+        showToast(msg, 'success');
         if (!(run.bag?.consumables?.[itemId] > 0)) state.selectedBagSlot = null;
       } else {
         showToast(res.reason, 'error');

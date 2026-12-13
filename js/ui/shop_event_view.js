@@ -9,8 +9,11 @@ import {
   upgradeMemberMove,
   learnHaki,
   getNextMoveUpgrade,
-  getHakiCost,
-  getMemberActiveSpecial
+  getMemberActiveSpecial,
+  getOwnedFruitIds,
+  addFruitToBagUnique,
+  getSellPrice,
+  sellBagItem
 } from '../core/state.js';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
@@ -96,14 +99,10 @@ function anyoneNeedsHeal(run) {
 export function renderShopView(container, run, node, state, actions) {
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   if (!node.payload) node.payload = {};
-  const stock = ensureShopStock(node, island);
-  const tab = state.shopTab || 'tavern';
+  const stock = ensureShopStock(node, island, run);
+  const tab = state.shopTab === 'dojo' ? 'tavern' : (state.shopTab || 'tavern');
   const synergies = computeCrewSynergies(run.crew, run.bench);
-  const allMembers = [...(run.crew || []), ...(run.bench || [])];
-
-  if (!state.dojoMemberUid || !allMembers.some((m) => m.uid === state.dojoMemberUid)) {
-    state.dojoMemberUid = allMembers[0]?.uid || null;
-  }
+  const ownedFruits = getOwnedFruitIds(run);
 
   const hasCook = synergies.cook;
   const hasDoctor = synergies.doctor;
@@ -201,9 +200,14 @@ export function renderShopView(container, run, node, state, actions) {
   }
 
   function renderBlackMarketTab() {
-    const cards = (stock.fruits || []).map((entry, idx) => {
+    const fruitsList = stock.fruits || [];
+    if (fruitsList.length === 0) {
+      return `<div class="pixel-panel muted-box">Nenhuma Akuma no Mi inédita disponível neste porto no momento.</div>`;
+    }
+    const cards = fruitsList.map((entry, idx) => {
       const fruit = FRUITS[entry.id];
       if (!fruit) return '';
+      const alreadyOwned = ownedFruits.has(fruit.id);
       const canAfford = run.berries >= entry.price;
       return `
         <article class="shop-fruit-card pixel-panel ${entry.bought ? 'is-bought' : ''}">
@@ -225,9 +229,9 @@ export function renderShopView(container, run, node, state, actions) {
               type="button"
               class="btn btn-xs btn-gold"
               data-buy-fruit="${idx}"
-              ${entry.bought || !canAfford ? 'disabled' : ''}
+              ${entry.bought || alreadyOwned || !canAfford ? 'disabled' : ''}
             >
-              ${entry.bought ? 'Comprado' : (!canAfford ? 'Berries insuficientes' : 'Comprar Fruta')}
+              ${entry.bought ? 'Comprado' : alreadyOwned ? 'Já possuída' : (!canAfford ? 'Berries insuficientes' : 'Comprar Fruta')}
             </button>
           </div>
         </article>
@@ -237,118 +241,80 @@ export function renderShopView(container, run, node, state, actions) {
     return `<div class="shop-fruits-grid">${cards}</div>`;
   }
 
-  function renderDojoTab() {
-    if (allMembers.length === 0) {
-      return `<div class="pixel-panel muted-box">Nenhum tripulante disponível para treinar.</div>`;
-    }
+  function renderSellTab() {
+    const bagEquips = run.bag?.equips || [];
+    const bagFruits = run.bag?.fruits || [];
+    const consumables = Object.entries(run.bag?.consumables || {}).filter(([, qty]) => qty > 0);
 
-    const member = allMembers.find((m) => m.uid === state.dojoMemberUid) || allMembers[0];
-    const tpl = CREW_POOL[member.charId];
-    const treeLen = Array.isArray(tpl?.moveTree) ? tpl.moveTree.length : 4;
-    const activeSpecial = getMemberActiveSpecial(member);
-    const nextUpgrade = getNextMoveUpgrade(member);
-    const armCost = getHakiCost('armament') ?? 300;
-    const obsCost = getHakiCost('observation') ?? 300;
-    const hasArm = Boolean(member.haki?.armament);
-    const hasObs = Boolean(member.haki?.observation);
-
-    const memberChipsHtml = allMembers.map((m) => {
-      const mTpl = CREW_POOL[m.charId];
-      const isSelected = m.uid === member.uid;
+    const equipRows = bagEquips.map((eqId, idx) => {
+      const eq = EQUIPMENTS[eqId];
+      if (!eq) return '';
+      const price = getSellPrice('equipment', eqId);
       return `
-        <button type="button" class="dojo-member-pill ${isSelected ? 'is-active' : ''}" data-dojo-select="${esc(m.uid)}">
-          <img class="dojo-member-avatar" ${getPortraitAttrs(mTpl?.images?.thumb, mTpl?.shortName || m.charId, mTpl?.type)} alt="${esc(mTpl?.shortName || m.charId)}" />
-          <div class="dojo-member-meta">
-            <strong>${esc(mTpl?.shortName || m.charId)}</strong>
-            <span>Nv. ${m.level}</span>
+        <article class="sell-item-card pixel-panel">
+          <div class="sell-item-left">
+            ${itemIconHtml('equipment', eqId, 28)}
+            <div>
+              <strong>${esc(eq.name)}</strong>
+              <span>Equipamento (${esc(eq.rarity)})</span>
+            </div>
           </div>
-        </button>
+          <button type="button" class="btn btn-xs btn-gold" data-sell-kind="equipment" data-sell-ref="${idx}">
+            Vender (+${formatBerries(price)})
+          </button>
+        </article>
       `;
     }).join('');
 
-    const curTargetLabel = activeSpecial.target === 'all' ? 'Todos os inimigos' : 'Alvo único';
-    const nextTargetLabel = nextUpgrade?.nextMove?.target === 'all' ? 'Todos os inimigos' : 'Alvo único';
+    const fruitRows = bagFruits.map((fid, idx) => {
+      const fruit = FRUITS[fid];
+      if (!fruit) return '';
+      const price = getSellPrice('fruit', fid);
+      return `
+        <article class="sell-item-card pixel-panel">
+          <div class="sell-item-left">
+            ${itemIconHtml('fruit', fid, 30)}
+            <div>
+              <strong>${esc(fruit.name)}</strong>
+              <span>Akuma no Mi (${esc(fruit.rarity)})</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-xs btn-gold" data-sell-kind="fruit" data-sell-ref="${idx}">
+            Vender (+${formatBerries(price)})
+          </button>
+        </article>
+      `;
+    }).join('');
+
+    const consRows = consumables.map(([itemId, qty]) => {
+      const item = CONSUMABLES[itemId];
+      if (!item) return '';
+      const price = getSellPrice('consumable', itemId);
+      return `
+        <article class="sell-item-card pixel-panel">
+          <div class="sell-item-left">
+            ${itemIconHtml('consumable', itemId, 28)}
+            <div>
+              <strong>${esc(item.name)} (x${qty})</strong>
+              <span>${esc(item.rarity)}</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-xs btn-gold" data-sell-kind="consumable" data-sell-ref="${esc(itemId)}">
+            Vender 1 (+${formatBerries(price)})
+          </button>
+        </article>
+      `;
+    }).join('');
+
+    const totalSellable = bagEquips.length + bagFruits.length + consumables.length;
+    if (totalSellable === 0) {
+      return `<div class="pixel-panel muted-box">Sua bolsa está vazia. Derrote inimigos ou abra baús para coletar itens e Akuma no Mi para vender aqui!</div>`;
+    }
 
     return `
-      <div class="dojo-layout">
-        <div class="dojo-roster-strip">${memberChipsHtml}</div>
-
-        <div class="dojo-panels-grid">
-          <article class="dojo-card pixel-panel">
-            <div class="dojo-card-head">
-              <h3>Evolução de Golpe Especial</h3>
-              <span class="dojo-tier-badge">Estágio ${(member.moveTier || 0) + 1}/${treeLen}</span>
-            </div>
-
-            <div class="dojo-move-box is-current">
-              <div class="dojo-move-kicker">Técnica Atual (${esc(getDmgKindLabel(activeSpecial.dmgKind))})</div>
-              <div class="dojo-move-title">${esc(activeSpecial.name)}</div>
-              <div class="dojo-move-meta">Poder ${Math.round((activeSpecial.power || 1.5) * 100)}% | ${esc(curTargetLabel)}</div>
-              ${activeSpecial.description ? `<p class="dojo-move-desc">${esc(activeSpecial.description)}</p>` : ''}
-            </div>
-
-            ${nextUpgrade ? `
-              <div class="dojo-move-box is-next">
-                <div class="dojo-move-kicker">Próxima Evolução (${esc(getDmgKindLabel(nextUpgrade.nextMove.dmgKind))})</div>
-                <div class="dojo-move-title">${esc(nextUpgrade.nextMove.name)}</div>
-                <div class="dojo-move-meta">Poder ${Math.round((nextUpgrade.nextMove.power || 1.5) * 100)}% | ${esc(nextTargetLabel)}</div>
-                ${nextUpgrade.nextMove.description ? `<p class="dojo-move-desc">${esc(nextUpgrade.nextMove.description)}</p>` : ''}
-                <div class="dojo-diff-list">
-                  ${buildMoveDiffPills(activeSpecial, nextUpgrade.nextMove).map((p) => `<span class="dojo-diff-pill">${esc(p)}</span>`).join('')}
-                </div>
-              </div>
-              <button
-                type="button"
-                class="btn btn-gold btn-block"
-                data-dojo-upgrade="${esc(member.uid)}"
-                ${run.berries < nextUpgrade.cost ? 'disabled' : ''}
-              >
-                Evoluir Golpe (${formatBerries(nextUpgrade.cost)})
-              </button>
-            ` : `
-              <div class="dojo-max-banner">Golpe no Poder Máximo!</div>
-            `}
-          </article>
-
-          <article class="dojo-card pixel-panel">
-            <div class="dojo-card-head">
-              <h3>Treino de Haki</h3>
-              <span class="dojo-member-focus">${esc(tpl?.shortName || member.charId)}</span>
-            </div>
-
-            <div class="dojo-haki-list">
-              <div class="dojo-haki-item ${hasArm ? 'is-learned' : ''}">
-                <div class="dojo-haki-info">
-                  <strong>Haki do Armamento (Busoshoku)</strong>
-                  <p>+14% ATQ, +10% DEF e perfura intangibilidade de usuários Logia.</p>
-                </div>
-                <button
-                  type="button"
-                  class="btn btn-xs ${hasArm ? 'btn-secondary' : 'btn-gold'}"
-                  data-dojo-haki="armament"
-                  ${hasArm || run.berries < armCost ? 'disabled' : ''}
-                >
-                  ${hasArm ? 'Dominado' : `Aprender (${formatBerries(armCost)})`}
-                </button>
-              </div>
-
-              <div class="dojo-haki-item ${hasObs ? 'is-learned' : ''}">
-                <div class="dojo-haki-info">
-                  <strong>Haki da Observação (Kenbunshoku)</strong>
-                  <p>+14% Esquiva, +10% Crítico e +12% Velocidade em combate.</p>
-                </div>
-                <button
-                  type="button"
-                  class="btn btn-xs ${hasObs ? 'btn-secondary' : 'btn-gold'}"
-                  data-dojo-haki="observation"
-                  ${hasObs || run.berries < obsCost ? 'disabled' : ''}
-                >
-                  ${hasObs ? 'Dominado' : `Aprender (${formatBerries(obsCost)})`}
-                </button>
-              </div>
-            </div>
-          </article>
-        </div>
+      <div class="sell-layout">
+        <p class="muted-note">Venda equipamentos sobressalentes, suprimentos ou Akuma no Mi raras que você não vai usar para financiar compras na Taverna.</p>
+        <div class="sell-grid">${fruitRows}${equipRows}${consRows}</div>
       </div>
     `;
   }
@@ -356,7 +322,7 @@ export function renderShopView(container, run, node, state, actions) {
   let bodyHtml = '';
   if (tab === 'arsenal') bodyHtml = renderArsenalTab();
   else if (tab === 'blackmarket') bodyHtml = renderBlackMarketTab();
-  else if (tab === 'dojo') bodyHtml = renderDojoTab();
+  else if (tab === 'sell') bodyHtml = renderSellTab();
   else bodyHtml = renderTavernTab();
 
   container.innerHTML = `
@@ -369,8 +335,8 @@ export function renderShopView(container, run, node, state, actions) {
       <div class="subtab-bar">
         <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna (Curar)</button>
         <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal (Itens)</button>
-        <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Mercado Negro (Akuma no Mi)</button>
-        <button type="button" class="subtab-btn ${tab === 'dojo' ? 'is-active' : ''}" data-shop-tab="dojo">Dojo (Golpes & Haki)</button>
+        <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Mercado Negro (Frutas)</button>
+        <button type="button" class="subtab-btn ${tab === 'sell' ? 'is-active' : ''}" data-shop-tab="sell">Vender</button>
       </div>
 
       <div class="shop-tab-body">
@@ -391,36 +357,15 @@ export function renderShopView(container, run, node, state, actions) {
     });
   });
 
-  container.querySelectorAll('[data-dojo-select]').forEach((btn) => {
+  container.querySelectorAll('[data-sell-kind]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      playClick();
-      state.dojoMemberUid = btn.dataset.dojoSelect;
-      actions.onRefresh();
-    });
-  });
-
-  container.querySelector('[data-dojo-upgrade]')?.addEventListener('click', (e) => {
-    const uid = e.currentTarget.dataset.dojoUpgrade;
-    const res = upgradeMemberMove(run, uid);
-    if (res.ok) {
-      playSpecial();
-      actions.onSave();
-      showToast(`Golpe evoluído para ${res.nextMove.name}!`, 'success');
-    } else {
-      showToast(res.reason, 'error');
-    }
-    actions.onRefresh();
-  });
-
-  container.querySelectorAll('[data-dojo-haki]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const kind = btn.dataset.dojoHaki;
-      const res = learnHaki(run, state.dojoMemberUid, kind);
+      const kind = btn.dataset.sellKind;
+      const ref = kind === 'consumable' ? btn.dataset.sellRef : Number(btn.dataset.sellRef);
+      const res = sellBagItem(run, kind, ref);
       if (res.ok) {
-        playSpecial();
+        playCoin();
         actions.onSave();
-        const label = kind === 'armament' ? 'Haki do Armamento' : 'Haki da Observação';
-        showToast(`${CREW_POOL[res.member.charId]?.shortName} dominou ${label}!`, 'success');
+        showToast(`${res.name} vendido por +${formatBerries(res.earned)}!`, 'success');
       } else {
         showToast(res.reason, 'error');
       }
@@ -473,9 +418,13 @@ export function renderShopView(container, run, node, state, actions) {
       const idx = Number(btn.dataset.buyFruit);
       const entry = stock.fruits?.[idx];
       if (!entry || entry.bought || run.berries < entry.price) return;
+      const addRes = addFruitToBagUnique(run, entry.id);
+      if (!addRes.ok) {
+        showToast('Seu bando já possui essa Akuma no Mi!', 'error');
+        return;
+      }
       run.berries -= entry.price;
       entry.bought = true;
-      run.bag.fruits.push(entry.id);
       playCoin();
       actions.onSave();
       showToast(`${FRUITS[entry.id]?.name} guardada na bolsa!`, 'success');
@@ -612,17 +561,27 @@ export function renderEventView(container, run, node, actions) {
         }
       }
 
+      const ownedFruitsInEvent = getOwnedFruitIds(run);
       if (eff.fruitId && FRUITS[eff.fruitId]) {
-        run.bag.fruits.push(eff.fruitId);
-        playSpecial();
-        summaryTags.push({ kind: 'fruit', id: eff.fruitId, label: FRUITS[eff.fruitId].name });
+        const addRes = addFruitToBagUnique(run, eff.fruitId);
+        if (addRes.ok) {
+          playSpecial();
+          summaryTags.push({ kind: 'fruit', id: eff.fruitId, label: FRUITS[eff.fruitId].name });
+        } else {
+          run.berries += 150;
+          playCoin();
+          summaryTags.push('+150 Berries (fruta já possuída)');
+        }
       } else if (eff.randomFruit) {
-        const pool = FRUIT_LIST.filter((f) => f.shopEligible);
-        const pickedFruit = pool[Math.floor(Math.random() * pool.length)] || FRUIT_LIST[0];
-        if (pickedFruit) {
-          run.bag.fruits.push(pickedFruit.id);
+        const pool = FRUIT_LIST.filter((f) => f.shopEligible && !ownedFruitsInEvent.has(f.id));
+        const pickedFruit = pool.length > 0 ? pool[Math.floor(Math.random() * pool.length)] : null;
+        if (pickedFruit && addFruitToBagUnique(run, pickedFruit.id).ok) {
           playSpecial();
           summaryTags.push({ kind: 'fruit', id: pickedFruit.id, label: pickedFruit.name });
+        } else {
+          run.berries += 180;
+          playCoin();
+          summaryTags.push('+180 Berries (tesouro alternativo)');
         }
       }
 
@@ -690,35 +649,36 @@ export function renderTreasureView(container, run, node, state, actions) {
   if (!Array.isArray(node.payload.treasureOptions) || node.payload.treasureOptions.length !== 3) {
     const tier = island.shopTier || 1;
     const pickFrom = (arr) => arr[Math.floor(Math.random() * arr.length)];
+    const ownedFruits = getOwnedFruitIds(run);
 
     const commonEquips = EQUIPMENT_LIST.filter((e) => e.rarity === 'Comum');
     const rareEquips = EQUIPMENT_LIST.filter((e) => e.rarity === 'Rara');
     const legEquips = EQUIPMENT_LIST.filter((e) => e.rarity === 'Lendária');
-    const epicFruits = FRUIT_LIST.filter((f) => f.shopEligible && f.rarity !== 'Lendária');
-    const legFruits = FRUIT_LIST.filter((f) => f.shopEligible && f.rarity === 'Lendária');
+    const epicFruits = FRUIT_LIST.filter((f) => f.shopEligible && f.rarity !== 'Lendária' && !ownedFruits.has(f.id));
+    const legFruits = FRUIT_LIST.filter((f) => f.shopEligible && f.rarity === 'Lendária' && !ownedFruits.has(f.id));
 
     const poolsByRarity = {
       Comum: [
-        () => ({ kind: 'berries_stash', rarity: 'Comum', berries: 160 + tier * 55 }),
+        () => ({ kind: 'berries_stash', rarity: 'Comum', berries: 110 + tier * 35 }),
         () => ({ kind: 'baratie_rations', rarity: 'Comum' }),
         () => ({ kind: 'combat_diary', rarity: 'Comum', xp: 90 + tier * 35 }),
         () => ({ kind: 'equipment', rarity: 'Comum', equipId: pickFrom(commonEquips.length ? commonEquips : EQUIPMENT_LIST).id })
       ],
       Rara: [
-        () => ({ kind: 'elixir', rarity: 'Rara', berriesBonus: 110 + tier * 40 }),
+        () => ({ kind: 'elixir', rarity: 'Rara', berriesBonus: 75 + tier * 25 }),
         () => ({ kind: 'equipment', rarity: 'Rara', equipId: pickFrom(rareEquips.length ? rareEquips : EQUIPMENT_LIST).id }),
-        () => ({ kind: 'tactical_pouch', rarity: 'Rara', berriesBonus: 80 + tier * 20 }),
-        () => ({ kind: 'log_pose_chart', rarity: 'Rara', berriesBonus: 110 + tier * 25, xp: 75 + tier * 20 }),
+        () => ({ kind: 'tactical_pouch', rarity: 'Rara', berriesBonus: 60 + tier * 15 }),
+        () => ({ kind: 'log_pose_chart', rarity: 'Rara', berriesBonus: 80 + tier * 20, xp: 75 + tier * 20 }),
         ...(moveEligible.length > 0 ? [() => ({ kind: 'move_upgrade', rarity: 'Rara' })] : [])
       ],
       Épica: [
         ...(armEligible.length > 0 ? [() => ({ kind: 'haki_armament', rarity: 'Épica' })] : []),
         ...(obsEligible.length > 0 ? [() => ({ kind: 'haki_observation', rarity: 'Épica' })] : []),
         ...(epicFruits.length > 0 ? [() => ({ kind: 'fruit', rarity: 'Épica', fruitId: pickFrom(epicFruits).id })] : []),
-        ...(moveEligible.length > 0 ? [() => ({ kind: 'move_upgrade', rarity: 'Épica', bonusBerries: 100 })] : [])
+        ...(moveEligible.length > 0 ? [() => ({ kind: 'move_upgrade', rarity: 'Épica', bonusBerries: 70 })] : [])
       ],
       Lendária: [
-        () => ({ kind: 'poneglyph_copy', rarity: 'Lendária', xp: 240 + tier * 40, berriesBonus: 220 + tier * 50 }),
+        () => ({ kind: 'poneglyph_copy', rarity: 'Lendária', xp: 240 + tier * 40, berriesBonus: 150 + tier * 35 }),
         ...(legEquips.length > 0 ? [() => ({ kind: 'equipment', rarity: 'Lendária', equipId: pickFrom(legEquips).id })] : []),
         ...(legFruits.length > 0 ? [() => ({ kind: 'fruit', rarity: 'Lendária', fruitId: pickFrom(legFruits).id })] : [])
       ]
@@ -854,7 +814,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'oculos_atirador', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'oculos_sniper', 36)}</div>
           <h3>Haki da Observação</h3>
           <p>Desperta Kenbunshoku em 1 tripulante: <strong>+14% Esquiva, +10% Crítico e +12% Velocidade</strong>.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'haki_observation' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="haki_observation" ${obsEligible.length === 0 ? 'disabled' : ''}>
@@ -867,7 +827,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'luvas_boxe', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'manoplas_ferro', 36)}</div>
           <h3>Evolução de Técnica</h3>
           <p>Evolui gratuitamente o golpe especial de 1 tripulante para o próximo nível de maestria${opt.bonusBerries ? ` + ${formatBerries(opt.bonusBerries)}` : ''}.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'move_upgrade' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="move_upgrade" ${moveEligible.length === 0 ? 'disabled' : ''}>
@@ -894,9 +854,9 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'log_pose_dourado', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'anel_tesouro', 36)}</div>
           <h3>Baú de Berries Piratas</h3>
-          <p>Saqueie <strong>${formatBerries(opt.berries || 200)}</strong> direto para o cofre do navio.</p>
+          <p>Saqueie <strong>${formatBerries(opt.berries || 150)}</strong> direto para o cofre do navio.</p>
           <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Coletar Berries</button>
         </article>
       `;
@@ -905,9 +865,9 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('consumable', 'carne_gigante', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('consumable', 'carne_osso', 36)}</div>
           <h3>Provisões do Baratie</h3>
-          <p>Receba <strong>2x Carne Gigante</strong> e <strong>1x Sake de Binks</strong> para manter o bando de pé.</p>
+          <p>Receba <strong>2x Carne com Osso</strong> e <strong>1x Saque de Binks</strong> para recuperar o bando.</p>
           <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Guardar Provisões</button>
         </article>
       `;
@@ -916,7 +876,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'chapeu_palha', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'bandana_pirata', 36)}</div>
           <h3>Diário de Combate</h3>
           <p>Estude táticas do East Blue e conceda <strong>+${opt.xp || 120} XP</strong> para toda a tripulação.</p>
           <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Treinar Bando</button>
@@ -929,7 +889,7 @@ export function renderTreasureView(container, run, node, state, actions) {
           <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('consumable', 'bomba_fumaca', 36)}</div>
           <h3>Bolsa Tática de Usopp</h3>
-          <p>Receba <strong>2x Bomba de Fumaça</strong>, <strong>1x Pólvora da Marinha</strong> e <strong>${formatBerries(opt.berriesBonus || 100)}</strong>.</p>
+          <p>Receba <strong>2x Bomba de Fumaça</strong>, <strong>1x Bala de Canhão</strong> e <strong>${formatBerries(opt.berriesBonus || 80)}</strong>.</p>
           <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Pegar Arsenal</button>
         </article>
       `;
@@ -938,9 +898,9 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'mapa_east_blue', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('equipment', 'log_pose', 36)}</div>
           <h3>Carta Náutica Rara</h3>
-          <p>Rota segura que rende <strong>${formatBerries(opt.berriesBonus || 130)}</strong>, <strong>+${opt.xp || 95} XP</strong> e cura <strong>35% HP</strong> dos conscientes.</p>
+          <p>Rota segura que rende <strong>${formatBerries(opt.berriesBonus || 100)}</strong>, <strong>+${opt.xp || 95} XP</strong> e cura <strong>35% HP</strong> dos conscientes.</p>
           <button type="button" class="btn btn-xs btn-gold btn-block" data-tr-instant-idx="${idx}">Usar Carta Náutica</button>
         </article>
       `;
@@ -1010,19 +970,22 @@ export function renderTreasureView(container, run, node, state, actions) {
         }
       } else if (opt.kind === 'fruit') {
         const fruit = FRUITS[opt.fruitId];
-        if (fruit) {
-          run.bag.fruits.push(fruit.id);
+        if (fruit && addFruitToBagUnique(run, fruit.id).ok) {
           playSpecial();
           showToast(`${fruit.name} guardada na bolsa!`, 'success');
+        } else {
+          run.berries += 150;
+          playCoin();
+          showToast('Fruta repetida convertida em +150 Berries!', 'info');
         }
       } else if (opt.kind === 'berries_stash') {
-        const amt = opt.berries || 200;
+        const amt = opt.berries || 150;
         run.berries += amt;
         playCoin();
         showToast(`+${formatBerries(amt)} coletados!`, 'success');
       } else if (opt.kind === 'baratie_rations') {
-        run.bag.consumables.carne_gigante = (run.bag.consumables.carne_gigante || 0) + 2;
-        run.bag.consumables.sake_binks = (run.bag.consumables.sake_binks || 0) + 1;
+        run.bag.consumables.carne_osso = (run.bag.consumables.carne_osso || 0) + 2;
+        run.bag.consumables.saque_binks = (run.bag.consumables.saque_binks || 0) + 1;
         playHeal();
         showToast('Provisões do Baratie adicionadas à bolsa!', 'success');
       } else if (opt.kind === 'combat_diary') {
@@ -1032,8 +995,8 @@ export function renderTreasureView(container, run, node, state, actions) {
         showToast(`+${xp} XP concedidos a toda a tripulação!`, 'success');
       } else if (opt.kind === 'tactical_pouch') {
         run.bag.consumables.bomba_fumaca = (run.bag.consumables.bomba_fumaca || 0) + 2;
-        run.bag.consumables.polvora_marinha = (run.bag.consumables.polvora_marinha || 0) + 1;
-        run.berries += opt.berriesBonus || 100;
+        run.bag.consumables.bala_canhao = (run.bag.consumables.bala_canhao || 0) + 1;
+        run.berries += opt.berriesBonus || 80;
         playCoin();
         showToast('Bolsa Tática de Usopp obtida!', 'success');
       } else if (opt.kind === 'log_pose_chart') {

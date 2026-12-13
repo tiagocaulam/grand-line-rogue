@@ -4931,3 +4931,180 @@ button {
   color: #c7ddfa;
   font-style: italic;
 }
+
+
+/* ===== V4: WANTED Arte Completa, Foto do Bando Corpo Completo, Venda na Taverna e Itens Automáticos ===== */
+.wanted-frame {
+  overflow: hidden;
+}
+
+.wanted-portrait {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.crew-group-stage {
+  width: 100%;
+  min-height: 205px;
+  padding: 14px 12px 6px;
+  background-size: cover;
+  background-position: center;
+  border-color: var(--border-gold);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+
+.group-stage-badge {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  background: rgba(8, 19, 36, 0.86);
+  border: 1px solid var(--border-gold);
+  color: #ffe38e;
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  z-index: 30;
+}
+
+.group-stage-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-top: 26px;
+  min-height: 165px;
+}
+
+.group-stage-slot {
+  flex: 0 1 128px;
+  min-width: 58px;
+  height: 158px;
+  margin: 0 -18px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  transform-origin: bottom center;
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.72));
+}
+
+.group-stage-slot.is-captain {
+  filter: drop-shadow(0 8px 14px rgba(255, 211, 78, 0.35));
+}
+
+.group-stage-sprite {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+}
+
+.victory-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+/* Aba Vender na Taverna */
+.sell-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sell-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+}
+
+.sell-item-card {
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sell-item-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.sell-item-left strong {
+  display: block;
+  font-size: 0.86rem;
+  color: #ffffff;
+}
+
+.sell-item-left span {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+/* Itens Táticos Automáticos em Batalha */
+.battle-auto-items-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.auto-item-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #10243e;
+  border: 1px solid #3c6294;
+  color: #dbeafe;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.auto-item-pill.is-fired {
+  background: #173a2c;
+  border-color: #3ec884;
+  color: #b7ffda;
+}
+
+.result-move-tag {
+  background: #47206e;
+  border: 1px solid #a855f7;
+  color: #f3e8ff;
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .crew-group-stage {
+    min-height: 168px;
+  }
+
+  .group-stage-row {
+    min-height: 132px;
+  }
+
+  .group-stage-slot {
+    height: 126px;
+    margin: 0 -14px;
+  }
+
+  .sell-grid {
+    grid-template-columns: 1fr;
+  }
+}

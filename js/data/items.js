@@ -393,9 +393,10 @@ export const CONSUMABLES = {
     rarity: 'Comum',
     price: 90,
     iconKind: 'meat',
-    usableInBattle: true,
+    usableInBattle: false,
     usableOutOfBattle: true,
-    shortEffect: 'Recupera 60% do HP máximo de um tripulante.',
+    shopEligible: true,
+    shortEffect: 'Recupera 60% do HP máximo de um tripulante (uso fora de batalha).',
     description: 'Um pernil assado suculento, o combustível favorito de qualquer pirata faminto após uma luta intensa.',
     effect: {
       healPct: 0.60,
@@ -409,14 +410,13 @@ export const CONSUMABLES = {
     rarity: 'Rara',
     price: 170,
     iconKind: 'sake',
-    usableInBattle: true,
+    usableInBattle: false,
     usableOutOfBattle: true,
-    shortEffect: 'Cura 35% do HP da tripulação e concede +15% ATQ por 3 turnos.',
+    shopEligible: true,
+    shortEffect: 'Cura 35% do HP de toda a tripulação consciente fora de combate.',
     description: 'Bebida lendária cantada nas tavernas dos quatro mares. Aquece o coração e eleva a moral do bando inteiro.',
     effect: {
       healPct: 0.35,
-      tempAtkPct: 0.15,
-      duration: 3,
       target: 'party'
     }
   },
@@ -427,9 +427,10 @@ export const CONSUMABLES = {
     rarity: 'Comum',
     price: 130,
     iconKind: 'tangerine',
-    usableInBattle: true,
+    usableInBattle: false,
     usableOutOfBattle: true,
-    shortEffect: 'Cura 40% do HP de toda a tripulação e remove efeitos negativos.',
+    shopEligible: true,
+    shortEffect: 'Cura 40% do HP de toda a tripulação consciente fora de combate.',
     description: 'Frutas cítricas colhidas no pomar da Vila Cocoyashi, ricas em vitaminas contra escorbuto e exaustão.',
     effect: {
       healPct: 0.40,
@@ -444,14 +445,37 @@ export const CONSUMABLES = {
     rarity: 'Comum',
     price: 120,
     iconKind: 'cannonball',
-    usableInBattle: true,
+    usableInBattle: false,
     usableOutOfBattle: false,
-    shortEffect: 'Causa 45 de dano explosivo em todos os inimigos na batalha.',
-    description: 'Projétil pesado de ferro fundido com pavio curto, ideal para abrir brechas em formações inimigas.',
+    autoBattle: true,
+    shopEligible: true,
+    shortEffect: 'Disparo automático no início de lutas Elite, Chefe ou contra 3+ inimigos: dano explosivo em área.',
+    description: 'Projétil pesado de ferro fundido preparado no convés para abrir fogo automático no início dos grandes confrontos.',
     effect: {
+      autoTrigger: 'opening',
       battleDamage: 45,
       dmgKind: 'explosive',
       target: 'enemies'
+    }
+  },
+  bomba_fumaca: {
+    id: 'bomba_fumaca',
+    name: 'Bomba de Fumaça',
+    kind: 'consumable',
+    rarity: 'Comum',
+    price: 110,
+    iconKind: 'smoke',
+    usableInBattle: false,
+    usableOutOfBattle: false,
+    autoBattle: true,
+    shopEligible: true,
+    shortEffect: 'Dispara automaticamente quando um aliado cai abaixo de 45% HP: +30% Esquiva por 2 turnos.',
+    description: 'Granada tática carregada pelo bando que explode em cortina de fumaça protetora ao menor sinal de perigo.',
+    effect: {
+      autoTrigger: 'low_hp',
+      evasionBonus: 0.30,
+      duration: 2,
+      target: 'party'
     }
   },
   pilula_rumble: {
@@ -461,11 +485,14 @@ export const CONSUMABLES = {
     rarity: 'Rara',
     price: 220,
     iconKind: 'pill',
-    usableInBattle: true,
+    usableInBattle: false,
     usableOutOfBattle: false,
-    shortEffect: '+30% ATQ, +30% VEL e +20% DEF para um aliado por 3 turnos.',
-    description: 'Fórmula amarela desenvolvida por Tony Tony Chopper que distorce o comprimento de onda das transformações de batalha.',
+    autoBattle: true,
+    shopEligible: true,
+    shortEffect: 'Ativação automática contra Elite ou Chefe: +30% ATQ, +20% DEF e +30% VEL por 3 turnos no maior atacante.',
+    description: 'Fórmula amarela desenvolvida por Tony Tony Chopper que potencializa automaticamente o aliado de maior ataque em lutas difíceis.',
     effect: {
+      autoTrigger: 'tough_battle',
       tempAtkPct: 0.30,
       tempDefPct: 0.20,
       tempSpdPct: 0.30,
@@ -480,13 +507,65 @@ export const CONSUMABLES = {
     rarity: 'Rara',
     price: 220,
     iconKind: 'elixir',
-    usableInBattle: true,
+    usableInBattle: false,
     usableOutOfBattle: true,
+    shopEligible: true,
     shortEffect: 'Reanima um tripulante desmaiado com 65% do HP máximo (ou cura 65% se estiver de pé).',
-    description: 'Tônico medicinal raro da Ilha de Drum preparado para levantar companheiros caídos em batalhas intensas.',
+    description: 'Tônico medicinal raro da Ilha de Drum preparado para levantar companheiros caídos fora de combate.',
     effect: {
       revive: true,
       healPct: 0.65,
+      target: 'ally'
+    }
+  },
+  pergaminho_tecnica: {
+    id: 'pergaminho_tecnica',
+    name: 'Pergaminho de Técnica',
+    kind: 'consumable',
+    rarity: 'Rara',
+    price: 260,
+    iconKind: 'scroll',
+    usableInBattle: false,
+    usableOutOfBattle: true,
+    shopEligible: false,
+    shortEffect: 'Evolui em 1 estágio a técnica especial de um tripulante (uso na Bolsa).',
+    description: 'Anotações de combate obtidas em duelos e tesouros que permitem aperfeiçoar o golpe especial de um aliado.',
+    effect: {
+      upgradeMove: true,
+      target: 'ally'
+    }
+  },
+  manual_armamento: {
+    id: 'manual_armamento',
+    name: 'Manual de Armamento',
+    kind: 'consumable',
+    rarity: 'Épica',
+    price: 340,
+    iconKind: 'haki',
+    usableInBattle: false,
+    usableOutOfBattle: true,
+    shopEligible: false,
+    shortEffect: 'Ensina Haki do Armamento a um tripulante (+14% ATQ, +10% DEF e perfura Logia).',
+    description: 'Tratado raro sobre Busoshoku Haki que desperta o revestimento invisível nos punhos e lâminas de um aliado.',
+    effect: {
+      learnHaki: 'armament',
+      target: 'ally'
+    }
+  },
+  manual_observacao: {
+    id: 'manual_observacao',
+    name: 'Manual de Observação',
+    kind: 'consumable',
+    rarity: 'Épica',
+    price: 340,
+    iconKind: 'goggles',
+    usableInBattle: false,
+    usableOutOfBattle: true,
+    shopEligible: false,
+    shortEffect: 'Ensina Haki da Observação a um tripulante (+14% ESQ, +10% CRIT e +12% VEL).',
+    description: 'Registro de treinamento sensorial Kenbunshoku que aguça os reflexos e a leitura dos golpes inimigos.',
+    effect: {
+      learnHaki: 'observation',
       target: 'ally'
     }
   }

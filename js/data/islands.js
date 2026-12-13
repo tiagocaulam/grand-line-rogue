@@ -22,14 +22,14 @@ export const ISLANDS = {
       ['marine_sword', 'marine_gun'],
       ['marine_fist', 'marine_gun'],
       ['mountain_bandit', 'higuma'],
-      ['marine_fist', 'marine_fist', 'marine_sword']
+      ['marine_fist', 'marine_sword', 'marine_gun']
     ],
     eliteEncounters: [
-      ['alvida_iron', 'mountain_bandit'],
+      ['alvida_iron', 'mountain_bandit', 'mountain_bandit'],
       ['helmeppo', 'marine_sword', 'marine_gun']
     ],
-    bossEncounter: ['morgan', 'marine_sword'],
-    recruitPoolIds: ['nami', 'coby', 'yosaku', 'johnny', 'gaimon', 'fullbody_ally', 'helmeppo_ally', 'higuma_ally'],
+    bossEncounter: ['morgan', 'marine_sword', 'marine_gun'],
+    recruitPoolIds: ['nami', 'coby', 'yosaku', 'johnny', 'gaimon', 'fullbody_ally', 'helmeppo_ally', 'higuma_ally', 'alvida_smooth'],
     shopTier: 1
   },
   orange_town: {
@@ -43,17 +43,17 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.orange_town,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['buggy_cannoneer', 'buggy_thug'],
-      ['buggy_thug', 'buggy_bearded'],
-      ['buggy_cannoneer', 'buggy_bearded'],
-      ['buggy_thug', 'buggy_thug', 'buggy_cannoneer']
+      ['buggy_cannoneer', 'buggy_thug', 'buggy_bearded'],
+      ['buggy_thug', 'buggy_bearded', 'buggy_thug'],
+      ['buggy_cannoneer', 'buggy_thug', 'buggy_bearded', 'buggy_thug'],
+      ['marine_fist', 'marine_sword', 'marine_gun', 'marine_fist']
     ],
     eliteEncounters: [
-      ['mohji_richie', 'buggy_thug'],
-      ['cabaji', 'buggy_bearded']
+      ['mohji_richie', 'buggy_thug', 'buggy_cannoneer'],
+      ['cabaji', 'buggy_bearded', 'buggy_thug']
     ],
-    bossEncounter: ['buggy', 'cabaji'],
-    recruitPoolIds: ['nami', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'patty', 'carne', 'alvida_smooth', 'mohji_ally', 'cabaji_ally', 'smoker_ally'],
+    bossEncounter: ['buggy', 'buggy_cannoneer', 'buggy_thug', 'buggy_bearded'],
+    recruitPoolIds: ['nami', 'usopp', 'chopper', 'zeff', 'gin', 'patty', 'carne', 'alvida_smooth', 'mohji_ally', 'cabaji_ally', 'helmeppo_ally', 'higuma_ally'],
     shopTier: 2
   },
   syrup_village: {
@@ -67,17 +67,17 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.syrup_village,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['blackcat_fist', 'blackcat_saber'],
-      ['blackcat_saber', 'blackcat_gun'],
-      ['blackcat_halberd', 'blackcat_gun'],
-      ['blackcat_fist', 'blackcat_halberd', 'blackcat_saber']
+      ['blackcat_fist', 'blackcat_saber', 'blackcat_gun'],
+      ['blackcat_saber', 'blackcat_halberd', 'blackcat_gun', 'blackcat_fist'],
+      ['blackcat_halberd', 'blackcat_gun', 'blackcat_fist', 'blackcat_saber', 'blackcat_fist'],
+      ['buggy_bearded', 'buggy_cannoneer', 'blackcat_saber', 'blackcat_gun']
     ],
     eliteEncounters: [
-      ['siam', 'butchie'],
-      ['django', 'blackcat_halberd', 'blackcat_gun']
+      ['siam', 'butchie', 'blackcat_fist', 'blackcat_gun'],
+      ['django', 'blackcat_halberd', 'blackcat_saber', 'blackcat_gun']
     ],
-    bossEncounter: ['kuro', 'django'],
-    recruitPoolIds: ['usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'alvida_smooth', 'patty', 'carne', 'smoker_ally', 'django_ally', 'pearl_ally'],
+    bossEncounter: ['kuro', 'blackcat_saber', 'blackcat_halberd', 'blackcat_gun'],
+    recruitPoolIds: ['usopp', 'chopper', 'zeff', 'gin', 'alvida_smooth', 'patty', 'carne', 'django_ally', 'mohji_ally', 'cabaji_ally'],
     shopTier: 3
   },
   baratie: {
@@ -91,16 +91,16 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.baratie,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['krieg_fighter', 'krieg_slasher'],
-      ['krieg_slasher', 'krieg_shooter'],
-      ['krieg_striker', 'krieg_shooter'],
-      ['krieg_fighter', 'krieg_striker', 'krieg_slasher']
+      ['krieg_fighter', 'krieg_slasher', 'krieg_shooter'],
+      ['krieg_slasher', 'krieg_shooter', 'krieg_striker'],
+      ['krieg_striker', 'krieg_shooter', 'krieg_fighter', 'krieg_slasher'],
+      ['krieg_fighter', 'krieg_striker', 'krieg_slasher', 'krieg_shooter']
     ],
     eliteEncounters: [
-      ['pearl', 'krieg_fighter'],
-      ['gin_enemy', 'krieg_slasher', 'krieg_shooter']
+      ['pearl', 'krieg_fighter', 'krieg_slasher'],
+      ['gin_enemy', 'krieg_slasher', 'krieg_shooter', 'krieg_striker']
     ],
-    bossEncounter: ['don_krieg', 'gin_enemy'],
+    bossEncounter: ['don_krieg', 'krieg_fighter', 'krieg_slasher', 'krieg_shooter'],
     recruitPoolIds: ['sanji', 'zeff', 'patty', 'carne', 'gin', 'pearl_ally', 'usopp', 'chopper', 'tashigi', 'smoker_ally', 'django_ally', 'yosaku', 'johnny'],
     shopTier: 4
   },
@@ -115,18 +115,18 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.arlong_park,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['fishman_karate', 'fishman_sword'],
-      ['fishman_sword', 'fishman_pistol'],
-      ['fishman_spear', 'fishman_pistol'],
-      ['fishman_karate', 'fishman_spear', 'fishman_sword'],
-      ['nezumi', 'fishman_pistol']
+      ['fishman_karate', 'fishman_sword', 'fishman_pistol'],
+      ['fishman_sword', 'fishman_pistol', 'fishman_spear'],
+      ['fishman_spear', 'fishman_pistol', 'fishman_karate', 'fishman_sword'],
+      ['fishman_karate', 'fishman_spear', 'fishman_sword', 'fishman_pistol'],
+      ['nezumi', 'fishman_pistol', 'fishman_karate']
     ],
     eliteEncounters: [
-      ['kuroobi', 'fishman_karate'],
-      ['choo', 'fishman_pistol', 'fishman_spear'],
-      ['hatchan', 'fishman_sword']
+      ['kuroobi', 'fishman_karate', 'fishman_spear'],
+      ['choo', 'fishman_pistol', 'fishman_spear', 'fishman_sword'],
+      ['hatchan', 'fishman_sword', 'fishman_karate']
     ],
-    bossEncounter: ['arlong', 'hatchan'],
+    bossEncounter: ['arlong', 'fishman_karate', 'fishman_sword', 'fishman_spear', 'fishman_pistol'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'yosaku', 'johnny'],
     shopTier: 5
   },
@@ -141,16 +141,15 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.loguetown,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['navy_knuckle', 'navy_saber'],
-      ['navy_saber', 'navy_pistol'],
-      ['navy_halberd', 'navy_cannon'],
-      ['navy_knuckle', 'navy_halberd', 'navy_pistol']
+      ['navy_knuckle', 'navy_saber', 'navy_pistol'],
+      ['navy_saber', 'navy_pistol', 'navy_cannon'],
+      ['navy_halberd', 'navy_cannon', 'navy_knuckle', 'navy_saber'],
+      ['navy_knuckle', 'navy_halberd', 'navy_pistol', 'navy_cannon', 'navy_saber']
     ],
     eliteEncounters: [
-      ['tashigi_enemy', 'navy_saber'],
-      ['tashigi_enemy', 'navy_pistol', 'navy_cannon']
+      ['tashigi_enemy', 'navy_saber', 'navy_pistol', 'navy_cannon']
     ],
-    bossEncounter: ['smoker_enemy', 'tashigi_enemy'],
+    bossEncounter: ['smoker_enemy', 'navy_knuckle', 'navy_saber', 'navy_halberd', 'navy_pistol'],
     recruitPoolIds: ['sanji', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'mohji_ally', 'alvida_smooth', 'fullbody_ally'],
     shopTier: 6
   },
@@ -165,16 +164,16 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.whisky_peak,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['bw_millions_knuckle', 'bw_millions_saber'],
-      ['bw_millions_saber', 'bw_millions_pistol'],
-      ['bw_millions_polearm', 'bw_millions_pistol'],
-      ['bw_millions_knuckle', 'bw_millions_polearm', 'bw_millions_saber']
+      ['bw_millions_knuckle', 'bw_millions_saber', 'bw_millions_pistol'],
+      ['bw_millions_saber', 'bw_millions_pistol', 'bw_millions_polearm'],
+      ['bw_millions_polearm', 'bw_millions_pistol', 'bw_millions_knuckle', 'bw_millions_saber'],
+      ['bw_millions_knuckle', 'bw_millions_polearm', 'bw_millions_saber', 'bw_millions_pistol', 'bw_millions_knuckle']
     ],
     eliteEncounters: [
-      ['mr9', 'bw_millions_knuckle'],
-      ['mr8', 'bw_millions_pistol', 'bw_millions_saber']
+      ['mr9', 'bw_millions_knuckle', 'bw_millions_saber'],
+      ['mr8', 'bw_millions_pistol', 'bw_millions_saber', 'bw_millions_polearm']
     ],
-    bossEncounter: ['mr5', 'miss_valentine'],
+    bossEncounter: ['mr5', 'miss_valentine', 'bw_millions_knuckle', 'bw_millions_saber'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'zeff', 'alvida_smooth'],
     shopTier: 7
   },
@@ -183,22 +182,22 @@ export const ISLANDS = {
     order: 8,
     name: 'Little Garden',
     subtitle: 'Ilha Pré-Histórica dos Gigantes',
-    description: 'Selva jurássica onde os gigantes Dorry e Brogy duelam há 100 anos — e Mr. 3 prepara sua armadilha de cera.',
+    description: 'Selva jurássica onde os gigantes Dorry e Brogy duelam há 100 anos, enquanto Mr. 3 prepara sua armadilha de cera.',
     levelRange: [16, 19],
     bossId: 'mr3',
     mapBg: PIXEL_MAPS.little_garden,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['bw_billions_knuckle', 'bw_billions_saber'],
-      ['bw_billions_saber', 'bw_billions_pistol'],
-      ['bw_billions_halberd', 'bw_billions_pistol'],
-      ['bw_billions_knuckle', 'bw_billions_halberd', 'bw_billions_saber']
+      ['bw_billions_knuckle', 'bw_billions_saber', 'bw_billions_pistol'],
+      ['bw_billions_saber', 'bw_billions_pistol', 'bw_billions_halberd'],
+      ['bw_billions_halberd', 'bw_billions_pistol', 'bw_billions_knuckle', 'bw_billions_saber'],
+      ['bw_billions_knuckle', 'bw_billions_halberd', 'bw_billions_saber', 'bw_billions_pistol', 'bw_billions_knuckle']
     ],
     eliteEncounters: [
-      ['dorry_enemy'],
-      ['miss_goldenweek', 'bw_billions_knuckle', 'bw_billions_pistol']
+      ['dorry_enemy', 'bw_billions_knuckle', 'bw_billions_pistol'],
+      ['bw_billions_halberd', 'bw_billions_knuckle', 'bw_billions_pistol', 'bw_billions_saber']
     ],
-    bossEncounter: ['mr3', 'miss_goldenweek'],
+    bossEncounter: ['mr3', 'miss_goldenweek', 'bw_billions_knuckle', 'bw_billions_saber', 'bw_billions_pistol'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'yosaku', 'johnny'],
     shopTier: 8
   },
@@ -213,16 +212,16 @@ export const ISLANDS = {
     mapBg: PIXEL_MAPS.drum_island,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['drum_soldier_saber', 'drum_soldier_halberd'],
-      ['drum_soldier_saber', 'drum_soldier_pistol'],
-      ['drum_soldier_halberd', 'drum_soldier_cannon'],
-      ['drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol']
+      ['drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol'],
+      ['drum_soldier_saber', 'drum_soldier_pistol', 'drum_soldier_cannon'],
+      ['drum_soldier_halberd', 'drum_soldier_cannon', 'drum_soldier_saber', 'drum_soldier_pistol'],
+      ['drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol', 'drum_soldier_cannon', 'drum_soldier_saber']
     ],
     eliteEncounters: [
-      ['chess', 'kuromarimo'],
-      ['chessmarimo', 'drum_soldier_pistol']
+      ['kuromarimo', 'drum_soldier_saber', 'drum_soldier_halberd'],
+      ['chessmarimo', 'drum_soldier_pistol', 'drum_soldier_cannon']
     ],
-    bossEncounter: ['wapol', 'chess'],
+    bossEncounter: ['wapol', 'chess', 'drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'patty', 'carne'],
     shopTier: 9
   },
@@ -231,22 +230,22 @@ export const ISLANDS = {
     order: 10,
     name: 'Alabasta',
     subtitle: 'O Reino do Deserto e a Utopia de Crocodile',
-    description: 'A guerra civil arde em Alubarna. Mr. 0 — Sir Crocodile — está prestes a tomar o reino e o segredo de Pluton.',
+    description: 'A guerra civil arde em Alubarna. Mr. 0 (Sir Crocodile) está prestes a tomar o reino e o segredo de Pluton.',
     levelRange: [20, 23],
     bossId: 'crocodile',
     mapBg: PIXEL_MAPS.alabasta,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
-      ['bw_knuckle_alabasta', 'bw_saber_alabasta'],
-      ['bw_saber_alabasta', 'bw_pistol_alabasta'],
-      ['bw_bazooka', 'bw_polearm'],
-      ['bw_knuckle_alabasta', 'bw_polearm', 'bw_pistol_alabasta']
+      ['bw_knuckle_alabasta', 'bw_saber_alabasta', 'bw_pistol_alabasta'],
+      ['bw_saber_alabasta', 'bw_pistol_alabasta', 'bw_polearm'],
+      ['bw_bazooka', 'bw_polearm', 'bw_knuckle_alabasta', 'bw_saber_alabasta'],
+      ['bw_knuckle_alabasta', 'bw_polearm', 'bw_pistol_alabasta', 'bw_bazooka', 'bw_saber_alabasta']
     ],
     eliteEncounters: [
-      ['mr2', 'bw_saber_alabasta'],
-      ['miss_all_sunday', 'bw_bazooka', 'bw_pistol_alabasta']
+      ['mr2', 'bw_saber_alabasta', 'bw_pistol_alabasta', 'bw_polearm'],
+      ['bw_bazooka', 'bw_pistol_alabasta', 'bw_knuckle_alabasta', 'bw_polearm']
     ],
-    bossEncounter: ['crocodile', 'miss_all_sunday'],
+    bossEncounter: ['crocodile', 'miss_all_sunday', 'bw_knuckle_alabasta', 'bw_saber_alabasta', 'bw_pistol_alabasta'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'cabaji_ally', 'mohji_ally'],
     shopTier: 10
   }

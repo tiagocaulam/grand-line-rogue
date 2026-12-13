@@ -115,16 +115,67 @@ function assignLayerTypes(layer, count, rng) {
   return types;
 }
 
-function buildPayload(type, island, rng, layer = 2) {
+function isNamedEnemy(enemyId) {
+  const tpl = ENEMY_POOL[enemyId];
+  return Boolean(tpl && tpl.isGeneric === false);
+}
+
+function getGenericPoolForIsland(island) {
+  const genericIds = new Set();
+  for (const list of [island.earlyEncounters || [], island.commonEncounters || []]) {
+    for (const enc of list) {
+      for (const eid of enc) {
+        if (!isNamedEnemy(eid)) genericIds.add(eid);
+      }
+    }
+  }
+  const arr = [...genericIds];
+  return arr.length > 0 ? arr : ['marine_fist', 'marine_sword', 'marine_gun'];
+}
+
+function pickUniqueEncounter(pool, usedNamedEnemies, island, tier, layer, rng) {
+  const candidates = (pool || []).filter((enc) =>
+    enc.every((eid) => !isNamedEnemy(eid) || !usedNamedEnemies.has(eid))
+  );
+
+  let chosen = null;
+  if (candidates.length > 0) {
+    let ordered = candidates;
+    if (tier === 'common' && (island.order || 1) >= 2 && layer >= 3) {
+      const larger = candidates.filter((enc) => enc.length >= 3);
+      if (larger.length > 0) ordered = larger;
+    }
+    chosen = [...(pickRandom(ordered, rng) || ordered[0])];
+  } else {
+    // Fallback com capangas genéricos da ilha (garante no máximo 1 aparição por inimigo nomeado no mapa)
+    const generics = getGenericPoolForIsland(island);
+    const targetCount = tier === 'elite'
+      ? Math.min(5, (island.order || 1) + 2)
+      : Math.min(5, (island.order || 1) + 1);
+    chosen = [];
+    for (let k = 0; k < targetCount; k += 1) {
+      chosen.push(pickRandom(generics, rng) || generics[0]);
+    }
+  }
+
+  for (const eid of chosen) {
+    if (isNamedEnemy(eid)) {
+      usedNamedEnemies.add(eid);
+    }
+  }
+  return chosen;
+}
+
+function buildPayload(type, island, rng, layer = 2, usedNamedEnemies = new Set()) {
   if (type === 'battle') {
     const useEarly = layer === 1 && Array.isArray(island.earlyEncounters) && island.earlyEncounters.length > 0;
     const pool = useEarly ? island.earlyEncounters : island.commonEncounters;
-    const pick = pickRandom(pool, rng) || ['marine_fist'];
-    return { enemyIds: [...pick], tier: 'common' };
+    const enemyIds = pickUniqueEncounter(pool, usedNamedEnemies, island, 'common', layer, rng);
+    return { enemyIds, tier: 'common' };
   }
   if (type === 'elite') {
-    const pick = pickRandom(island.eliteEncounters, rng) || ['alvida_iron'];
-    return { enemyIds: [...pick], tier: 'elite' };
+    const enemyIds = pickUniqueEncounter(island.eliteEncounters, usedNamedEnemies, island, 'elite', layer, rng);
+    return { enemyIds, tier: 'elite' };
   }
   if (type === 'boss') {
     const bossData = ENEMY_POOL[island.bossId];
@@ -232,6 +283,10 @@ export function generateIslandMap(islandIndex = 0, rng = Math.random) {
   const layers = [];
   const nodes = [];
   const nodeById = {};
+  const usedNamedEnemies = new Set();
+  for (const eid of island.bossEncounter || []) {
+    if (isNamedEnemy(eid)) usedNamedEnemies.add(eid);
+  }
 
   for (let layer = 0; layer <= 6; layer += 1) {
     let count = 1;
@@ -266,7 +321,7 @@ export function generateIslandMap(islandIndex = 0, rng = Math.random) {
         completed: layer === 0,
         nextIds: [],
         prevIds: [],
-        payload: buildPayload(type, island, rng, layer)
+        payload: buildPayload(type, island, rng, layer, usedNamedEnemies)
       };
 
       layerNodes.push(node);

@@ -20,11 +20,11 @@ function e(id, name, shortName, optcId, type, island, tier, basic, special, quot
   const tm = TIER_MULT[tier];
   const ty = TYPE_MOD[type];
   const base = {
-    hp: 60 + 15.5 * island,
-    atk: 13 + 2.6 * island,
-    def: 9 + 2 * island,
-    spd: 12 + 1.5 * island,
-    wil: 10 + 1.5 * island
+    hp: 53 + 12.6 * island,
+    atk: 11.4 + 2.12 * island,
+    def: 8.2 + 1.72 * island,
+    spd: 11.5 + 1.32 * island,
+    wil: 9.5 + 1.38 * island
   };
   const baseStats = {};
   const growth = {};
@@ -44,14 +44,15 @@ function e(id, name, shortName, optcId, type, island, tier, basic, special, quot
     type,
     island,
     tier,
+    isGeneric: tier === 'common',
     isElite: tier === 'elite',
     isBoss: tier === 'boss',
     baseStats,
     growth,
     basicMove: { name: basic[0], dmgKind: basic[1], power: basic[2] || 1.05 },
     specialMove,
-    rewardBerries: Math.round((20 + 20 * island) * tm.rew),
-    rewardXp: Math.round((12 + 12 * island) * tm.rew),
+    rewardBerries: Math.round((18 + 16 * island) * tm.rew),
+    rewardXp: Math.round((14 + 13 * island) * tm.rew),
     rewardBounty: bounty || Math.round(50000 * island * tm.rew),
     quote,
     ...extra
@@ -66,7 +67,7 @@ const LIST = [
   e('navy_pistol', 'Marinheiro Atirador de Loguetown', 'Atirador Naval', 187, 'PSY', 6, 'common', ['Tiro de Rifle', 'pierce'], ['Fuzilamento em Linha', 'pierce', 1.46, 'all'], 'Fogo à vontade!'),
   e('navy_cannon', 'Artilheiro Naval de Loguetown', 'Canhão Naval', 188, 'INT', 6, 'common', ['Bala de Canhão', 'explosive'], ['Bombardeio do Porto', 'explosive', 1.42, 'all', 'burn', 0.3], 'Afundem o navio deles!'),
   e('tashigi_enemy', 'Tashigi, Sargento-Mor', 'Tashigi', 68, 'DEX', 6, 'elite', ['Shigure: Corte Preciso', 'slash'], ['Caça às Meitō', 'slash', 1.7, 'single', 'bleed', 0.45], 'Uma espada como essa não pertence a um pirata!'),
-  e('smoker_enemy', 'Smoker, o Caçador Branco', 'Smoker', 70, 'INT', 6, 'boss', ['White Blow', 'impact', 1.1], ['White Launcher', 'impact', 1.64, 'all', 'slow', 0.5], 'Você não sai de Loguetown, Chapéu de Palha!', 30000000),
+  e('smoker_enemy', 'Smoker, o Caçador Branco', 'Smoker', 70, 'INT', 6, 'boss', ['White Blow', 'impact', 1.1], ['White Launcher', 'impact', 1.64, 'all', 'slow', 0.5], 'Você não sai de Loguetown, Chapéu de Palha!', 30000000, { nativeFruitId: 'moku_moku' }),
 
   // Ilha 7: Whisky Peak
   e('bw_millions_knuckle', 'Caçador de Recompensas Millions', 'Millions Lutador', 237, 'STR', 7, 'common', ['Soco de Boas-Vindas', 'impact'], ['Emboscada Noturna', 'impact', 1.52, 'single', 'stun', 0.25], 'Bem-vindos à Montanha do Uísque!'),

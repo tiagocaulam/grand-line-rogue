@@ -113,6 +113,10 @@ function itemBadgeSvg(iconKind) {
       return `<svg ${base}><circle cx="12" cy="12" r="6.5" fill="#facc15" stroke="#fef08a" stroke-width="1.8"/><path d="M7.5 12h9" stroke="#854d0e" stroke-width="1.6"/><circle cx="10" cy="9.5" r="1.1" fill="#ffffff" fill-opacity="0.7"/></svg>`;
     case 'elixir':
       return `<svg ${base}><path d="M9 4h6v3l3 5v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-6l3-5V4z" fill="#10b981" stroke="#a7f3d0" stroke-width="1.7"/><path d="M12 11v5M9.5 13.5h5" stroke="#ffffff" stroke-width="2"/><rect x="9" y="3" width="6" height="2" rx="1" fill="#f5c542"/></svg>`;
+    case 'scroll':
+      return `<svg ${base}><rect x="6" y="5" width="12" height="14" rx="2" fill="#fef3c7" stroke="#d97706" stroke-width="1.8"/><rect x="4" y="4" width="16" height="3" rx="1.5" fill="#b45309"/><rect x="4" y="17" width="16" height="3" rx="1.5" fill="#b45309"/><path d="M9 10h6M9 13.5h4" stroke="#92400e" stroke-width="1.8"/></svg>`;
+    case 'smoke':
+      return `<svg ${base}><circle cx="12" cy="14" r="5.5" fill="#475569" stroke="#cbd5e1" stroke-width="1.7"/><path d="M10 8c0-2 2-3.5 4-3.5M14 7c1.5 0 3 1 3 2.5" stroke="#e2e8f0" stroke-width="1.8"/><circle cx="12" cy="14" r="2" fill="#94a3b8"/></svg>`;
     default:
       return `<svg ${base}><circle cx="12" cy="12" r="7" fill="#334155" stroke="#93c5fd" stroke-width="1.8"/></svg>`;
   }
@@ -510,9 +514,25 @@ function shuffleCopy(arr) {
   return copy;
 }
 
-export function ensureShopStock(node, island) {
+export function ensureShopStock(node, island, run = null) {
   if (!node.payload) node.payload = {};
-  if (node.payload.shopStock) return node.payload.shopStock;
+  const ownedFruits = new Set();
+  for (const fid of run?.bag?.fruits || []) {
+    if (fid) ownedFruits.add(fid);
+  }
+  for (const m of [...(run?.crew || []), ...(run?.bench || [])]) {
+    if (m?.fruitId) ownedFruits.add(m.fruitId);
+  }
+
+  if (node.payload.shopStock) {
+    // Filtra frutas ja adquiridas pelo jogador caso tenha revisitado a loja
+    if (run && Array.isArray(node.payload.shopStock.fruits)) {
+      node.payload.shopStock.fruits = node.payload.shopStock.fruits.filter(
+        (entry) => entry.bought || !ownedFruits.has(entry.id)
+      );
+    }
+    return node.payload.shopStock;
+  }
 
   const tier = island?.shopTier || node.payload.shopTier || 1;
   const eligibleEquips = EQUIPMENT_LIST.filter((eq) => {
@@ -526,7 +546,8 @@ export function ensureShopStock(node, island) {
     bought: false
   }));
 
-  const chosenConsumables = shuffleCopy(CONSUMABLE_LIST).slice(0, 3).map((c) => ({
+  const shopConsumables = CONSUMABLE_LIST.filter((c) => c.shopEligible !== false);
+  const chosenConsumables = shuffleCopy(shopConsumables).slice(0, 3).map((c) => ({
     id: c.id,
     kind: 'consumable',
     price: c.price,
@@ -535,6 +556,7 @@ export function ensureShopStock(node, island) {
 
   const eligibleFruits = FRUIT_LIST.filter((f) => {
     if (!f.shopEligible) return false;
+    if (ownedFruits.has(f.id)) return false;
     if (tier === 1) return f.rarity !== 'Lendária';
     return true;
   });

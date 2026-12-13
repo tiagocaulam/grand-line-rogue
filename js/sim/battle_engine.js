@@ -6,7 +6,9 @@ import {
   computeCharacterStats,
   computeCrewSynergies,
   getMemberActiveSpecial,
-  grantXpToCrew
+  grantXpToCrew,
+  getOwnedFruitIds,
+  addFruitToBagUnique
 } from '../core/state.js';
 
 const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
@@ -119,9 +121,11 @@ function buildCombatantFromAlly(member, synergies, run = null) {
     specialMove: getMemberActiveSpecial(member),
     images: tpl?.images || null,
     statuses: {},
+    damageDealt: 0,
     tempAtkBonus: 0,
     tempDefBonus: 0,
     tempSpdBonus: 0,
+    tempEvasionBonus: 0,
     tempBuffTurns: 0
   };
 }
@@ -202,9 +206,11 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     rewardXp: Math.round((tpl.rewardXp || 20) * (1 + (level - 1) * 0.1)),
     rewardBounty: tpl.rewardBounty || 20000,
     statuses: {},
+    damageDealt: 0,
     tempAtkBonus: 0,
     tempDefBonus: 0,
     tempSpdBonus: 0,
+    tempEvasionBonus: 0,
     tempBuffTurns: 0
   };
 }
@@ -317,8 +323,9 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
     };
   }
 
-  // Esquiva normal
-  if (!isSplash && rng() < target.evasion) {
+  // Esquiva normal (inclui bônus temporário de Bomba de Fumaça)
+  const totalEvasion = Math.min(0.75, (target.evasion || 0) + (target.tempEvasionBonus || 0));
+  if (!isSplash && rng() < totalEvasion) {
     battle.log.push(`${target.shortName} desviou do ataque de ${actor.shortName}!`);
     return {
       targetUid: target.uid,
@@ -376,6 +383,7 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
 
   if (actor.side === 'ally') {
     battle.totalAllyDamage += finalDamage;
+    actor.damageDealt = (actor.damageDealt || 0) + finalDamage;
   }
 
   // Acorda alvo em sono ao sofrer dano
@@ -486,6 +494,8 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     winner: null,
     consumables: { ...(run?.bag?.consumables || {}) },
     usedConsumables: {},
+    autoTriggersFired: [],
+    smokeUsed: false,
     totalAllyDamage: 0,
     finalized: false
   };
@@ -496,14 +506,65 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     enumerable: false
   });
 
+  // Itens táticos automáticos no início do combate (sem uso manual ativo)
+  if ((battle.consumables.bala_canhao || 0) > 0 && (battle.tier !== 'common' || enemies.length >= 3)) {
+    battle.consumables.bala_canhao -= 1;
+    battle.usedConsumables.bala_canhao = (battle.usedConsumables.bala_canhao || 0) + 1;
+    const cannonDmg = Math.round(45 + islandIndex * 18);
+    const leadAlly = allies[0];
+    const cannonHits = [];
+    for (const enemy of enemies.filter((e) => e.hp > 0)) {
+      enemy.hp = Math.max(0, enemy.hp - cannonDmg);
+      battle.totalAllyDamage += cannonDmg;
+      if (leadAlly) leadAlly.damageDealt = (leadAlly.damageDealt || 0) + cannonDmg;
+      cannonHits.push({
+        targetUid: enemy.uid,
+        damage: cannonDmg,
+        blocked: 0,
+        dodged: false,
+        logiaImmune: false,
+        crit: false,
+        typeMult: 1,
+        isKill: enemy.hp <= 0,
+        revived: false,
+        statusApplied: null,
+        tags: ['AUTO CANHÃO']
+      });
+    }
+    battle.autoTriggersFired.push('Bala de Canhão');
+    if (leadAlly && cannonHits.length > 0) {
+      battle.openingHits.push({
+        actorUid: leadAlly.uid,
+        moveName: 'Bala de Canhão Automática',
+        dmgKind: 'explosive',
+        hits: cannonHits
+      });
+    }
+    battle.log.push(`Bala de Canhão disparada automaticamente contra todos os inimigos (${cannonDmg} dano explosivo em área)!`);
+  }
+
+  if ((battle.consumables.pilula_rumble || 0) > 0 && battle.tier !== 'common' && allies.length > 0) {
+    battle.consumables.pilula_rumble -= 1;
+    battle.usedConsumables.pilula_rumble = (battle.usedConsumables.pilula_rumble || 0) + 1;
+    const topAlly = [...allies].sort((a, b) => b.atk - a.atk)[0];
+    if (topAlly) {
+      topAlly.tempAtkBonus = Math.max(topAlly.tempAtkBonus || 0, 0.30);
+      topAlly.tempDefBonus = Math.max(topAlly.tempDefBonus || 0, 0.20);
+      topAlly.tempSpdBonus = Math.max(topAlly.tempSpdBonus || 0, 0.30);
+      topAlly.tempBuffTurns = Math.max(topAlly.tempBuffTurns || 0, 3);
+      battle.autoTriggersFired.push('Rumble Ball');
+      battle.log.push(`Rumble Ball ativada automaticamente em ${topAlly.shortName} (+30% ATQ/VEL, +20% DEF por 3 turnos)!`);
+    }
+  }
+
   // Sinergia de Atirador (titular ou reserva): disparo gratuito de abertura
-  if (synergies.sniper && enemies.length > 0 && allies.length > 0) {
+  if (synergies.sniper && enemies.some((e) => e.hp > 0) && allies.length > 0) {
     const sniper = allies.find((a) => a.role === 'Atirador' && a.hp > 0) || allies.find((a) => a.hp > 0);
-    if (sniper) {
-      const target = enemies[0];
+    const target = enemies.find((e) => e.hp > 0);
+    if (sniper && target) {
       const openingMove = { name: 'Disparo de Cobertura', dmgKind: 'pierce', power: 0.7 };
       const hit = applyDamageHit(battle, sniper, target, openingMove, 'pierce', 0.7, rng, false);
-      battle.openingHits.push({ actorUid: sniper.uid, moveName: openingMove.name, hit });
+      battle.openingHits.push({ actorUid: sniper.uid, moveName: openingMove.name, dmgKind: 'pierce', hit });
       battle.log.push(`Cobertura de Atirador: ${sniper.shortName} abriu fogo em ${target.shortName} causando ${hit.damage} de dano!`);
     }
   }
@@ -688,6 +749,7 @@ export function stepBattle(battle, actionOverride = null) {
       actor.tempAtkBonus = 0;
       actor.tempDefBonus = 0;
       actor.tempSpdBonus = 0;
+      actor.tempEvasionBonus = 0;
     }
   }
 
@@ -843,6 +905,24 @@ export function stepBattle(battle, actionOverride = null) {
     }
   }
 
+  // Bomba de Fumaça automática quando algum aliado cai abaixo de 45% HP
+  if (
+    actor.side === 'enemy' &&
+    !battle.smokeUsed &&
+    (battle.consumables?.bomba_fumaca || 0) > 0 &&
+    battle.allies.some((a) => a.hp > 0 && a.hp / Math.max(1, a.maxHp) < 0.45)
+  ) {
+    battle.smokeUsed = true;
+    battle.consumables.bomba_fumaca -= 1;
+    battle.usedConsumables.bomba_fumaca = (battle.usedConsumables.bomba_fumaca || 0) + 1;
+    for (const a of battle.allies.filter((u) => u.hp > 0)) {
+      a.tempEvasionBonus = Math.max(a.tempEvasionBonus || 0, 0.30);
+      a.tempBuffTurns = Math.max(a.tempBuffTurns || 0, 2);
+    }
+    battle.autoTriggersFired.push('Bomba de Fumaça');
+    battle.log.push('Bomba de Fumaça disparada automaticamente! (+30% Esquiva para o bando por 2 turnos)');
+  }
+
   const battleEnded = checkBattleOutcome(battle);
   ensureQueueReady(battle);
 
@@ -871,15 +951,7 @@ export function runAutoBattle(battle, policy = 'smart', maxTurns = 100) {
     let actionOverride = null;
 
     if (nextUnit && nextUnit.side === 'ally' && policy === 'smart') {
-      const lowAlly = battle.allies
-        .filter((a) => a.hp > 0 && a.hp / a.maxHp < 0.38)
-        .sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
-
-      if (lowAlly && (battle.consumables.carne_osso || 0) > 0) {
-        actionOverride = { type: 'consumable', itemId: 'carne_osso', targetUid: lowAlly.uid };
-      } else if (lowAlly && (battle.consumables.tangerinas_nami || 0) > 0) {
-        actionOverride = { type: 'consumable', itemId: 'tangerinas_nami', targetUid: lowAlly.uid };
-      } else if (nextUnit.will >= 100) {
+      if (nextUnit.will >= 100) {
         actionOverride = { type: 'special' };
       }
     }
@@ -922,16 +994,17 @@ export function finalizeBattleToRun(run, battle) {
     }
   }
 
-  // Sincroniza HP restante dos aliados
+  // Sincroniza HP restante e dano individual dos aliados
   for (const allyUnit of battle.allies || []) {
     const member = (run.crew || []).find((m) => m.uid === allyUnit.uid);
     if (member) {
       member.maxHp = allyUnit.maxHp;
       member.hp = clamp(allyUnit.hp, 0, member.maxHp);
+      member.damageDealt = (member.damageDealt || 0) + (allyUnit.damageDealt || 0);
     }
   }
 
-  run.stats = run.stats || { battlesWon: 0, bossesDefeated: 0, totalDamage: 0 };
+  run.stats = run.stats || { battlesWon: 0, bossesDefeated: 0, enemiesDefeated: 0, totalDamage: 0, totalBerriesEarned: 0 };
   run.stats.totalDamage += battle.totalAllyDamage || 0;
 
   if (battle.winner !== 'allies') {
@@ -983,7 +1056,8 @@ export function finalizeBattleToRun(run, battle) {
   }
 
   const rawXp = battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0);
-  const rawBerries = battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0);
+  // Economia mais enxuta (-35% ouro direto) para valorizar a venda na Taverna
+  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.65);
   const bountyGained = 0;
 
   let equipBerryBonus = 0;
@@ -996,41 +1070,75 @@ export function finalizeBattleToRun(run, battle) {
 
   run.berries += berriesGained;
   run.stats.battlesWon += 1;
+  run.stats.enemiesDefeated = (run.stats.enemiesDefeated || 0) + battle.enemies.length;
+  run.stats.totalBerriesEarned = (run.stats.totalBerriesEarned || 0) + berriesGained;
+  if (!Array.isArray(run.defeatedEnemies)) run.defeatedEnemies = [];
+  for (const enemy of battle.enemies || []) {
+    if (enemy.charId && !run.defeatedEnemies.includes(enemy.charId)) {
+      run.defeatedEnemies.push(enemy.charId);
+    }
+  }
   if (battle.enemies.some((e) => e.isBoss)) {
     run.stats.bossesDefeated += 1;
   }
 
-  // Drops por tier de batalha
+  // Drops por tier de batalha (Akuma no Mi nunca repetida + itens de aprimoramento de duelo)
   const drops = [];
+  const ownedFruits = getOwnedFruitIds(run);
+  const pushDropConsumable = (itemId) => {
+    if (!CONSUMABLES[itemId]) return;
+    run.bag.consumables[itemId] = (run.bag.consumables[itemId] || 0) + 1;
+    drops.push({ kind: 'consumable', id: itemId, name: CONSUMABLES[itemId].name });
+  };
+
   if (battle.tier === 'boss') {
-    const bossFruits = ['bara_bara', 'sube_sube', 'doru_doru', 'bomu_bomu'];
+    const bossFruits = ['bara_bara', 'sube_sube', 'doru_doru', 'bomu_bomu'].filter((fid) => !ownedFruits.has(fid));
     const randomEquip = EQUIPMENT_LIST[Math.floor(rng() * EQUIPMENT_LIST.length)];
     if (randomEquip) {
       run.bag.equips.push(randomEquip.id);
       drops.push({ kind: 'equipment', id: randomEquip.id, name: randomEquip.name });
     }
-    if (rng() < 0.65) {
+    if (bossFruits.length > 0 && rng() < 0.65) {
       const fid = bossFruits[Math.floor(rng() * bossFruits.length)];
-      if (FRUITS[fid]) {
-        run.bag.fruits.push(fid);
+      const added = addFruitToBagUnique(run, fid);
+      if (added.ok && FRUITS[fid]) {
         drops.push({ kind: 'fruit', id: fid, name: FRUITS[fid].name });
       }
     }
-  } else if (battle.tier === 'elite') {
     if (rng() < 0.60) {
+      const trainingPool = (battle.islandIndex || 0) >= 1
+        ? ['pergaminho_tecnica', 'manual_armamento', 'manual_observacao']
+        : ['pergaminho_tecnica'];
+      pushDropConsumable(trainingPool[Math.floor(rng() * trainingPool.length)]);
+    }
+  } else if (battle.tier === 'elite') {
+    if (rng() < 0.45) {
       const commonEquips = EQUIPMENT_LIST.filter((e) => e.rarity !== 'Lendária');
       const eq = commonEquips[Math.floor(rng() * commonEquips.length)];
       if (eq) {
         run.bag.equips.push(eq.id);
         drops.push({ kind: 'equipment', id: eq.id, name: eq.name });
       }
+    } else if (rng() < 0.55) {
+      const trainingPool = (battle.islandIndex || 0) >= 1
+        ? ['pergaminho_tecnica', 'manual_armamento', 'manual_observacao']
+        : ['pergaminho_tecnica'];
+      pushDropConsumable(trainingPool[Math.floor(rng() * trainingPool.length)]);
     } else {
-      run.bag.consumables.saque_binks = (run.bag.consumables.saque_binks || 0) + 1;
-      drops.push({ kind: 'consumable', id: 'saque_binks', name: CONSUMABLES.saque_binks.name });
+      const tacticalPool = ['saque_binks', 'bala_canhao', 'bomba_fumaca'];
+      pushDropConsumable(tacticalPool[Math.floor(rng() * tacticalPool.length)]);
     }
-  } else if (rng() < 0.30) {
-    run.bag.consumables.carne_osso = (run.bag.consumables.carne_osso || 0) + 1;
-    drops.push({ kind: 'consumable', id: 'carne_osso', name: CONSUMABLES.carne_osso.name });
+  } else if (rng() < 0.28) {
+    const r = rng();
+    if (r < 0.16) {
+      pushDropConsumable('pergaminho_tecnica');
+    } else if (r < 0.45) {
+      pushDropConsumable('bomba_fumaca');
+    } else if (r < 0.70) {
+      pushDropConsumable('bala_canhao');
+    } else {
+      pushDropConsumable('carne_osso');
+    }
   }
 
   const levelUps = grantXpToCrew(run, rawXp);

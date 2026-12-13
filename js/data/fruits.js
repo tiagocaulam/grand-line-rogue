@@ -342,6 +342,31 @@ export const FRUITS = {
       statusEffect: 'burn',
       statusChance: 0.70
     }
+  },
+  moku_moku: {
+    id: 'moku_moku',
+    name: 'Moku Moku no Mi',
+    ptName: 'Fruta da Fumaça',
+    category: 'Logia',
+    rarity: 'Épica',
+    price: 1250,
+    img: null,
+    shopEligible: false,
+    shortEffect: 'Intangibilidade Logia (35% esquiva contra golpes sem Haki), +15% DEF e +10% esquiva.',
+    description: 'Permite transformar o corpo em fumaça densa para envolver, imobilizar e anular ataques comuns sem Haki.',
+    passive: {
+      logiaDodge: 0.35,
+      defMult: 1.15,
+      evasion: 0.10
+    },
+    specialMove: {
+      name: 'White Blow',
+      power: 1.55,
+      dmgKind: 'impact',
+      target: 'all',
+      statusEffect: 'slow',
+      statusChance: 0.45
+    }
   }
 };
 

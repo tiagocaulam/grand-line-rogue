@@ -33,13 +33,17 @@ import {
   grantXpToCrew,
   awardIslandBounties,
   awardIslandXpBonus,
+  getOwnedFruitIds,
+  addFruitToBagUnique,
+  getSellPrice,
+  sellBagItem,
   loadBountyRank,
   recordRunToBountyRank,
   advanceToNextIsland
 } from '../js/core/state.js';
 import { generateIslandMap, getAccessibleNodeIds } from '../js/core/map_gen.js';
 import { createBattleState, stepBattle, runAutoBattle, finalizeBattleToRun } from '../js/sim/battle_engine.js';
-import { itemIconHtml } from '../js/ui/helpers.js';
+import { itemIconHtml, ensureShopStock } from '../js/ui/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -105,7 +109,7 @@ function testDataIntegrity() {
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'style.css')), 'style.css ausente');
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'js', 'main.js')), 'js/main.js ausente');
 
-  // STARTER_IDS e CREW_POOL (24 personagens V3)
+  // STARTER_IDS e CREW_POOL (24 personagens)
   assert.deepEqual(STARTER_IDS, ['luffy', 'zoro', 'sanji']);
   assert.equal(Object.keys(CREW_POOL).length, 24, 'CREW_POOL deve conter exatamente 24 personagens');
   for (const sid of STARTER_IDS) {
@@ -257,7 +261,6 @@ function testZeroClonesAndSynergies() {
   assert.equal(recruitCharacter(run, 'nami', 1).ok, true);
   assert.equal(recruitCharacter(run, 'sanji', 1).ok, true);
   assert.equal(recruitCharacter(run, 'usopp', 1).ok, true);
-  assert.equal(recruitCharacter(run, 'chopper', 1).ok, true);
   assert.equal(run.crew.length, MAX_ACTIVE_CREW);
 
   const johnnyRes = recruitCharacter(run, 'johnny', 1);
@@ -463,7 +466,6 @@ function testV2BenchPassives() {
   recruitCharacter(runBase, 'sanji', 2);
   recruitCharacter(runBase, 'usopp', 2);
   recruitCharacter(runBase, 'johnny', 2);
-  recruitCharacter(runBase, 'yosaku', 2);
   assert.equal(runBase.crew.length, MAX_ACTIVE_CREW);
   assert.equal(runBase.bench.length, 0);
 
@@ -493,7 +495,6 @@ function testV2BenchPassives() {
   recruitCharacter(runNoBench, 'sanji', 2);
   recruitCharacter(runNoBench, 'usopp', 2);
   recruitCharacter(runNoBench, 'johnny', 2);
-  recruitCharacter(runNoBench, 'yosaku', 2);
 
   const bNoBench = createBattleState(runNoBench, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(852) });
   const bWithBench = createBattleState(runBase, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(852) });
@@ -624,10 +625,11 @@ function testMapGeneration() {
 }
 
 // ---------- Bot de Simulacao Inteligente V2 ----------
-function buildShopStockForSim(node, island, rng) {
+function buildShopStockForSim(node, island, run, rng) {
   if (!node.payload) node.payload = {};
   if (node.payload.shopStock) return node.payload.shopStock;
   const tier = island?.shopTier || node.payload.shopTier || 1;
+  const ownedFruits = getOwnedFruitIds(run);
   const shuffle = (arr) => {
     const c = [...arr];
     for (let i = c.length - 1; i > 0; i -= 1) {
@@ -638,8 +640,8 @@ function buildShopStockForSim(node, island, rng) {
   };
   const eligibleEquips = EQUIPMENT_LIST.filter((eq) => (tier === 1 ? eq.rarity !== 'Lendária' : true));
   const chosenEquips = shuffle(eligibleEquips).slice(0, 3).map((eq) => ({ id: eq.id, kind: 'equipment', price: eq.price, bought: false }));
-  const chosenConsumables = shuffle(CONSUMABLE_LIST).slice(0, 3).map((c) => ({ id: c.id, kind: 'consumable', price: c.price, bought: false }));
-  const eligibleFruits = FRUIT_LIST.filter((f) => f.shopEligible && (tier === 1 ? f.rarity !== 'Lendária' : true));
+  const chosenConsumables = shuffle(CONSUMABLE_LIST.filter((c) => c.shopEligible !== false)).slice(0, 3).map((c) => ({ id: c.id, kind: 'consumable', price: c.price, bought: false }));
+  const eligibleFruits = FRUIT_LIST.filter((f) => f.shopEligible && !ownedFruits.has(f.id) && (tier === 1 ? f.rarity !== 'Lendária' : true));
   const chosenFruits = shuffle(eligibleFruits).slice(0, tier >= 2 ? 2 : 1).map((f) => ({ id: f.id, kind: 'fruit', price: f.price, bought: false }));
   node.payload.shopStock = { arsenal: [...chosenEquips, ...chosenConsumables], fruits: chosenFruits };
   return node.payload.shopStock;
@@ -680,9 +682,9 @@ function scoreEquipForMember(member, equipId) {
 }
 
 function optimizeLineupAndEquips(run) {
-  // Se houver reserva mais forte de combate que um suporte na linha de frente (ex: Nami), ajusta apenas quando ha > 4 membros
+  // Se houver reserva mais forte de combate que um suporte na linha de frente (ex: Nami), ajusta apenas quando ha >= MAX_ACTIVE_CREW membros
   const supportBenchOnlyRoles = new Set(['Navegador']);
-  if (run.crew.length === 4 && run.bench.length > 0) {
+  if (run.crew.length === MAX_ACTIVE_CREW && run.bench.length > 0) {
     const frontSupport = run.crew.find((m) => supportBenchOnlyRoles.has(CREW_POOL[m.charId]?.role));
     const benchCombatant = run.bench.find((m) => !supportBenchOnlyRoles.has(CREW_POOL[m.charId]?.role));
     if (frontSupport && benchCombatant && benchCombatant.hp > 0) {
@@ -734,6 +736,26 @@ function autoManageBagAndCrew(run) {
     }
   }
 
+  // Aplicar pergaminhos de tecnica e manuais de Haki dropados na bolsa
+  while ((run.bag.consumables.pergaminho_tecnica || 0) > 0) {
+    const upCand = run.crew.find((m) => Boolean(getNextMoveUpgrade(m))) || run.bench.find((m) => Boolean(getNextMoveUpgrade(m)));
+    if (!upCand) break;
+    const res = useConsumableOutOfBattle(run, 'pergaminho_tecnica', upCand.uid);
+    if (!res.ok) break;
+  }
+  while ((run.bag.consumables.manual_armamento || 0) > 0) {
+    const cand = run.crew.find((m) => !m.haki?.armament);
+    if (!cand) break;
+    const res = useConsumableOutOfBattle(run, 'manual_armamento', cand.uid);
+    if (!res.ok) break;
+  }
+  while ((run.bag.consumables.manual_observacao || 0) > 0) {
+    const cand = run.crew.find((m) => !m.haki?.observation);
+    if (!cand) break;
+    const res = useConsumableOutOfBattle(run, 'manual_observacao', cand.uid);
+    if (!res.ok) break;
+  }
+
   // Curar fora de batalha se necessario
   const needsHealParty = run.crew.filter((m) => m.hp > 0 && m.hp / Math.max(1, m.maxHp) < 0.62).length >= 2;
   if (needsHealParty && (run.bag.consumables.tangerinas_nami || 0) > 0) {
@@ -758,7 +780,7 @@ function chooseNextNodeForBot(run, accessibleIds) {
   const scored = nodes.map((node) => {
     let score = 0;
     if (node.type === 'recruit') {
-      score += run.crew.length < 4 ? 105 : totalCrewSize < 6 ? 65 : 12;
+      score += run.crew.length < MAX_ACTIVE_CREW ? 105 : totalCrewSize < 7 ? 65 : 12;
     } else if (node.type === 'shop') {
       score += avgHpRatio < 0.78 ? 85 : run.berries >= 220 ? 64 : 25;
     } else if (node.type === 'event') {
@@ -781,8 +803,8 @@ function chooseNextNodeForBot(run, accessibleIds) {
 
 function resolveRecruitNodeBot(run, node, rng) {
   const candidates = getRecruitCandidates(run, 3, rng);
-  if (candidates.length === 0 || (run.crew.length >= 4 && run.bench.length >= 3)) {
-    run.berries += 80;
+  if (candidates.length === 0 || (run.crew.length >= MAX_ACTIVE_CREW && run.bench.length >= 3)) {
+    run.berries += 50;
     return;
   }
   const all = [...run.crew, ...run.bench];
@@ -807,7 +829,11 @@ function resolveRecruitNodeBot(run, node, rng) {
 }
 
 function resolveShopNodeBot(run, node, island, rng) {
-  const stock = buildShopStockForSim(node, island, rng);
+  const stock = buildShopStockForSim(node, island, run, rng);
+  // Vende equipamentos sobressalentes na bolsa para financiar curas e compras na Taverna
+  while ((run.bag.equips || []).length > 0) {
+    sellBagItem(run, 'equipment', 0);
+  }
   const synergies = computeCrewSynergies(run.crew, run.bench);
   const banquetPrice = synergies.cook && synergies.doctor ? 0 : (synergies.cook || synergies.doctor ? 40 : 80);
 
@@ -863,36 +889,15 @@ function resolveShopNodeBot(run, node, island, rng) {
     }
   }
 
-  // Dojo: gastar Berries excedentes evoluindo golpes especiais e treinando Haki nos titulares
-  const captain = run.crew[0];
-  if (captain) {
-    const up = getNextMoveUpgrade(captain);
-    if (up && run.berries >= up.cost + 40) {
-      upgradeMemberMove(run, captain.uid);
-    }
-  }
-  const hakiTarget = run.crew.find((m) => !m.haki?.armament);
-  if (hakiTarget && run.berries >= (getHakiCost('armament') || 300) + 60) {
-    learnHaki(run, hakiTarget.uid, 'armament');
-  }
-  const obsTarget = run.crew.find((m) => !m.haki?.observation);
-  if (obsTarget && run.berries >= (getHakiCost('observation') || 300) + 80) {
-    learnHaki(run, obsTarget.uid, 'observation');
-  }
-  for (const m of run.crew) {
-    const up = getNextMoveUpgrade(m);
-    if (up && run.berries >= up.cost + 60) {
-      upgradeMemberMove(run, m.uid);
-    }
-  }
-
-  // Comprar Akuma no Mi se houver alguem sem fruta e Berries sobrando
+  // Na Taverna/Loja nao se aprende tecnica nem Haki diretamente; apenas compra equipamentos, itens e frutas unicas
   if (run.crew.some((m) => canEatFruit(m).ok)) {
     for (const fEntry of stock.fruits) {
       if (!fEntry.bought && run.berries >= fEntry.price) {
-        run.berries -= fEntry.price;
-        fEntry.bought = true;
-        run.bag.fruits.push(fEntry.id);
+        const added = addFruitToBagUnique(run, fEntry.id);
+        if (added.ok) {
+          run.berries -= fEntry.price;
+          fEntry.bought = true;
+        }
         break;
       }
     }
@@ -994,8 +999,9 @@ function simulateSingleRun(starterId, seed) {
   const run = createNewRun(starterId, rng);
   let totalTurns = 0;
   let totalBattles = 0;
-  const reachedIsland = [true, false, false];
-  const clearedIsland = [false, false, false];
+  const reachedIsland = Array(ISLAND_LIST.length).fill(false);
+  reachedIsland[0] = true;
+  const clearedIsland = Array(ISLAND_LIST.length).fill(false);
 
   while (run.status === 'playing') {
     const islandIdx = run.islandIndex;
@@ -1139,53 +1145,130 @@ function runStatisticalSimulation() {
 }
 
 function testV3Features() {
-  console.log('10b. Testando recursos V3 (6 titulares, oncePerIsland, tesouro, 1v1 inicial, cura sem reviver e elixir)...');
-  assert.equal(MAX_ACTIVE_CREW, 6, 'MAX_ACTIVE_CREW deve ser 6');
+  console.log('10b. Testando recursos V3 e V4 (5 titulares, pos-derrota, inimigo nomeado unico/mapa, escala 5 inimigos, frutas unicas, venda e bombas auto)...');
+  assert.equal(MAX_ACTIVE_CREW, 5, 'MAX_ACTIVE_CREW deve ser 5');
   assert.ok(CONSUMABLES.elixir_reanimacao?.effect?.revive, 'elixir_reanimacao deve ter effect.revive');
 
-  // 1) oncePerIsland
-  const run = createNewRun('luffy', makeRng(9001));
-  markRecruitCandidatesSeen(run, [CREW_POOL.alvida_smooth, CREW_POOL.smoker_ally]);
-  for (let i = 0; i < 15; i += 1) {
-    const cands = getRecruitCandidates(run, 5, makeRng(9100 + i));
-    assert.ok(!cands.some((c) => c.id === 'alvida_smooth'), 'alvida_smooth nao pode reaparecer na mesma ilha');
-    assert.ok(!cands.some((c) => c.id === 'smoker_ally'), 'smoker_ally nao pode reaparecer na mesma ilha');
+  // 1) Nenhum item pode ser usavel manualmente em combate e bombas tem autoBattle
+  for (const cons of Object.values(CONSUMABLES)) {
+    assert.equal(cons.usableInBattle, false, `${cons.id} nao deve ter uso manual ativo durante batalha`);
   }
+  assert.equal(CONSUMABLES.bala_canhao.autoBattle, true);
+  assert.equal(CONSUMABLES.bomba_fumaca.autoBattle, true);
+  assert.equal(CONSUMABLES.pilula_rumble.autoBattle, true);
 
-  // 2) Mapa com 1v1 na Camada 1 de Shells Town e bau de tesouro
+  // 2) Smoker e Tashigi bloqueados antes de derrotar e liberados apos derrotar
+  const run = createNewRun('luffy', makeRng(9001));
+  run.islandIndex = 5;
+  for (let i = 0; i < 15; i += 1) {
+    const cands = getRecruitCandidates(run, 10, makeRng(9100 + i));
+    assert.ok(!cands.some((c) => c.id === 'smoker_ally'), 'Smoker nao pode aparecer antes de ser derrotado');
+    assert.ok(!cands.some((c) => c.id === 'tashigi'), 'Tashigi nao pode aparecer antes de ser derrotada');
+  }
+  run.defeatedEnemies.push('smoker_enemy', 'tashigi_enemy');
+  const postDefeatCands = getRecruitCandidates(run, 25, makeRng(9150));
+  assert.ok(postDefeatCands.some((c) => c.id === 'smoker_ally'), 'Smoker deve ser recrutavel apos derrota');
+  assert.ok(postDefeatCands.some((c) => c.id === 'tashigi'), 'Tashigi deve ser recrutavel apos derrota');
+
+  // Regra oncePerIsland ainda impede aparecer duas vezes na mesma ilha
+  markRecruitCandidatesSeen(run, [CREW_POOL.alvida_smooth, CREW_POOL.smoker_ally]);
+  for (let i = 0; i < 10; i += 1) {
+    const cands = getRecruitCandidates(run, 10, makeRng(9160 + i));
+    assert.ok(!cands.some((c) => c.id === 'smoker_ally'), 'smoker_ally respeita oncePerIsland');
+  }
+  // No mapa seguinte volta a poder aparecer
+  run.islandIndex = 6;
+  const nextIslandCands = getRecruitCandidates(run, 25, makeRng(9170));
+  assert.ok(nextIslandCands.some((c) => c.id === 'smoker_ally'), 'Inimigos derrotados aparecem nos outros mapas');
+
+  // 3) Mapa: 1v1 inicial, bau, e no maximo 1 aparicao por inimigo nomeado (!isGeneric) em 500 mapas + ate 5 inimigos
   let foundTreasure = false;
-  for (let s = 0; s < 10; s += 1) {
-    const map = generateIslandMap(0, makeRng(9200 + s));
-    const layer1Battles = map.nodes.filter((n) => n.layer === 1 && n.type === 'battle');
-    for (const b of layer1Battles) {
-      assert.equal(b.payload.enemyIds.length, 1, 'Batalha na Camada 1 de Shells Town deve ser duelo 1v1');
+  let foundFiveEnemies = false;
+  for (let isl = 0; isl < ISLAND_LIST.length; isl += 1) {
+    for (let s = 0; s < 50; s += 1) {
+      const map = generateIslandMap(isl, makeRng(9200 + isl * 100 + s));
+      const namedCounts = new Map();
+      for (const n of map.nodes) {
+        if (isl === 0 && n.layer === 1 && n.type === 'battle') {
+          assert.equal(n.payload.enemyIds.length, 1, 'Batalha na Camada 1 de Shells Town deve ser duelo 1v1');
+        }
+        if (n.type === 'treasure') foundTreasure = true;
+        if (Array.isArray(n.payload?.enemyIds)) {
+          if (n.payload.enemyIds.length >= 5) foundFiveEnemies = true;
+          for (const eid of n.payload.enemyIds) {
+            if (ENEMY_POOL[eid] && ENEMY_POOL[eid].isGeneric === false) {
+              namedCounts.set(eid, (namedCounts.get(eid) || 0) + 1);
+            }
+          }
+        }
+      }
+      for (const [eid, count] of namedCounts.entries()) {
+        assert.ok(count <= 1, `Inimigo nomeado ${eid} apareceu ${count} vezes no mesmo mapa (ilha ${isl + 1})`);
+      }
     }
-    if (map.nodes.some((n) => n.type === 'treasure')) foundTreasure = true;
   }
   assert.equal(foundTreasure, true, 'Mapas gerados devem conter nos de Bau de Tesouro');
+  assert.equal(foundFiveEnemies, true, 'Mapas mais avancados devem escalar ate 5 adversarios');
 
-  // 3) Cura comum nao revive desnorteado, Elixir revive
+  // 4) Akuma no Mi unicas e Venda na Taverna
+  const fruitAdd1 = addFruitToBagUnique(run, 'bara_bara');
+  const fruitAddDup = addFruitToBagUnique(run, 'bara_bara');
+  assert.equal(fruitAdd1.ok, true);
+  assert.equal(fruitAddDup.ok, false, 'Nao pode adicionar Akuma no Mi repetida na bolsa');
+  const mockShopNode = { id: 'shop_test', payload: { shopTier: 2 } };
+  const stockCheck = ensureShopStock(mockShopNode, ISLAND_LIST[1], run);
+  assert.ok(!stockCheck.fruits.some((f) => f.id === 'bara_bara' || f.id === 'gomu_gomu'), 'Loja nao deve ofertar frutas ja possuidas');
+
+  const berriesBeforeSell = run.berries;
+  const sellFruitRes = sellBagItem(run, 'fruit', 0);
+  assert.equal(sellFruitRes.ok, true);
+  assert.equal(run.berries, berriesBeforeSell + sellFruitRes.earned);
+
+  // 5) Cura comum nao revive desnorteado, Elixir revive
   recruitCharacter(run, 'zoro', 1);
   const zoro = run.crew[1];
   zoro.hp = 0;
-  run.bag.consumables.carne_gigante = 2;
+  run.bag.consumables.carne_osso = 2;
   run.bag.consumables.elixir_reanimacao = 1;
-  const failHeal = useConsumableOutOfBattle(run, 'carne_gigante', zoro.uid);
-  assert.equal(failHeal.ok, false, 'carne_gigante nao pode reviver aliado com 0 HP');
+  const failHeal = useConsumableOutOfBattle(run, 'carne_osso', zoro.uid);
+  assert.equal(failHeal.ok, false, 'carne_osso nao pode reviver aliado com 0 HP');
   assert.equal(zoro.hp, 0, 'HP do aliado caido deve continuar 0');
 
   const okRevive = useConsumableOutOfBattle(run, 'elixir_reanimacao', zoro.uid);
   assert.equal(okRevive.ok, true, 'elixir_reanimacao deve reviver aliado com 0 HP');
   assert.ok(zoro.hp > 0, 'Aliado reanimado deve recuperar HP > 0');
 
-  // 4) awardIslandXpBonus nao duplica
+  // 6) Evolucao de tecnica por nivel e por pergaminho
+  zoro.level = 3;
+  zoro.xp = 0;
+  zoro.moveTier = 0;
+  grantXpToCrew(run, 300);
+  assert.ok(zoro.level >= 4 && zoro.moveTier >= 1, 'Subir para Nv.4 deve evoluir a tecnica automaticamente');
+  run.bag.consumables.pergaminho_tecnica = 1;
+  const scrollRes = useConsumableOutOfBattle(run, 'pergaminho_tecnica', zoro.uid);
+  assert.equal(scrollRes.ok, true);
+  assert.ok(zoro.moveTier >= 2, 'Pergaminho de Tecnica deve evoluir golpe na bolsa');
+
+  // 7) Disparo automatico de Bala de Canhao e Bomba de Fumaca + dano individual
+  const runAutoTest = createNewRun('luffy', makeRng(9300));
+  runAutoTest.bag.consumables.bala_canhao = 1;
+  runAutoTest.bag.consumables.bomba_fumaca = 1;
+  const bAuto2 = createBattleState(
+    runAutoTest,
+    ['marine_fist', 'marine_sword', 'marine_gun'],
+    { tier: 'common', islandIndex: 0, rng: makeRng(9302) }
+  );
+  assert.ok(bAuto2.autoTriggersFired.includes('Bala de Canhão'), 'Bala de Canhao deve disparar automaticamente em lutas >= 3 inimigos');
+  assert.ok(bAuto2.allies[0].damageDealt > 0, 'Deve contabilizar dano individual no pirata');
+
+  // 8) awardIslandXpBonus nao duplica
   const xp1 = awardIslandXpBonus(run, 0);
   assert.equal(xp1.alreadyAwarded, false);
   assert.ok(xp1.xpGained > 0);
   const xp2 = awardIslandXpBonus(run, 0);
   assert.equal(xp2.alreadyAwarded, true);
 
-  console.log('   OK: Recursos V3 validados com sucesso.');
+  console.log('   OK: Recursos V3/V4 validados com sucesso.');
 }
 
 testDataIntegrity();

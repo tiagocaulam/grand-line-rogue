@@ -132,6 +132,10 @@ export function renderBattleView(container, run, node, battle, actions) {
     `;
   }
 
+  const autoTriggers = Object.entries(battle.consumables || {})
+    .filter(([id, qty]) => qty > 0 && CONSUMABLES[id]?.autoBattle)
+    .map(([id, qty]) => ({ id, qty, item: CONSUMABLES[id] }));
+
   container.innerHTML = `
     <div class="battle-screen">
       <header class="battle-header">
@@ -142,13 +146,15 @@ export function renderBattleView(container, run, node, battle, actions) {
             <button type="button" class="btn btn-xs ${speed === 2 ? 'btn-gold' : 'btn-secondary'}" data-speed="2">2x</button>
             <button type="button" class="btn btn-xs ${speed === 4 ? 'btn-gold' : 'btn-secondary'}" data-speed="4">4x</button>
           </div>
-
-          <button type="button" class="btn btn-xs btn-secondary" data-open-battle-bag="1">
-            ${iconSvg('bag', 14)}
-            <span>Bolsa</span>
-          </button>
         </div>
       </header>
+
+      ${(autoTriggers.length > 0 || (battle.autoTriggersFired || []).length > 0) ? `
+        <div class="battle-auto-items-bar">
+          ${(battle.autoTriggersFired || []).map((name) => `<span class="auto-item-pill is-fired">${esc(name)} ativada!</span>`).join('')}
+          ${autoTriggers.map(({ id, qty, item }) => `<span class="auto-item-pill" title="${esc(item.shortEffect)}">${itemIconHtml('consumable', id, 16)}<span>${esc(item.name)} x${qty} (Auto)</span></span>`).join('')}
+        </div>
+      ` : ''}
 
       <div class="battle-prompt-strip" data-role="prompt-strip">
         <span class="battle-feed-line" data-role="feed-line">Preparando confronto em ${esc(island.name)}...</span>
@@ -475,6 +481,7 @@ export function renderBattleView(container, run, node, battle, actions) {
           <span>${esc(ev.name)}</span>
           <span>+${ev.xpGained} XP</span>
           <span class="result-lvl-tag">${up ? `SUBIU PARA NV. ${ev.newLevel}!` : `Nv. ${ev.newLevel}`}</span>
+          ${ev.unlockedMoveName ? `<span class="result-move-tag">Nova técnica: ${esc(ev.unlockedMoveName)}!</span>` : ''}
         </div>
       `;
     }).join('');
@@ -686,16 +693,19 @@ export function renderBattleView(container, run, node, battle, actions) {
     renderBagDrawer();
   });
 
-  // Inicializa UI e exibe disparo de abertura do Atirador, se houver
+  // Inicializa UI e exibe disparos automáticos de abertura (Bala de Canhão / Cobertura de Atirador)
   syncBattleCards();
   if (battle.openingHits && battle.openingHits.length > 0) {
-    const openEv = battle.openingHits[0];
-    feedLine.textContent = battle.log[0] || `${openEv.moveName}!`;
-    setTimeout(() => {
-      if (!destroyed) {
-        triggerHitEffects(openEv.actorUid, openEv.hit, 'pierce', null);
-      }
-    }, 180);
+    feedLine.textContent = battle.log[0] || `${battle.openingHits[0].moveName}!`;
+    battle.openingHits.forEach((openEv, idx) => {
+      setTimeout(() => {
+        if (destroyed) return;
+        const hitList = Array.isArray(openEv.hits) ? openEv.hits : (openEv.hit ? [openEv.hit] : []);
+        for (const h of hitList) {
+          triggerHitEffects(openEv.actorUid, h, openEv.dmgKind || 'pierce', null);
+        }
+      }, 160 + idx * 240);
+    });
   }
 
   if (battle.status !== 'ongoing') {

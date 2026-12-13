@@ -7,7 +7,13 @@ import { generateIslandMap } from './map_gen.js';
 export const SAVE_KEY = 'glr_save_v1';
 export const SAVE_VERSION = 1;
 export const BOUNTY_RANK_KEY = 'glr_bounty_rank_v1';
-export const MAX_ACTIVE_CREW = 6;
+export const MAX_ACTIVE_CREW = 5;
+
+const MOVE_LEVEL_MILESTONES = [
+  { level: 4, tier: 1 },
+  { level: 7, tier: 2 },
+  { level: 10, tier: 3 }
+];
 
 const MOVE_TIER_COSTS = [180, 340, 560];
 const HAKI_COSTS = {
@@ -634,6 +640,7 @@ export function createCrewMember(charId, level = 1) {
     hp: 1,
     maxHp: 1,
     bounty: 0,
+    damageDealt: 0,
     moveTier: 0,
     haki: { armament: false, observation: false },
     fruitId: char.nativeFruitId || null,
@@ -659,7 +666,7 @@ export function createNewRun(starterId = 'luffy', rng = Math.random) {
     currentNodeId: map.currentNodeId,
     crew: [starter],
     bench: [],
-    berries: 180,
+    berries: 120,
     bounty: 0,
     bountyHistory: [],
     rankRecorded: false,
@@ -671,14 +678,93 @@ export function createNewRun(starterId = 'luffy', rng = Math.random) {
     },
     seenEventIds: [],
     seenRecruitsOnIsland: {},
+    defeatedEnemies: [],
     stats: {
       battlesWon: 0,
       bossesDefeated: 0,
-      totalDamage: 0
+      enemiesDefeated: 0,
+      totalDamage: 0,
+      totalBerriesEarned: 0
     },
     status: 'playing'
   };
   return run;
+}
+
+export function getOwnedFruitIds(run) {
+  const owned = new Set();
+  for (const fid of run?.bag?.fruits || []) {
+    if (fid) owned.add(fid);
+  }
+  for (const m of [...(run?.crew || []), ...(run?.bench || [])]) {
+    if (m?.fruitId) owned.add(m.fruitId);
+  }
+  return owned;
+}
+
+export function addFruitToBagUnique(run, fruitId) {
+  if (!run || !FRUITS[fruitId]) return { ok: false, duplicate: false };
+  if (!run.bag) run.bag = { fruits: [], equips: [], consumables: {} };
+  if (!Array.isArray(run.bag.fruits)) run.bag.fruits = [];
+  if (getOwnedFruitIds(run).has(fruitId)) {
+    return { ok: false, duplicate: true, fruitId };
+  }
+  run.bag.fruits.push(fruitId);
+  return { ok: true, fruitId };
+}
+
+export function getSellPrice(kind, itemId) {
+  if (kind === 'fruit') {
+    const f = FRUITS[itemId];
+    return f ? Math.max(80, Math.round((f.price || 360) * 0.60)) : 0;
+  }
+  if (kind === 'equipment') {
+    const eq = EQUIPMENTS[itemId];
+    return eq ? Math.max(40, Math.round((eq.price || 180) * 0.55)) : 0;
+  }
+  if (kind === 'consumable') {
+    const cons = CONSUMABLES[itemId];
+    return cons ? Math.max(15, Math.round((cons.price || 90) * 0.50)) : 0;
+  }
+  return 0;
+}
+
+export function sellBagItem(run, kind, idOrIndex) {
+  if (!run?.bag) return { ok: false, reason: 'Bolsa indisponível.' };
+  if (kind === 'equipment') {
+    const idx = typeof idOrIndex === 'number' ? idOrIndex : (run.bag.equips || []).indexOf(idOrIndex);
+    const equipId = run.bag.equips?.[idx];
+    const eq = equipId ? EQUIPMENTS[equipId] : null;
+    if (!eq) return { ok: false, reason: 'Equipamento não encontrado na bolsa.' };
+    const earned = getSellPrice('equipment', equipId);
+    run.bag.equips.splice(idx, 1);
+    run.berries = (run.berries || 0) + earned;
+    return { ok: true, kind, id: equipId, name: eq.name, earned };
+  }
+  if (kind === 'fruit') {
+    const idx = typeof idOrIndex === 'number' ? idOrIndex : (run.bag.fruits || []).indexOf(idOrIndex);
+    const fruitId = run.bag.fruits?.[idx];
+    const fruit = fruitId ? FRUITS[fruitId] : null;
+    if (!fruit) return { ok: false, reason: 'Akuma no Mi não encontrada na bolsa.' };
+    const earned = getSellPrice('fruit', fruitId);
+    run.bag.fruits.splice(idx, 1);
+    run.berries = (run.berries || 0) + earned;
+    return { ok: true, kind, id: fruitId, name: fruit.name, earned };
+  }
+  if (kind === 'consumable') {
+    const itemId = String(idOrIndex || '');
+    const stock = run.bag.consumables?.[itemId] || 0;
+    const item = CONSUMABLES[itemId];
+    if (!item || stock <= 0) return { ok: false, reason: 'Item não encontrado na bolsa.' };
+    const earned = getSellPrice('consumable', itemId);
+    run.bag.consumables[itemId] = stock - 1;
+    if (run.bag.consumables[itemId] <= 0) {
+      delete run.bag.consumables[itemId];
+    }
+    run.berries = (run.berries || 0) + earned;
+    return { ok: true, kind, id: itemId, name: item.name, earned };
+  }
+  return { ok: false, reason: 'Tipo de item inválido.' };
 }
 
 export function canEatFruit(member) {
@@ -843,13 +929,16 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
   const maxIsland = islandIdx + 1;
   const ownedIds = new Set([...(run?.crew || []), ...(run?.bench || [])].map((m) => m.charId));
   const seenOnceIds = new Set(run?.seenRecruitsOnIsland?.[String(islandIdx)] || []);
+  const defeatedSet = new Set(run?.defeatedEnemies || []);
 
-  const eligible = Object.values(CREW_POOL).filter(
-    (char) =>
-      (char.minIsland || 1) <= maxIsland &&
-      !ownedIds.has(char.id) &&
-      !(char.oncePerIsland && seenOnceIds.has(char.id))
-  );
+  const eligible = Object.values(CREW_POOL).filter((char) => {
+    if (ownedIds.has(char.id)) return false;
+    if (char.oncePerIsland && seenOnceIds.has(char.id)) return false;
+    if (char.requiresDefeatEnemyId) {
+      return defeatedSet.has(char.requiresDefeatEnemyId);
+    }
+    return (char.minIsland || 1) <= maxIsland;
+  });
 
   const shuffled = [...eligible];
   for (let i = shuffled.length - 1; i > 0; i -= 1) {
@@ -875,8 +964,26 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
   const effect = item.effect || {};
   const canRevive = Boolean(effect.revive);
   const healed = [];
+  let upgradedMove = null;
+  let learnedHaki = null;
 
-  if (effect.target === 'party') {
+  if (effect.upgradeMove) {
+    const found = targetUid ? findMemberEntry(run, targetUid) : findMemberEntry(run, run.crew[0]?.uid);
+    if (!found) {
+      return { ok: false, reason: 'Tripulante inválido.' };
+    }
+    const upRes = upgradeMemberMove(run, found.member.uid, { free: true });
+    if (!upRes.ok) return upRes;
+    upgradedMove = upRes.nextMove;
+  } else if (effect.learnHaki) {
+    const found = targetUid ? findMemberEntry(run, targetUid) : findMemberEntry(run, run.crew[0]?.uid);
+    if (!found) {
+      return { ok: false, reason: 'Tripulante inválido.' };
+    }
+    const hakiRes = learnHaki(run, found.member.uid, effect.learnHaki, { free: true });
+    if (!hakiRes.ok) return hakiRes;
+    learnedHaki = effect.learnHaki;
+  } else if (effect.target === 'party') {
     const everyone = [...(run.crew || []), ...(run.bench || [])];
     for (const member of everyone) {
       const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
@@ -919,7 +1026,7 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
   if (run.bag.consumables[itemId] <= 0) {
     delete run.bag.consumables[itemId];
   }
-  return { ok: true, healed, doctorBonus: synergies.doctor };
+  return { ok: true, healed, doctorBonus: synergies.doctor, upgradedMove, learnedHaki };
 }
 
 export function awardIslandXpBonus(run, islandIndex = run?.islandIndex || 0) {
@@ -961,12 +1068,26 @@ export function grantXpToCrew(run, totalXp) {
       member.level += 1;
     }
 
+    let unlockedMoveName = null;
     if (member.level > oldLevel) {
       const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
       member.maxHp = stats.maxHp;
       const hpDiff = Math.max(0, member.maxHp - oldMaxHp);
       if (member.hp > 0) {
         member.hp = Math.min(member.maxHp, member.hp + hpDiff + Math.round(member.maxHp * 0.1));
+      }
+      const tree = tpl?.moveTree;
+      if (Array.isArray(tree) && tree.length > 0) {
+        let targetTier = member.moveTier || 0;
+        for (const ms of MOVE_LEVEL_MILESTONES) {
+          if (member.level >= ms.level && ms.tier < tree.length) {
+            targetTier = Math.max(targetTier, ms.tier);
+          }
+        }
+        if (targetTier > (member.moveTier || 0)) {
+          member.moveTier = targetTier;
+          unlockedMoveName = tree[targetTier]?.name || null;
+        }
       }
     }
 
@@ -976,7 +1097,8 @@ export function grantXpToCrew(run, totalXp) {
       name: tpl ? tpl.shortName : member.charId,
       oldLevel,
       newLevel: member.level,
-      xpGained: xpAmount
+      xpGained: xpAmount,
+      unlockedMoveName
     });
   };
 
@@ -1125,6 +1247,7 @@ function rehydrateMapReferences(map) {
 function migrateMember(member) {
   if (!member || typeof member !== 'object') return;
   member.bounty ??= 0;
+  member.damageDealt ??= 0;
   member.moveTier ??= 0;
   if (!member.haki || typeof member.haki !== 'object') {
     member.haki = { armament: false, observation: false };
@@ -1164,6 +1287,19 @@ export function loadRun() {
 
     if (!parsed.seenRecruitsOnIsland || typeof parsed.seenRecruitsOnIsland !== 'object') {
       parsed.seenRecruitsOnIsland = {};
+    }
+    if (!Array.isArray(parsed.defeatedEnemies)) {
+      parsed.defeatedEnemies = [];
+    }
+    if (!parsed.stats || typeof parsed.stats !== 'object') {
+      parsed.stats = { battlesWon: 0, bossesDefeated: 0, enemiesDefeated: 0, totalDamage: 0, totalBerriesEarned: 0 };
+    } else {
+      parsed.stats.enemiesDefeated ??= 0;
+      parsed.stats.totalBerriesEarned ??= 0;
+    }
+    if (Array.isArray(parsed.crew) && parsed.crew.length > MAX_ACTIVE_CREW) {
+      const overflow = parsed.crew.splice(MAX_ACTIVE_CREW);
+      parsed.bench = [...(parsed.bench || []), ...overflow];
     }
     if (parsed.map) {
       rehydrateMapReferences(parsed.map);
