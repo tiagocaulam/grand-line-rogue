@@ -22,6 +22,19 @@ export const PIXEL_MAPS = {
   alabasta: 'assets/pixel/map_alabasta.png'
 };
 
+export const PIXEL_ARENAS = {
+  shells_town: 'assets/pixel/arena_shells_town.jpg',
+  orange_town: 'assets/pixel/arena_orange_town.jpg',
+  syrup_village: 'assets/pixel/arena_syrup_village.jpg',
+  baratie: 'assets/pixel/arena_baratie.jpg',
+  arlong_park: 'assets/pixel/arena_arlong_park.jpg',
+  loguetown: 'assets/pixel/arena_loguetown.jpg',
+  whisky_peak: 'assets/pixel/arena_whisky_peak.svg',
+  little_garden: 'assets/pixel/arena_little_garden.jpg',
+  drum_island: 'assets/pixel/arena_drum_island.svg',
+  alabasta: 'assets/pixel/arena_alabasta.jpg'
+};
+
 export const FRUIT_IMAGES = {
   gomu_gomu: 'https://images.api-onepiece.com/fruits/5665e89442022d4c0e7684c650dc6d6b.png',
   bara_bara: 'https://images.api-onepiece.com/fruits/ce8729339b41da72e8e0f81dd7f71eee.png',

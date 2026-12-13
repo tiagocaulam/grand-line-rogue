@@ -1,4 +1,4 @@
-import { PIXEL_MAPS } from './assets.js';
+import { PIXEL_MAPS, PIXEL_ARENAS } from './assets.js';
 
 export const ISLANDS = {
   shells_town: {
@@ -10,6 +10,7 @@ export const ISLANDS = {
     levelRange: [1, 4],
     bossId: 'morgan',
     mapBg: PIXEL_MAPS.shells_town,
+    arenaBg: PIXEL_ARENAS.shells_town,
     oceanBg: PIXEL_MAPS.oceanBg,
     earlyEncounters: [
       ['marine_fist'],
@@ -41,6 +42,7 @@ export const ISLANDS = {
     levelRange: [4, 7],
     bossId: 'buggy',
     mapBg: PIXEL_MAPS.orange_town,
+    arenaBg: PIXEL_ARENAS.orange_town,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['buggy_cannoneer', 'buggy_thug', 'buggy_bearded'],
@@ -65,6 +67,7 @@ export const ISLANDS = {
     levelRange: [6, 9],
     bossId: 'kuro',
     mapBg: PIXEL_MAPS.syrup_village,
+    arenaBg: PIXEL_ARENAS.syrup_village,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['blackcat_fist', 'blackcat_saber', 'blackcat_gun'],
@@ -89,6 +92,7 @@ export const ISLANDS = {
     levelRange: [8, 11],
     bossId: 'don_krieg',
     mapBg: PIXEL_MAPS.baratie,
+    arenaBg: PIXEL_ARENAS.baratie,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['krieg_fighter', 'krieg_slasher', 'krieg_shooter'],
@@ -113,6 +117,7 @@ export const ISLANDS = {
     levelRange: [10, 13],
     bossId: 'arlong',
     mapBg: PIXEL_MAPS.arlong_park,
+    arenaBg: PIXEL_ARENAS.arlong_park,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['fishman_karate', 'fishman_sword', 'fishman_pistol'],
@@ -139,6 +144,7 @@ export const ISLANDS = {
     levelRange: [12, 15],
     bossId: 'smoker_enemy',
     mapBg: PIXEL_MAPS.loguetown,
+    arenaBg: PIXEL_ARENAS.loguetown,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['navy_knuckle', 'navy_saber', 'navy_pistol'],
@@ -162,6 +168,7 @@ export const ISLANDS = {
     levelRange: [14, 17],
     bossId: 'mr5',
     mapBg: PIXEL_MAPS.whisky_peak,
+    arenaBg: PIXEL_ARENAS.whisky_peak,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['bw_millions_knuckle', 'bw_millions_saber', 'bw_millions_pistol'],
@@ -186,6 +193,7 @@ export const ISLANDS = {
     levelRange: [16, 19],
     bossId: 'mr3',
     mapBg: PIXEL_MAPS.little_garden,
+    arenaBg: PIXEL_ARENAS.little_garden,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['bw_billions_knuckle', 'bw_billions_saber', 'bw_billions_pistol'],
@@ -210,6 +218,7 @@ export const ISLANDS = {
     levelRange: [18, 21],
     bossId: 'wapol',
     mapBg: PIXEL_MAPS.drum_island,
+    arenaBg: PIXEL_ARENAS.drum_island,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol'],
@@ -234,6 +243,7 @@ export const ISLANDS = {
     levelRange: [20, 23],
     bossId: 'crocodile',
     mapBg: PIXEL_MAPS.alabasta,
+    arenaBg: PIXEL_ARENAS.alabasta,
     oceanBg: PIXEL_MAPS.oceanBg,
     commonEncounters: [
       ['bw_knuckle_alabasta', 'bw_saber_alabasta', 'bw_pistol_alabasta'],

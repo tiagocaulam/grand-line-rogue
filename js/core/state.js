@@ -8,6 +8,9 @@ export const SAVE_KEY = 'glr_save_v1';
 export const SAVE_VERSION = 1;
 export const BOUNTY_RANK_KEY = 'glr_bounty_rank_v1';
 export const MAX_ACTIVE_CREW = 5;
+export const FRONT_LINE_SIZE = 3;
+export const BACK_LINE_SIZE = 2;
+export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark']);
 
 const MOVE_LEVEL_MILESTONES = [
   { level: 4, tier: 1 },
@@ -840,6 +843,110 @@ export function equipItemToMember(run, memberUid, equipId) {
   found.member.equipId = equipId;
   const stats = syncMemberMaxHp(found.member, run.crew, run.bench, true);
   return { ok: true, member: found.member, previousEquipId, stats };
+}
+
+export function getBacklineCapability(memberOrUnit) {
+  const tpl = getTemplate(memberOrUnit?.charId || memberOrUnit?.id);
+  const role = normRole(memberOrUnit?.role || tpl?.role);
+  const fruitId = memberOrUnit?.fruitId !== undefined ? memberOrUnit.fruitId : (tpl?.nativeFruitId || null);
+  const fruit = fruitId ? FRUITS[fruitId] : null;
+  const basicKind = memberOrUnit?.basicMove?.dmgKind || tpl?.basicMove?.dmgKind || 'impact';
+  const equip = memberOrUnit?.equipId ? EQUIPMENTS[memberOrUnit.equipId] : null;
+
+  if (role === 'medico') {
+    return {
+      kind: 'heal',
+      label: 'CURA',
+      detail: 'Cura o aliado mais ferido da retaguarda'
+    };
+  }
+  if (
+    role === 'atirador' ||
+    RANGED_DMG_KINDS.has(basicKind) ||
+    Boolean(fruit?.rangedBackline) ||
+    RANGED_DMG_KINDS.has(equip?.dmgKind)
+  ) {
+    return {
+      kind: 'attack',
+      label: 'ATACA',
+      detail: fruit?.rangedBackline ? 'Ataca da retaguarda (Akuma no Mi)' : 'Ataca da retaguarda (Alcance)'
+    };
+  }
+  if (role === 'navegador') {
+    return {
+      kind: 'support_buff',
+      label: 'SUPORTE',
+      detail: 'Fortalece ATQ e Vontade da linha de frente'
+    };
+  }
+  if (role === 'cozinheiro') {
+    return {
+      kind: 'support_cook',
+      label: 'SUPORTE',
+      detail: 'Serve ração e recupera HP/Vontade da frente'
+    };
+  }
+  return {
+    kind: 'blocked',
+    label: 'SEM ALCANCE',
+    detail: 'Corpo-a-corpo: aguarda na retaguarda até a frente cair'
+  };
+}
+
+export function moveCrewToPosition(run, uid, targetZone) {
+  if (!run || !Array.isArray(run.crew) || !Array.isArray(run.bench)) {
+    return { ok: false, reason: 'Estado da tripulacao invalido.' };
+  }
+  if (targetZone === 'bench') {
+    return moveToBench(run, uid);
+  }
+
+  const crewIdx = run.crew.findIndex((m) => m.uid === uid);
+  const benchIdx = run.bench.findIndex((m) => m.uid === uid);
+  if (crewIdx === -1 && benchIdx === -1) {
+    return { ok: false, reason: 'Tripulante nao encontrado.' };
+  }
+
+  if (targetZone === 'front') {
+    if (benchIdx !== -1) {
+      if (run.crew.length >= MAX_ACTIVE_CREW) {
+        return { ok: false, reason: 'Bando titular cheio (5/5). Arraste sobre um pirata para trocar.' };
+      }
+      const [member] = run.bench.splice(benchIdx, 1);
+      const insertAt = Math.min(FRONT_LINE_SIZE - 1, run.crew.length);
+      run.crew.splice(insertAt, 0, member);
+      return { ok: true, member, zone: 'front' };
+    }
+    if (crewIdx >= FRONT_LINE_SIZE) {
+      const [member] = run.crew.splice(crewIdx, 1);
+      run.crew.splice(FRONT_LINE_SIZE - 1, 0, member);
+      return { ok: true, member, zone: 'front' };
+    }
+    return { ok: true, member: run.crew[crewIdx], zone: 'front' };
+  }
+
+  if (targetZone === 'back') {
+    if (benchIdx !== -1) {
+      if (run.crew.length >= MAX_ACTIVE_CREW) {
+        return { ok: false, reason: 'Bando titular cheio (5/5). Arraste sobre um pirata para trocar.' };
+      }
+      const [member] = run.bench.splice(benchIdx, 1);
+      run.crew.push(member);
+      const actualZone = run.crew.length > FRONT_LINE_SIZE ? 'back' : 'front';
+      return { ok: true, member, zone: actualZone };
+    }
+    if (crewIdx < FRONT_LINE_SIZE) {
+      if (run.crew.length <= FRONT_LINE_SIZE) {
+        return { ok: false, reason: 'Coloque pelo menos 3 titulares antes de preencher a retaguarda, ou troque com quem está atrás.' };
+      }
+      const [member] = run.crew.splice(crewIdx, 1);
+      run.crew.push(member);
+      return { ok: true, member, zone: 'back' };
+    }
+    return { ok: true, member: run.crew[crewIdx], zone: 'back' };
+  }
+
+  return { ok: false, reason: 'Zona de destino invalida.' };
 }
 
 export function swapCrewMember(run, uidA, uidB) {

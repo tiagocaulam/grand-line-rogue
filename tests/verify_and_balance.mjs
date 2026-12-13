@@ -8,10 +8,13 @@ import { FRUITS, FRUIT_LIST } from '../js/data/fruits.js';
 import { EQUIPMENTS, EQUIPMENT_LIST, CONSUMABLES, CONSUMABLE_LIST } from '../js/data/items.js';
 import { ISLANDS, ISLAND_LIST } from '../js/data/islands.js';
 import { EVENTS } from '../js/data/events.js';
-import { PIXEL_MAPS } from '../js/data/assets.js';
+import { PIXEL_MAPS, PIXEL_ARENAS } from '../js/data/assets.js';
 import {
   BOUNTY_RANK_KEY,
   MAX_ACTIVE_CREW,
+  FRONT_LINE_SIZE,
+  BACK_LINE_SIZE,
+  getBacklineCapability,
   createNewRun,
   createCrewMember,
   computeCrewSynergies,
@@ -102,6 +105,13 @@ function testDataIntegrity() {
   for (const [key, relPath] of Object.entries(PIXEL_MAPS)) {
     const abs = path.join(ROOT_DIR, relPath);
     assert.ok(fs.existsSync(abs), `Asset ausente para PIXEL_MAPS.${key}: ${relPath}`);
+  }
+  for (const [key, relPath] of Object.entries(PIXEL_ARENAS)) {
+    const abs = path.join(ROOT_DIR, relPath);
+    assert.ok(fs.existsSync(abs), `Asset ausente para PIXEL_ARENAS.${key}: ${relPath}`);
+  }
+  for (const isl of ISLAND_LIST) {
+    assert.ok(isl.arenaBg && fs.existsSync(path.join(ROOT_DIR, isl.arenaBg)), `arenaBg ausente para ilha ${isl.id}`);
   }
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('style.css'), 'index.html deve referenciar style.css');
@@ -692,6 +702,23 @@ function optimizeLineupAndEquips(run) {
     }
   }
 
+  // Organiza indices 0..2 (Linha de Frente) vs 3..4 (Retaguarda) colocando melee na frente e ranged/suporte atras
+  if (run.crew.length > FRONT_LINE_SIZE) {
+    run.crew.sort((a, b) => {
+      const capA = getBacklineCapability(a);
+      const capB = getBacklineCapability(b);
+      const backScore = (m, cap) => {
+        if (cap.kind === 'heal' || cap.kind === 'support_buff' || cap.kind === 'support_cook') return 3;
+        if (cap.kind === 'attack' && CREW_POOL[m.charId]?.role === 'Atirador') return 2;
+        if (cap.kind === 'attack') return 1;
+        return 0;
+      };
+      const diff = backScore(a, capA) - backScore(b, capB);
+      if (diff !== 0) return diff;
+      return (b.hp || 0) - (a.hp || 0);
+    });
+  }
+
   // Coletar todos os equipamentos equipados e da bolsa para distribuicao otima por afinidade
   const allEquips = [...(run.bag.equips || [])];
   for (const m of run.crew) {
@@ -1271,6 +1298,85 @@ function testV3Features() {
   console.log('   OK: Recursos V3/V4 validados com sucesso.');
 }
 
+function testBacklineFormation() {
+  console.log('10c. Testando formacao 3 Linha de Frente + 2 Retaguarda (alcance, cura, protecao e avanco)...');
+  assert.equal(FRONT_LINE_SIZE, 3, 'FRONT_LINE_SIZE deve ser 3');
+  assert.equal(BACK_LINE_SIZE, 2, 'BACK_LINE_SIZE deve ser 2');
+
+  const run = createNewRun('zoro', makeRng(9600));
+  recruitCharacter(run, 'sanji', 2);
+  recruitCharacter(run, 'coby', 2);
+  recruitCharacter(run, 'yosaku', 2); // indice 3 -> melee sem fruta na retaguarda
+  recruitCharacter(run, 'usopp', 2);  // indice 4 -> atirador na retaguarda
+
+  const battle = createBattleState(
+    run,
+    ['marine_fist', 'marine_sword', 'marine_gun', 'marine_fist'],
+    { tier: 'common', islandIndex: 0, rng: makeRng(9601) }
+  );
+
+  assert.equal(battle.allies[0].row, 'front');
+  assert.equal(battle.allies[2].row, 'front');
+  assert.equal(battle.allies[3].row, 'back');
+  assert.equal(battle.allies[4].row, 'back');
+
+  // Forcar velocidade para yosaku (melee na retaguarda) agir primeiro
+  battle.allies.forEach((a) => { a.spd = 10; });
+  battle.enemies.forEach((e) => { e.spd = 5; });
+  battle.allies[3].spd = 99;
+  battle.turnQueue = [battle.allies[3].uid, battle.allies[4].uid, battle.enemies[0].uid];
+
+  const stepMeleeBack = stepBattle(battle);
+  assert.equal(stepMeleeBack.actor.charId, 'yosaku');
+  assert.equal(stepMeleeBack.backlineHold, true, 'Melee sem fruta na retaguarda nao deve atacar enquanto frente esta viva');
+  assert.equal(stepMeleeBack.hits.length, 0);
+
+  // Atirador na retaguarda (usopp) ataca normalmente
+  const stepSniperBack = stepBattle(battle);
+  assert.equal(stepSniperBack.actor.charId, 'usopp');
+  assert.equal(Boolean(stepSniperBack.backlineHold), false);
+  assert.ok(stepSniperBack.hits.length > 0 && stepSniperBack.hits[0].damage > 0, 'Atirador na retaguarda deve atacar');
+
+  // Golpe melee inimigo (marine_fist) nao pode atingir retaguarda aliada enquanto ha frente viva
+  const stepEnemyMelee = stepBattle(battle);
+  assert.equal(stepEnemyMelee.actor.side, 'enemy');
+  assert.ok(stepEnemyMelee.hits.every((h) => {
+    const tgt = battle.allies.find((a) => a.uid === h.targetUid);
+    return tgt?.row === 'front';
+  }), 'Ataque melee inimigo nao pode atingir a retaguarda aliada');
+
+  // Akuma no Mi de alcance (Gomu Gomu) permite atacar da retaguarda + Chopper cura da retaguarda
+  const run2 = createNewRun('luffy', makeRng(9650));
+  recruitCharacter(run2, 'zoro', 2);
+  recruitCharacter(run2, 'sanji', 2);
+  recruitCharacter(run2, 'coby', 2);
+  recruitCharacter(run2, 'chopper', 2); // indice 3 -> Medico na retaguarda
+  run2.crew.push(run2.crew.shift());    // move luffy (gomu_gomu) para indice 4 (retaguarda), chopper segue no indice 3 (retaguarda)
+  run2.crew[0].hp = Math.max(1, run2.crew[0].maxHp - 15);
+  const b2 = createBattleState(run2, ['marine_fist'], { tier: 'common', islandIndex: 0, rng: makeRng(9651) });
+  const luffyUnit = b2.allies.find((a) => a.charId === 'luffy');
+  const chopperUnit = b2.allies.find((a) => a.charId === 'chopper');
+  assert.equal(luffyUnit.row, 'back');
+  assert.equal(chopperUnit.row, 'back');
+  b2.turnQueue = [luffyUnit.uid, chopperUnit.uid];
+
+  const luffyStep = stepBattle(b2);
+  assert.equal(Boolean(luffyStep.backlineHold), false);
+  assert.ok(luffyStep.hits[0].damage > 0, 'Luffy (Gomu Gomu) deve atacar da retaguarda');
+
+  const chopperStep = stepBattle(b2);
+  assert.equal(chopperStep.dmgKind, 'heal');
+  assert.ok(chopperStep.hits[0].healAmount > 0, 'Chopper na retaguarda deve curar aliado ferido');
+
+  // Se toda a linha de frente cair, a retaguarda avanca automaticamente para front e passa a atacar
+  b2.allies.filter((a) => a.row === 'front').forEach((a) => { a.hp = 0; });
+  luffyUnit.spd = 99;
+  b2.turnQueue = [luffyUnit.uid];
+  stepBattle(b2);
+  assert.equal(luffyUnit.row, 'front', 'Retaguarda deve avancar para Linha de Frente quando a frente cai');
+  console.log('   OK: Formacao 3 Frente / 2 Retaguarda validada.');
+}
+
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
@@ -1282,4 +1388,5 @@ testV2DojoAndHaki();
 testUiHelpers();
 testMapGeneration();
 testV3Features();
+testBacklineFormation();
 runStatisticalSimulation();

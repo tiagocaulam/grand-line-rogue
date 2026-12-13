@@ -86,7 +86,7 @@ const LIST = [
   e('bw_billions_halberd', 'Agente Billions Alabardeiro', 'Billions Alabarda', 244, 'QCK', 8, 'common', ['Varredura de Haste', 'slash'], ['Ceifa do Vulcão', 'slash', 1.46, 'all'], 'O vulcão marca o fim de vocês!'),
   e('bw_billions_pistol', 'Agente Billions Atirador', 'Billions Atirador', 245, 'PSY', 8, 'common', ['Tiro na Neblina', 'pierce'], ['Rajada das Samambaias', 'pierce', 1.46, 'all'], 'Daqui de cima vejo todos vocês!'),
   e('miss_goldenweek', 'Miss Goldenweek', 'Goldenweek', 206, 'PSY', 8, 'elite', ['Pincelada Colorida', 'impact'], ['Colors Trap: Verde Calmante', 'impact', 1.4, 'all', 'sleep', 0.4], 'Hora do chá... e da armadilha de cores.'),
-  e('dorry_enemy', 'Dorry, o Ogro Azul (Enfurecido)', 'Dorry', 291, 'STR', 8, 'elite', ['Machado Gigante', 'slash'], ['Golpe do Guerreiro Elbaf', 'slash', 1.68, 'all', 'bleed', 0.35], 'Gegyagyagya! Esta luta de cem anos é sagrada!'),
+  e('dorry_enemy', 'Dorry, o Ogro Azul (Enfurecido)', 'Dorry', 291, 'STR', 8, 'elite', ['Machado Gigante', 'slash'], ['Golpe do Guerreiro Elbaf', 'slash', 1.68, 'all', 'bleed', 0.35], 'Gegyagyagya! Esta luta de cem anos é sagrada!', 0, { battleScale: 1.48 }),
   e('mr3', 'Mr. 3, o Homem-Cera', 'Mr. 3', 203, 'INT', 8, 'boss', ['Candle Lock', 'impact', 1.08], ['Candle Champion', 'impact', 1.62, 'all', 'slow', 0.55], 'Hahaha! Meu bolo de cera vai transformar vocês em estátuas!', 24000000, { nativeFruitId: 'doru_doru' }),
 
   // Ilha 9: Ilha de Drum
@@ -97,7 +97,7 @@ const LIST = [
   e('chess', 'Chess, o Arqueiro Real', 'Chess', 330, 'PSY', 9, 'elite', ['Flecha Real', 'pierce'], ['Chuva de Flechas de Drum', 'pierce', 1.52, 'all'], 'O Rei Wapol ordena: morram!'),
   e('kuromarimo', 'Kuromarimo, Bola de Pelo Negra', 'Kuromarimo', 331, 'STR', 9, 'elite', ['Afro Ardente', 'fire'], ['Bola de Fogo Kuromarimo', 'fire', 1.66, 'single', 'burn', 0.45], 'Minhas bolas de pelo vão incendiar vocês!'),
   e('chessmarimo', 'Chessmarimo', 'Chessmarimo', 332, 'STR', 9, 'elite', ['Golpe Gêmeo', 'impact'], ['Fusão Baku Baku', 'impact', 1.72, 'single', 'stun', 0.35], 'Dois em um! Ninguém pode nos parar!'),
-  e('wapol', 'Wapol, o Rei de Lata', 'Wapol', 326, 'INT', 9, 'boss', ['Mordida Baku Baku', 'impact', 1.1], ['Wapol House: Canhão Real', 'explosive', 1.64, 'all', 'burn', 0.5], 'Mamamamá! Vou devorar até o castelo de vocês!', 15000000),
+  e('wapol', 'Wapol, o Rei de Lata', 'Wapol', 326, 'INT', 9, 'boss', ['Mordida Baku Baku', 'impact', 1.1], ['Wapol House: Canhão Real', 'explosive', 1.64, 'all', 'burn', 0.5], 'Mamamamá! Vou devorar até o castelo de vocês!', 15000000, { battleScale: 1.26 }),
 
   // Ilha 10: Alabasta
   e('bw_knuckle_alabasta', 'Agente Billions de Alabasta', 'Billions Alabasta', 242, 'STR', 10, 'common', ['Soco no Deserto', 'impact'], ['Tempestade de Socos', 'impact', 1.52, 'single', 'stun', 0.25], 'A Utopia de Mr. 0 começa hoje!'),
@@ -107,7 +107,7 @@ const LIST = [
   e('bw_polearm', 'Lanceiro da Baroque Works', 'Lanceiro BW', 239, 'QCK', 10, 'common', ['Estocada de Lança', 'pierce'], ['Redemoinho de Lanças', 'slash', 1.46, 'all'], 'Pelo Chefe!'),
   e('mr2', 'Mr. 2 Bon Clay', 'Bon Clay', 208, 'QCK', 10, 'elite', ['Swan Kick', 'impact'], ['Mane Mane Montage', 'impact', 1.7, 'single', 'stun', 0.35], 'Okama Kenpo! A amizade e a luta andam juntas!'),
   e('miss_all_sunday', 'Miss All Sunday', 'Miss All Sunday', 209, 'INT', 10, 'elite', ['Mãos Floridas', 'impact'], ['Clutch', 'impact', 1.58, 'all', 'stun', 0.3], 'Que tolice... vocês não sabem contra quem lutam.', 79000000, { nativeFruitId: 'hana_hana' }),
-  e('crocodile', 'Sir Crocodile, Mr. 0', 'Crocodile', 383, 'INT', 10, 'boss', ['Sables', 'slash', 1.12], ['Desert Spada: Ground Death', 'slash', 1.7, 'all', 'bleed', 0.55], 'Este país será a minha Utopia. Sonhos são para os fracos.', 81000000)
+  e('crocodile', 'Sir Crocodile, Mr. 0', 'Crocodile', 383, 'INT', 10, 'boss', ['Sables', 'slash', 1.12], ['Desert Spada: Ground Death', 'slash', 1.7, 'all', 'bleed', 0.55], 'Este país será a minha Utopia. Sonhos são para os fracos.', 81000000, { battleScale: 1.28 })
 ];
 
 export const RAW_ENEMY_POOL_EXT = Object.fromEntries(LIST.map((x) => [x.id, x]));

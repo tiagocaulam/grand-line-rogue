@@ -4,6 +4,10 @@ import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import {
   MAX_ACTIVE_CREW,
+  FRONT_LINE_SIZE,
+  BACK_LINE_SIZE,
+  getBacklineCapability,
+  moveCrewToPosition,
   xpToNext,
   computeCharacterStats,
   computeCrewSynergies,
@@ -63,6 +67,7 @@ export function renderCrewView(container, run, state, actions) {
       const isSwapSource = swapSourceUid === member.uid;
       const hasFruit = Boolean(member.fruitId);
       const hasHaki = Boolean(member.haki?.armament || member.haki?.observation);
+      const backCap = zone === 'back' ? getBacklineCapability(member) : null;
 
       return `
         <button
@@ -73,7 +78,7 @@ export function renderCrewView(container, run, state, actions) {
           data-member-zone="${esc(zone)}"
           data-drop-zone="${esc(zone)}"
           data-drop-uid="${esc(member.uid)}"
-          title="${esc(tpl?.name || member.charId)}"
+          title="${esc(backCap ? `${tpl?.name || member.charId}: ${backCap.detail}` : (tpl?.name || member.charId))}"
         >
           <span class="crew-tile-lvl">Nv.${member.level}</span>
           <span class="type-pill type-pill-xs crew-tile-type" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
@@ -87,6 +92,7 @@ export function renderCrewView(container, run, state, actions) {
             ` : ''}
           </div>
           <span class="crew-tile-name">${esc(tpl?.shortName || member.charId)}</span>
+          ${backCap ? `<span class="backline-cap-badge is-${esc(backCap.kind)}">${esc(backCap.label)}</span>` : ''}
           <div class="hp-bar-track hp-bar-xs">
             <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
           </div>
@@ -94,11 +100,22 @@ export function renderCrewView(container, run, state, actions) {
       `;
     };
 
-    const activeTilesHtml = (run.crew || []).map((m) => renderMemberTile(m, 'crew')).join('');
-    const emptyActiveCount = Math.max(0, MAX_ACTIVE_CREW - (run.crew || []).length);
-    const emptyActiveSlotsHtml = Array.from({ length: emptyActiveCount }, () => `
-      <div class="crew-slot-empty" data-drop-zone="crew">
+    const frontCrew = (run.crew || []).slice(0, FRONT_LINE_SIZE);
+    const backCrew = (run.crew || []).slice(FRONT_LINE_SIZE, MAX_ACTIVE_CREW);
+
+    const frontTilesHtml = frontCrew.map((m) => renderMemberTile(m, 'front')).join('');
+    const emptyFrontCount = Math.max(0, FRONT_LINE_SIZE - frontCrew.length);
+    const emptyFrontSlotsHtml = Array.from({ length: emptyFrontCount }, () => `
+      <div class="crew-slot-empty" data-drop-zone="front">
         <span>Vazio</span>
+      </div>
+    `).join('');
+
+    const backTilesHtml = backCrew.map((m) => renderMemberTile(m, 'back')).join('');
+    const emptyBackCount = Math.max(0, BACK_LINE_SIZE - backCrew.length);
+    const emptyBackSlotsHtml = Array.from({ length: emptyBackCount }, () => `
+      <div class="crew-slot-empty" data-drop-zone="back">
+        <span>Retaguarda</span>
       </div>
     `).join('');
 
@@ -144,10 +161,21 @@ export function renderCrewView(container, run, state, actions) {
 
         <section class="crew-section">
           <div class="section-heading-row">
-            <h2 class="section-title">Linha de Frente (${run.crew.length}/${MAX_ACTIVE_CREW})</h2>
+            <h2 class="section-title">Linha de Frente (${frontCrew.length}/${FRONT_LINE_SIZE})</h2>
           </div>
-          <div class="crew-slots-grid" data-drop-zone="crew">
-            ${activeTilesHtml}${emptyActiveSlotsHtml}
+          <p class="crew-zone-sub">Protege a retaguarda contra golpes corpo-a-corpo; todas as classes atacam.</p>
+          <div class="crew-slots-grid crew-front-grid" data-drop-zone="front">
+            ${frontTilesHtml}${emptyFrontSlotsHtml}
+          </div>
+        </section>
+
+        <section class="crew-section">
+          <div class="section-heading-row">
+            <h2 class="section-title">Retaguarda (${backCrew.length}/${BACK_LINE_SIZE})</h2>
+          </div>
+          <p class="crew-zone-sub">Atiradores e Akuma no Mi de alcance atacam; Médicos curam; Navegador/Cozinheiro dão suporte.</p>
+          <div class="crew-slots-grid crew-back-grid" data-drop-zone="back">
+            ${backTilesHtml}${emptyBackSlotsHtml}
           </div>
         </section>
 
@@ -440,25 +468,14 @@ export function renderCrewView(container, run, state, actions) {
       return;
     }
 
-    if (targetZone === 'crew' && draggedZone === 'bench') {
-      const res = moveToActive(run, draggedUid);
+    if (targetZone === 'front' || targetZone === 'back' || targetZone === 'bench') {
+      if (targetZone === draggedZone) return;
+      const res = moveCrewToPosition(run, draggedUid, targetZone);
       if (res.ok) {
         playClick();
         actions.onSave();
-        showToast('Movido para a Linha de Frente!', 'success');
-      } else {
-        showToast(res.reason, 'error');
-      }
-      actions.onRefresh();
-      return;
-    }
-
-    if (targetZone === 'bench' && draggedZone === 'crew') {
-      const res = moveToBench(run, draggedUid);
-      if (res.ok) {
-        playClick();
-        actions.onSave();
-        showToast('Enviado para o Convés!', 'info');
+        const label = res.zone === 'front' ? 'Linha de Frente' : res.zone === 'back' ? 'Retaguarda' : 'Convés';
+        showToast(`Movido para ${label}!`, 'info');
       } else {
         showToast(res.reason, 'error');
       }
@@ -897,7 +914,8 @@ export function renderCrewDetailModal(container, run, state, actions) {
     return;
   }
 
-  const inCrew = (run.crew || []).find((m) => m.uid === selectedUid);
+  const crewIdx = (run.crew || []).findIndex((m) => m.uid === selectedUid);
+  const inCrew = crewIdx !== -1 ? run.crew[crewIdx] : null;
   const member = inCrew || (run.bench || []).find((m) => m.uid === selectedUid);
   if (!member) {
     state.selectedCrewUid = null;
@@ -905,7 +923,8 @@ export function renderCrewDetailModal(container, run, state, actions) {
     return;
   }
 
-  const zone = inCrew ? 'crew' : 'bench';
+  const zone = inCrew ? (crewIdx < FRONT_LINE_SIZE ? 'front' : 'back') : 'bench';
+  const backCap = getBacklineCapability(member);
   const swapSourceUid = state.swapSourceUid || null;
   const tpl = CREW_POOL[member.charId];
   const stats = computeCharacterStats(member, run.crew, run.bench);
@@ -935,8 +954,12 @@ export function renderCrewDetailModal(container, run, state, actions) {
                 <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
               </div>
               <div class="crew-card-sub">
-                <span>Nv. ${member.level} | ${esc(tpl?.role || 'Pirata')} (${zone === 'crew' ? 'Linha de Frente' : 'Convés'})</span>
+                <span>Nv. ${member.level} | ${esc(tpl?.role || 'Pirata')} (${zone === 'front' ? 'Linha de Frente' : zone === 'back' ? 'Retaguarda' : 'Convés'})</span>
                 <strong class="crew-bounty-val">${esc(bountyLabel)}</strong>
+              </div>
+              <div class="crew-backline-info-row">
+                <span class="backline-cap-badge is-${esc(backCap.kind)}">${esc(backCap.label)}</span>
+                <span class="muted-note">${esc(backCap.detail)}</span>
               </div>
               <div class="hp-bar-track">
                 <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
@@ -1001,13 +1024,21 @@ export function renderCrewDetailModal(container, run, state, actions) {
                 ${isSwapSelected ? 'Cancelar Troca' : 'Trocar Posição'}
               </button>`
           }
-          ${zone === 'crew'
+          ${zone !== 'front' && (zone === 'back' || run.crew.length < MAX_ACTIVE_CREW)
+            ? `<button type="button" class="btn btn-xs btn-gold" data-detail-move-pos="front" data-detail-move-uid="${esc(member.uid)}">Mover para Frente</button>`
+            : ''
+          }
+          ${zone !== 'back' && ((zone === 'front' && run.crew.length > FRONT_LINE_SIZE) || (zone === 'bench' && run.crew.length >= FRONT_LINE_SIZE && run.crew.length < MAX_ACTIVE_CREW))
+            ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-move-pos="back" data-detail-move-uid="${esc(member.uid)}">Mover para Retaguarda</button>`
+            : ''
+          }
+          ${zone !== 'bench'
             ? (run.crew.length > 1
                 ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-to-bench="${esc(member.uid)}">Enviar ao Convés</button>`
                 : `<span class="crew-lock-note">Titular obrigatório</span>`)
-            : (run.crew.length < MAX_ACTIVE_CREW
-                ? `<button type="button" class="btn btn-xs btn-gold" data-detail-to-active="${esc(member.uid)}">Mover para Frente</button>`
-                : `<span class="crew-lock-note">Linha de frente cheia (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW})</span>`)
+            : (run.crew.length >= MAX_ACTIVE_CREW
+                ? `<span class="crew-lock-note">Bando titular cheio (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW})</span>`
+                : '')
           }
         </div>
       </article>
@@ -1071,6 +1102,24 @@ export function renderCrewDetailModal(container, run, state, actions) {
       showToast(res.reason, 'error');
     }
     actions.onRefresh();
+  });
+
+  container.querySelectorAll('[data-detail-move-pos]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      const targetPos = e.currentTarget.dataset.detailMovePos;
+      const moveUid = e.currentTarget.dataset.detailMoveUid;
+      const res = moveCrewToPosition(run, moveUid, targetPos);
+      state.swapSourceUid = null;
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        const label = res.zone === 'front' ? 'Linha de Frente' : 'Retaguarda';
+        showToast(`Movido para ${label}!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
   });
 
   container.querySelector('[data-detail-to-active]')?.addEventListener('click', (e) => {

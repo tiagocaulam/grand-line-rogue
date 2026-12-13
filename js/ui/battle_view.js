@@ -20,10 +20,13 @@ import {
   formatBerries,
   getTypeMeta,
   getPortraitAttrs,
-  iconSvg,
   itemIconHtml,
   attackSpriteSvg
 } from './helpers.js';
+import {
+  getUnitBattleSpriteUrl,
+  getTrimmedSpriteUrl
+} from './sprite_trim.js';
 
 const SPEED_DELAYS = {
   1: 860,
@@ -51,6 +54,17 @@ const STATUS_LABELS = {
   chill: 'FRIO'
 };
 
+const ALLY_FRONT_SLOTS = {
+  1: [{ x: 35, y: 74 }],
+  2: [{ x: 36, y: 67 }, { x: 32, y: 81 }],
+  3: [{ x: 35, y: 63 }, { x: 39, y: 74 }, { x: 31, y: 83 }]
+};
+
+const ALLY_BACK_SLOTS = {
+  1: [{ x: 15, y: 74 }],
+  2: [{ x: 17, y: 66 }, { x: 12, y: 80 }]
+};
+
 function getHpColorClass(ratio) {
   if (ratio > 0.5) return 'hp-high';
   if (ratio > 0.25) return 'hp-mid';
@@ -65,16 +79,70 @@ function getBattleTitle(battle) {
   return `${lead.name} quer batalhar!`;
 }
 
+function getUnitBattleScale(unit) {
+  if (typeof unit?.battleScale === 'number' && unit.battleScale > 0) {
+    return unit.battleScale;
+  }
+  if (unit?.side === 'enemy') {
+    if (unit.isBoss) return 1.24;
+    if (unit.isElite) return 1.10;
+    if (unit.isGeneric) return 0.86;
+    return 1.04;
+  }
+  return 1.0;
+}
+
+function shouldFlipUnit(unit) {
+  const isAlly = unit.side === 'ally';
+  if (unit.battleFacing === 'left') return isAlly;
+  if (unit.battleFacing === 'right') return !isAlly;
+  return !isAlly;
+}
+
+function computeSideSlotPositions(units, side) {
+  const coordsByUid = new Map();
+  const frontUnits = (units || []).filter((u) => u.row !== 'back');
+  const backUnits = (units || []).filter((u) => u.row === 'back');
+
+  // Se houver boss na frente dos inimigos com 3 unidades, centraliza o boss no slot de destaque (indice 1)
+  if (side === 'enemy' && frontUnits.length === 3) {
+    const bossIdx = frontUnits.findIndex((u) => u.isBoss);
+    if (bossIdx !== -1 && bossIdx !== 1) {
+      const [boss] = frontUnits.splice(bossIdx, 1);
+      frontUnits.splice(1, 0, boss);
+    }
+  }
+
+  const fCount = Math.min(3, Math.max(1, frontUnits.length));
+  const fTable = ALLY_FRONT_SLOTS[fCount] || ALLY_FRONT_SLOTS[3];
+  frontUnits.forEach((u, idx) => {
+    const base = fTable[idx] || fTable[fTable.length - 1];
+    coordsByUid.set(u.uid, {
+      x: side === 'enemy' ? 100 - base.x : base.x,
+      y: base.y
+    });
+  });
+
+  const bCount = Math.min(2, Math.max(1, backUnits.length));
+  const bTable = ALLY_BACK_SLOTS[bCount] || ALLY_BACK_SLOTS[2];
+  backUnits.forEach((u, idx) => {
+    const base = bTable[idx] || bTable[bTable.length - 1];
+    coordsByUid.set(u.uid, {
+      x: side === 'enemy' ? 100 - base.x : base.x,
+      y: base.y
+    });
+  });
+
+  return coordsByUid;
+}
+
 export function renderBattleView(container, run, node, battle, actions) {
   let destroyed = false;
   let timerId = null;
   let speed = actions.getSpeed ? actions.getSpeed() : 1;
   const autoSpecial = true;
-  let queuedAction = null;
   let selectedTargetUid = null;
   let awaitingManualSpecialUid = null;
-  let bagOpen = false;
-  let pendingAllyItemId = null;
 
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const cardRefs = new Map();
@@ -91,40 +159,49 @@ export function renderBattleView(container, run, node, battle, actions) {
     clearTimer();
   }
 
-  function renderCombatantCardHtml(unit) {
+  function renderArenaUnitHtml(unit, idx, slot) {
     const typeMeta = getTypeMeta(unit.type);
     const fruit = unit.fruitId ? FRUITS[unit.fruitId] : null;
     const isAlly = unit.side === 'ally';
+    const scale = getUnitBattleScale(unit);
+    const spriteUrl = getUnitBattleSpriteUrl(unit);
+    const flipClass = shouldFlipUnit(unit) ? 'is-flipped' : '';
+    const idleDelay = ((idx * 0.31) % 1.8).toFixed(2);
+    const zIndex = Math.round(slot.y) + (unit.isBoss ? 2 : 0);
 
     return `
-      <div class="combatant-card ${isAlly ? 'is-ally' : 'is-enemy'}" data-uid="${esc(unit.uid)}">
-        <div class="combatant-sprite-col">
+      <div
+        class="arena-unit ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
+        data-uid="${esc(unit.uid)}"
+        data-side="${isAlly ? 'ally' : 'enemy'}"
+        style="left:${slot.x}%;top:${slot.y}%;z-index:${zIndex};--unit-scale:${scale.toFixed(2)};"
+      >
+        <div class="arena-unit-ring" aria-hidden="true"></div>
+        <div class="arena-unit-shadow" aria-hidden="true"></div>
+        <div class="arena-unit-body" style="--idle-delay:${idleDelay}s;">
           <img
-            class="combatant-sprite"
-            ${getPortraitAttrs(unit.images?.thumb || unit.images?.full, unit.shortName, unit.type)}
+            class="arena-unit-sprite ${flipClass}"
+            ${getPortraitAttrs(spriteUrl, unit.shortName, unit.type)}
             alt="${esc(unit.shortName)}"
           />
-          <span class="type-pill type-pill-xs" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
         </div>
-        <div class="combatant-main-col">
-          <div class="combatant-header-row">
-            <span class="combatant-name">${esc(unit.shortName)}</span>
-            <span class="combatant-lvl">Nv.${unit.level}</span>
+        <div class="arena-unit-hud">
+          <div class="arena-hud-top">
+            <span class="type-pill type-pill-xxs" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
+            <span class="arena-unit-name">${esc(unit.shortName)}</span>
+            <span class="arena-unit-lvl">Nv.${unit.level}</span>
           </div>
-
-          <div class="combatant-bars">
-            <div class="hp-bar-track">
-              <div class="hp-bar-fill hp-high" data-role="hp-fill" style="width:100%"></div>
-            </div>
-            <div class="combatant-hp-text" data-role="hp-text">${unit.hp}/${unit.maxHp}</div>
-
-            <div class="will-bar-track">
-              <div class="will-bar-fill" data-role="will-fill" style="width:0%"></div>
-            </div>
+          <div class="hp-bar-track arena-hp-track">
+            <div class="hp-bar-fill hp-high" data-role="hp-fill" style="width:100%"></div>
           </div>
-
-          <div class="combatant-badges-row" data-role="badges">
-            ${fruit ? `<span class="status-badge badge-fruit" title="${esc(fruit.name)}">FRUTA</span>` : ''}
+          <div class="will-bar-track arena-will-track">
+            <div class="will-bar-fill" data-role="will-fill" style="width:0%"></div>
+          </div>
+          <div class="arena-hud-meta">
+            <span class="arena-hp-text" data-role="hp-text">${unit.hp}/${unit.maxHp}</span>
+            <span class="arena-badges-row" data-role="badges">
+              ${fruit ? `<span class="status-badge badge-fruit" title="${esc(fruit.name)}">FRUTA</span>` : ''}
+            </span>
           </div>
           <div class="combatant-ready-banner" data-role="ready-banner"></div>
         </div>
@@ -135,6 +212,16 @@ export function renderBattleView(container, run, node, battle, actions) {
   const autoTriggers = Object.entries(battle.consumables || {})
     .filter(([id, qty]) => qty > 0 && CONSUMABLES[id]?.autoBattle)
     .map(([id, qty]) => ({ id, qty, item: CONSUMABLES[id] }));
+
+  const allySlots = computeSideSlotPositions(battle.allies, 'ally');
+  const enemySlots = computeSideSlotPositions(battle.enemies, 'enemy');
+
+  const alliesHtml = battle.allies
+    .map((u, idx) => renderArenaUnitHtml(u, idx, allySlots.get(u.uid) || { x: 25, y: 75 }))
+    .join('');
+  const enemiesHtml = battle.enemies
+    .map((u, idx) => renderArenaUnitHtml(u, idx + battle.allies.length, enemySlots.get(u.uid) || { x: 75, y: 75 }))
+    .join('');
 
   container.innerHTML = `
     <div class="battle-screen">
@@ -162,26 +249,21 @@ export function renderBattleView(container, run, node, battle, actions) {
       </div>
 
       <div class="battle-stage-wrap" data-role="stage-wrap">
-        <div class="battle-panels" style="background-image: linear-gradient(rgba(8,18,32,0.72), rgba(8,18,32,0.84)), url('${esc(island.mapBg)}');">
-          <div class="battle-side-panel battle-side-allies">
-            <div class="battle-side-heading">SEU BANDO</div>
-            <div class="combatants-col" data-role="allies-col">
-              ${battle.allies.map(renderCombatantCardHtml).join('')}
-            </div>
+        <div class="battle-arena-stage" style="background-image: url('${esc(island.arenaBg || island.mapBg)}');">
+          <div class="battle-arena-vignette" aria-hidden="true"></div>
+          <div class="battle-arena-labels" aria-hidden="true">
+            <span class="arena-side-tag is-ally">SEU BANDO</span>
+            <span class="arena-side-tag is-enemy">${esc(island.name.toUpperCase())}</span>
           </div>
-
-          <div class="battle-side-panel battle-side-enemies">
-            <div class="battle-side-heading">INIMIGO</div>
-            <div class="combatants-col" data-role="enemies-col">
-              ${battle.enemies.map(renderCombatantCardHtml).join('')}
-            </div>
+          <div class="battle-arena-actors" data-role="arena-actors">
+            ${alliesHtml}
+            ${enemiesHtml}
           </div>
         </div>
 
         <div class="battle-vfx-layer" data-role="vfx-layer"></div>
       </div>
 
-      <div class="battle-bag-drawer pixel-panel is-hidden" data-role="bag-drawer"></div>
       <div class="battle-result-slot" data-role="result-slot"></div>
     </div>
   `;
@@ -190,26 +272,41 @@ export function renderBattleView(container, run, node, battle, actions) {
   const vfxLayer = container.querySelector('[data-role="vfx-layer"]');
   const feedLine = container.querySelector('[data-role="feed-line"]');
   const basicAttackBtn = container.querySelector('[data-basic-attack="1"]');
-  const bagDrawer = container.querySelector('[data-role="bag-drawer"]');
   const resultSlot = container.querySelector('[data-role="result-slot"]');
 
-  // Cache refs de todos os cards uma unica vez
-  container.querySelectorAll('.combatant-card').forEach((cardEl) => {
-    const uid = cardEl.dataset.uid;
+  container.querySelectorAll('.arena-unit').forEach((unitEl) => {
+    const uid = unitEl.dataset.uid;
     cardRefs.set(uid, {
-      cardEl,
-      spriteEl: cardEl.querySelector('.combatant-sprite'),
-      hpFill: cardEl.querySelector('[data-role="hp-fill"]'),
-      hpText: cardEl.querySelector('[data-role="hp-text"]'),
-      willFill: cardEl.querySelector('[data-role="will-fill"]'),
-      badgesEl: cardEl.querySelector('[data-role="badges"]'),
-      readyBanner: cardEl.querySelector('[data-role="ready-banner"]')
+      cardEl: unitEl,
+      bodyEl: unitEl.querySelector('.arena-unit-body'),
+      spriteEl: unitEl.querySelector('.arena-unit-sprite'),
+      hpFill: unitEl.querySelector('[data-role="hp-fill"]'),
+      hpText: unitEl.querySelector('[data-role="hp-text"]'),
+      willFill: unitEl.querySelector('[data-role="will-fill"]'),
+      badgesEl: unitEl.querySelector('[data-role="badges"]'),
+      readyBanner: unitEl.querySelector('[data-role="ready-banner"]')
     });
   });
+
+  // Auto-trim assincrono das artes full/transparent para ancorar pes no chao
+  for (const unit of [...battle.allies, ...battle.enemies]) {
+    const rawUrl = getUnitBattleSpriteUrl(unit);
+    if (!rawUrl) continue;
+    getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
+      if (destroyed || !trimmedUrl || trimmedUrl === rawUrl) return;
+      const ref = cardRefs.get(unit.uid);
+      if (ref?.spriteEl) {
+        ref.spriteEl.src = trimmedUrl;
+        ref.spriteEl.classList.add('is-trimmed');
+      }
+    });
+  }
 
   function syncBattleCards() {
     const nextUid = battle.status === 'ongoing' ? battle.turnQueue?.[0] : null;
     const allUnits = [...battle.allies, ...battle.enemies];
+    const currentAllySlots = computeSideSlotPositions(battle.allies, 'ally');
+    const currentEnemySlots = computeSideSlotPositions(battle.enemies, 'enemy');
 
     for (const u of allUnits) {
       const ref = cardRefs.get(u.uid);
@@ -218,6 +315,18 @@ export function renderBattleView(container, run, node, battle, actions) {
       const hpRatio = Math.max(0, Math.min(1, u.hp / maxHp));
       const hpPct = Math.round(hpRatio * 100);
       const willPct = Math.max(0, Math.min(100, Math.round(u.will || 0)));
+
+      // Atualiza posicao caso a retaguarda tenha avancado para a linha de frente
+      const slot = (u.side === 'ally' ? currentAllySlots : currentEnemySlots).get(u.uid);
+      if (slot) {
+        ref.cardEl.style.left = `${slot.x}%`;
+        ref.cardEl.style.top = `${slot.y}%`;
+        if (!ref.cardEl.classList.contains('is-dashing')) {
+          ref.cardEl.style.zIndex = String(Math.round(slot.y) + (u.isBoss ? 2 : 0));
+        }
+      }
+      ref.cardEl.classList.toggle('is-backrow', u.row === 'back');
+      ref.cardEl.classList.toggle('is-frontrow', u.row !== 'back');
 
       ref.hpFill.style.width = `${hpPct}%`;
       ref.hpFill.className = `hp-bar-fill ${getHpColorClass(hpRatio)}`;
@@ -232,9 +341,8 @@ export function renderBattleView(container, run, node, battle, actions) {
 
       const isReadyManual = u.side === 'ally' && u.uid === awaitingManualSpecialUid && u.hp > 0;
       ref.cardEl.classList.toggle('is-special-ready', isReadyManual);
-      ref.readyBanner.textContent = isReadyManual ? 'Especial Pronto! Clique para usar' : '';
+      ref.readyBanner.textContent = isReadyManual ? 'Especial!' : '';
 
-      // Badges de status
       const badges = [];
       if (u.fruitId) {
         badges.push(`<span class="status-badge badge-fruit">FRUTA</span>`);
@@ -255,19 +363,20 @@ export function renderBattleView(container, run, node, battle, actions) {
     }
   }
 
-  function getCardCenter(uid) {
+  function getUnitVisualCenter(uid) {
     const ref = cardRefs.get(uid);
     if (!ref || !stageWrap) return null;
     const stageRect = stageWrap.getBoundingClientRect();
-    const cardRect = ref.cardEl.getBoundingClientRect();
+    const targetEl = ref.spriteEl || ref.bodyEl || ref.cardEl;
+    const rect = targetEl.getBoundingClientRect();
     return {
-      x: cardRect.left - stageRect.left + cardRect.width * 0.5,
-      y: cardRect.top - stageRect.top + cardRect.height * 0.45
+      x: rect.left - stageRect.left + rect.width * 0.5,
+      y: rect.top - stageRect.top + rect.height * 0.48
     };
   }
 
   function spawnFloatingText(uid, text, kind = 'damage', offsetY = 0) {
-    const center = getCardCenter(uid);
+    const center = getUnitVisualCenter(uid);
     if (!center || !vfxLayer) return;
     const nodeEl = document.createElement('div');
     nodeEl.className = `vfx-float vfx-float-${kind}`;
@@ -280,33 +389,103 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, 950);
   }
 
+  function spawnImpactBurst(uid, dmgKind) {
+    const center = getUnitVisualCenter(uid);
+    if (!center || !vfxLayer) return;
+    const color = DMG_COLORS[dmgKind] || '#ffffff';
+    const burst = document.createElement('div');
+    burst.className = 'vfx-impact-burst';
+    burst.style.left = `${center.x}px`;
+    burst.style.top = `${center.y}px`;
+    burst.style.setProperty('--burst-color', color);
+    vfxLayer.appendChild(burst);
+    setTimeout(() => {
+      burst.remove();
+    }, 290);
+  }
+
   function spawnProjectile(fromUid, toUid, dmgKind, actorType = 'STR', actorRole = '') {
-    const from = getCardCenter(fromUid);
-    const to = getCardCenter(toUid);
+    const from = getUnitVisualCenter(fromUid);
+    const to = getUnitVisualCenter(toUid);
     if (!from || !to || !vfxLayer) return;
     const dx = to.x - from.x;
     const dy = to.y - from.y;
     const flipX = dx < 0 ? -1 : 1;
     const proj = document.createElement('div');
     proj.className = `vfx-projectile vfx-sprite-projectile vfx-kind-${dmgKind || 'impact'}`;
-    proj.innerHTML = attackSpriteSvg(dmgKind, actorType, actorRole, 30);
+    proj.innerHTML = attackSpriteSvg(dmgKind, actorType, actorRole, 32);
     proj.style.left = `${from.x}px`;
     proj.style.top = `${from.y}px`;
     vfxLayer.appendChild(proj);
 
-    const travelMs = Math.max(160, Math.min(360, SPEED_DELAYS[speed] * 0.48));
+    const travelMs = Math.max(150, Math.min(340, SPEED_DELAYS[speed] * 0.45));
 
     if (typeof proj.animate === 'function') {
       const anim = proj.animate(
         [
-          { transform: `translate(-50%, -50%) scaleX(${flipX}) scale(0.8)`, opacity: 0.95 },
-          { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scaleX(${flipX}) scale(1.22)`, opacity: 1 }
+          { transform: `translate(-50%, -50%) scaleX(${flipX}) scale(0.85)`, opacity: 0.95 },
+          { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scaleX(${flipX}) scale(1.25)`, opacity: 1 }
         ],
         { duration: travelMs, easing: 'ease-out', fill: 'forwards' }
       );
       anim.onfinish = () => proj.remove();
     } else {
       setTimeout(() => proj.remove(), travelMs);
+    }
+  }
+
+  function animateActorAttack(actor, firstHit, dmgKind, isSpecial = false) {
+    const actorRef = cardRefs.get(actor.uid);
+    if (!actorRef?.bodyEl) return;
+
+    actorRef.cardEl.classList.remove('is-attacking');
+    void actorRef.cardEl.offsetWidth;
+    actorRef.cardEl.classList.add('is-attacking');
+    const dur = Math.max(190, Math.min(340, SPEED_DELAYS[speed] * 0.44));
+    setTimeout(() => actorRef.cardEl.classList.remove('is-attacking'), dur + 40);
+
+    const isMelee = dmgKind === 'impact' || dmgKind === 'slash';
+    if (
+      isMelee &&
+      actor.row !== 'back' &&
+      firstHit?.targetUid &&
+      firstHit.targetUid !== actor.uid &&
+      typeof actorRef.bodyEl.animate === 'function'
+    ) {
+      const from = getUnitVisualCenter(actor.uid);
+      const to = getUnitVisualCenter(firstHit.targetUid);
+      if (from && to) {
+        const dx = (to.x - from.x) * 0.62;
+        const dy = (to.y - from.y) * 0.62;
+        const prevZ = actorRef.cardEl.style.zIndex;
+        actorRef.cardEl.classList.add('is-dashing');
+        actorRef.cardEl.style.zIndex = '180';
+        const dashAnim = actorRef.bodyEl.animate(
+          [
+            { transform: 'translate(0, 0) scale(1)' },
+            { transform: `translate(${dx}px, ${dy}px) scale(${isSpecial ? 1.12 : 1.06})`, offset: 0.45 },
+            { transform: 'translate(0, 0) scale(1)' }
+          ],
+          { duration: dur, easing: 'ease-in-out' }
+        );
+        dashAnim.onfinish = () => {
+          actorRef.cardEl.classList.remove('is-dashing');
+          actorRef.cardEl.style.zIndex = prevZ;
+        };
+        return;
+      }
+    }
+
+    if (typeof actorRef.bodyEl.animate === 'function') {
+      const lungeX = actor.side === 'ally' ? 20 : -20;
+      actorRef.bodyEl.animate(
+        [
+          { transform: 'translateX(0) scale(1)' },
+          { transform: `translateX(${lungeX}px) scale(${isSpecial ? 1.1 : 1.04})`, offset: 0.4 },
+          { transform: 'translateX(0) scale(1)' }
+        ],
+        { duration: dur, easing: 'ease-out' }
+      );
     }
   }
 
@@ -327,139 +506,40 @@ export function renderBattleView(container, run, node, battle, actions) {
     setTimeout(() => {
       if (destroyed) return;
       if (hit.healAmount > 0) {
-        spawnFloatingText(hit.targetUid, `+${hit.healAmount} HP`, 'heal', -8);
+        spawnImpactBurst(hit.targetUid, 'heal');
+        spawnFloatingText(hit.targetUid, `+${hit.healAmount} HP`, 'heal', -12);
+        return;
+      }
+      if (hit.damage === 0 && hit.tags && hit.tags.length > 0 && !hit.dodged && !hit.logiaImmune) {
+        spawnImpactBurst(hit.targetUid, 'heal');
+        spawnFloatingText(hit.targetUid, hit.tags[0], 'super', -12);
         return;
       }
       if (hit.logiaImmune) {
-        spawnFloatingText(hit.targetUid, 'INTANGÍVEL LOGIA!', 'tag', -6);
+        spawnFloatingText(hit.targetUid, 'INTANGÍVEL LOGIA!', 'tag', -10);
         return;
       }
       if (hit.dodged) {
-        spawnFloatingText(hit.targetUid, 'ESQUIVA!', 'tag', -6);
+        spawnFloatingText(hit.targetUid, 'ESQUIVA!', 'tag', -10);
         return;
       }
 
+      spawnImpactBurst(hit.targetUid, dmgKind);
       const dmgText = hit.crit ? `-${hit.damage} CRIT!` : `-${hit.damage}`;
-      spawnFloatingText(hit.targetUid, dmgText, hit.crit ? 'crit' : 'damage', -4);
+      spawnFloatingText(hit.targetUid, dmgText, hit.crit ? 'crit' : 'damage', -8);
 
       if (hit.tags && hit.tags.length > 0) {
-        spawnFloatingText(hit.targetUid, hit.tags[0], 'tag', -24);
+        spawnFloatingText(hit.targetUid, hit.tags[0], 'tag', -28);
       } else if (actorType) {
         const targetUnit = [...battle.allies, ...battle.enemies].find((u) => u.uid === hit.targetUid);
         if (targetUnit) {
           const mult = getTypeMultiplier(actorType, targetUnit.type);
           if (mult > 1.05) {
-            spawnFloatingText(hit.targetUid, 'SUPER EFETIVO!', 'super', -24);
+            spawnFloatingText(hit.targetUid, 'SUPER EFETIVO!', 'super', -28);
           }
         }
       }
     }, delayShow);
-  }
-
-  function renderBagDrawer() {
-    if (!bagOpen) {
-      bagDrawer.classList.add('is-hidden');
-      bagDrawer.innerHTML = '';
-      return;
-    }
-
-    const items = Object.entries(battle.consumables || {})
-      .filter(([id, qty]) => qty > 0 && CONSUMABLES[id]?.usableInBattle);
-
-    if (pendingAllyItemId) {
-      const item = CONSUMABLES[pendingAllyItemId];
-      const canRevive = Boolean(item?.effect?.revive);
-      const validAllies = battle.allies.filter((a) => canRevive || a.hp > 0);
-      bagDrawer.classList.remove('is-hidden');
-      bagDrawer.innerHTML = `
-        <div class="bag-drawer-head">
-          <strong>Usar ${esc(item?.name || pendingAllyItemId)} em quem?</strong>
-          <button type="button" class="btn btn-xs btn-secondary" data-cancel-target="1">Voltar</button>
-        </div>
-        <div class="bag-target-grid">
-          ${validAllies.map((a) => `
-            <button type="button" class="btn btn-xs ${a.hp <= 0 ? 'btn-danger' : 'btn-gold'}" data-pick-ally="${esc(a.uid)}">
-              ${esc(a.shortName)} (${a.hp <= 0 ? 'Desmaiado' : `${a.hp}/${a.maxHp}`})
-            </button>
-          `).join('')}
-        </div>
-      `;
-
-      bagDrawer.querySelector('[data-cancel-target]')?.addEventListener('click', () => {
-        pendingAllyItemId = null;
-        renderBagDrawer();
-      });
-      bagDrawer.querySelectorAll('[data-pick-ally]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          queuedAction = {
-            type: 'consumable',
-            itemId: pendingAllyItemId,
-            targetUid: btn.dataset.pickAlly
-          };
-          pendingAllyItemId = null;
-          bagOpen = false;
-          renderBagDrawer();
-          feedLine.textContent = `Item ${item.name} preparado para o próximo turno aliado!`;
-          if (awaitingManualSpecialUid) {
-            runNextStep(queuedAction);
-            queuedAction = null;
-          }
-        });
-      });
-      return;
-    }
-
-    bagDrawer.classList.remove('is-hidden');
-    bagDrawer.innerHTML = `
-      <div class="bag-drawer-head">
-        <strong>Bolsa de Batalha</strong>
-        <button type="button" class="btn btn-xs btn-secondary" data-close-bag="1">Fechar</button>
-      </div>
-      ${items.length > 0
-        ? `<div class="battle-bag-grid">
-            ${items.map(([id, qty]) => {
-              const item = CONSUMABLES[id];
-              return `
-                <button type="button" class="battle-bag-item" data-use-battle-item="${esc(id)}">
-                  <div class="battle-bag-item-top">
-                    <span class="battle-bag-item-name">${itemIconHtml('consumable', id, 22)}<strong>${esc(item.name)}</strong></span>
-                    <span>x${qty}</span>
-                  </div>
-                  <span class="battle-bag-item-desc">${esc(item.shortEffect)}</span>
-                </button>
-              `;
-            }).join('')}
-          </div>`
-        : `<p class="muted-note">Nenhum consumível utilizável em batalha restante.</p>`
-      }
-    `;
-
-    bagDrawer.querySelector('[data-close-bag]')?.addEventListener('click', () => {
-      bagOpen = false;
-      renderBagDrawer();
-    });
-
-    bagDrawer.querySelectorAll('[data-use-battle-item]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const itemId = btn.dataset.useBattleItem;
-        const item = CONSUMABLES[itemId];
-        if (!item) return;
-        playClick();
-        if (item.effect?.target === 'ally') {
-          pendingAllyItemId = itemId;
-          renderBagDrawer();
-          return;
-        }
-        queuedAction = { type: 'consumable', itemId };
-        bagOpen = false;
-        renderBagDrawer();
-        feedLine.textContent = `${item.name} preparado para o próximo turno aliado!`;
-        if (awaitingManualSpecialUid) {
-          runNextStep(queuedAction);
-          queuedAction = null;
-        }
-      });
-    });
   }
 
   function showBattleOutcome() {
@@ -498,7 +578,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     const nextBtnLabel = !isVictory
       ? 'Ver Resumo da Viagem'
       : isBoss
-        ? (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Ver Conquista do East Blue!' : 'Navegar para a Próxima Ilha!')
+        ? (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Ver Conquista da Grand Line!' : 'Navegar para a Próxima Ilha!')
         : 'Voltar ao Mapa';
 
     resultSlot.innerHTML = `
@@ -548,15 +628,6 @@ export function renderBattleView(container, run, node, battle, actions) {
     basicAttackBtn.classList.add('is-hidden');
 
     let actionToUse = explicitOverride;
-    if (!actionToUse && queuedAction) {
-      const nextUid = battle.turnQueue?.[0];
-      const nextUnit = battle.allies.find((a) => a.uid === nextUid);
-      if (nextUnit && nextUnit.hp > 0) {
-        actionToUse = queuedAction;
-        queuedAction = null;
-      }
-    }
-
     if (!actionToUse && selectedTargetUid) {
       const targetAlive = battle.enemies.some((e) => e.uid === selectedTargetUid && e.hp > 0);
       if (targetAlive) {
@@ -574,19 +645,17 @@ export function renderBattleView(container, run, node, battle, actions) {
 
     const step = stepBattle(battle, actionToUse);
     if (step.actor) {
-      const actorRef = cardRefs.get(step.actor.uid);
-      if (actorRef && !step.skipped) {
-        actorRef.cardEl.classList.remove('is-attacking');
-        void actorRef.cardEl.offsetWidth;
-        actorRef.cardEl.classList.add('is-attacking');
-        setTimeout(() => actorRef.cardEl.classList.remove('is-attacking'), 300);
+      const isSpecialMove = Boolean(step.actor.specialMove && step.moveName === step.actor.specialMove.name);
+
+      if (step.backlineHold) {
+        spawnFloatingText(step.actor.uid, 'SEM ALCANCE', 'tag', -10);
+      } else if (!step.skipped) {
+        animateActorAttack(step.actor, step.hits?.[0], step.dmgKind, isSpecialMove);
       }
 
-      // Som e VFX
       if (step.dmgKind === 'heal') {
         playHeal();
       } else if (step.hits.length > 0) {
-        const isSpecialMove = step.actor.specialMove && step.moveName === step.actor.specialMove.name;
         if (isSpecialMove) {
           playSpecial();
         } else {
@@ -596,9 +665,9 @@ export function renderBattleView(container, run, node, battle, actions) {
 
       for (const tick of step.statusTicks || []) {
         if (tick.healAmount) {
-          spawnFloatingText(tick.uid, `+${tick.healAmount}`, 'heal', -12);
+          spawnFloatingText(tick.uid, `+${tick.healAmount}`, 'heal', -14);
         } else if (tick.damage) {
-          spawnFloatingText(tick.uid, `-${tick.damage}`, 'dot', -12);
+          spawnFloatingText(tick.uid, `-${tick.damage}`, 'dot', -14);
         }
       }
 
@@ -629,11 +698,10 @@ export function renderBattleView(container, run, node, battle, actions) {
     const nextUid = battle.turnQueue?.[0];
     const nextAlly = battle.allies.find((a) => a.uid === nextUid && a.hp > 0);
 
-    // Se Auto-Especial OFF e aliado tem will >= 100 (e nao ha item na fila), aguarda clique
-    if (!autoSpecial && nextAlly && nextAlly.will >= 100 && !queuedAction) {
+    if (!autoSpecial && nextAlly && nextAlly.will >= 100) {
       awaitingManualSpecialUid = nextAlly.uid;
       syncBattleCards();
-      feedLine.textContent = `${nextAlly.shortName} está com Especial pronto! Clique no card ou use Ataque Básico.`;
+      feedLine.textContent = `${nextAlly.shortName} está com Especial pronto! Clique no pirata ou use Ataque Básico.`;
       basicAttackBtn.classList.remove('is-hidden');
       return;
     }
@@ -644,10 +712,9 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, delay);
   }
 
-  // Click nos cards: aliado para disparar especial manual; inimigo para focar alvo
-  container.querySelectorAll('.combatant-card').forEach((cardEl) => {
-    cardEl.addEventListener('click', () => {
-      const uid = cardEl.dataset.uid;
+  container.querySelectorAll('.arena-unit').forEach((unitEl) => {
+    unitEl.addEventListener('click', () => {
+      const uid = unitEl.dataset.uid;
       if (awaitingManualSpecialUid && uid === awaitingManualSpecialUid) {
         playClick();
         const target = selectedTargetUid && battle.enemies.some((e) => e.uid === selectedTargetUid && e.hp > 0)
@@ -686,14 +753,6 @@ export function renderBattleView(container, run, node, battle, actions) {
     });
   });
 
-  container.querySelector('[data-open-battle-bag="1"]')?.addEventListener('click', () => {
-    playClick();
-    bagOpen = !bagOpen;
-    pendingAllyItemId = null;
-    renderBagDrawer();
-  });
-
-  // Inicializa UI e exibe disparos automáticos de abertura (Bala de Canhão / Cobertura de Atirador)
   syncBattleCards();
   if (battle.openingHits && battle.openingHits.length > 0) {
     feedLine.textContent = battle.log[0] || `${battle.openingHits[0].moveName}!`;

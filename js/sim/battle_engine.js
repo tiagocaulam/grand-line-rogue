@@ -3,6 +3,9 @@ import { FRUITS } from '../data/fruits.js';
 import { CONSUMABLES, EQUIPMENT_LIST } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import {
+  FRONT_LINE_SIZE,
+  RANGED_DMG_KINDS,
+  getBacklineCapability,
   computeCharacterStats,
   computeCrewSynergies,
   getMemberActiveSpecial,
@@ -120,6 +123,9 @@ function buildCombatantFromAlly(member, synergies, run = null) {
     basicMove: tpl?.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
     specialMove: getMemberActiveSpecial(member),
     images: tpl?.images || null,
+    battleSprite: tpl?.battleSprite || null,
+    battleScale: tpl?.battleScale || null,
+    battleFacing: tpl?.battleFacing || null,
     statuses: {},
     damageDealt: 0,
     tempAtkBonus: 0,
@@ -202,6 +208,10 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     basicMove: tpl.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
     specialMove: tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' },
     images: tpl.images || null,
+    isGeneric: Boolean(tpl.isGeneric),
+    battleSprite: tpl.battleSprite || null,
+    battleScale: tpl.battleScale || null,
+    battleFacing: tpl.battleFacing || null,
     rewardBerries: Math.round((tpl.rewardBerries || 30) * (1 + (level - 1) * 0.08)),
     rewardXp: Math.round((tpl.rewardXp || 20) * (1 + (level - 1) * 0.1)),
     rewardBounty: tpl.rewardBounty || 20000,
@@ -463,6 +473,44 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
   };
 }
 
+function arrangeEnemyFormation(enemies) {
+  if (!Array.isArray(enemies) || enemies.length <= FRONT_LINE_SIZE) {
+    return enemies || [];
+  }
+  const scored = enemies.map((e, originalIdx) => {
+    const cap = getBacklineCapability(e);
+    const isRangedEnemy = cap.kind === 'attack';
+    let frontPriority = 0;
+    if (e.isBoss) frontPriority += 1000;
+    if (!isRangedEnemy) frontPriority += 200;
+    if (e.isElite) frontPriority += 80;
+    frontPriority += Math.min(60, Math.round((e.maxHp || 50) / 10));
+    return { e, originalIdx, frontPriority };
+  });
+  scored.sort((a, b) => (b.frontPriority - a.frontPriority) || (a.originalIdx - b.originalIdx));
+  return scored.map((item) => item.e);
+}
+
+function promoteBacklineIfFrontFell(battle, side) {
+  const units = side === 'ally' ? battle.allies : battle.enemies;
+  if (!Array.isArray(units) || units.length === 0) return false;
+  const hasFrontAlive = units.some((u) => u.hp > 0 && u.row === 'front');
+  if (hasFrontAlive) return false;
+  const backAlive = units.filter((u) => u.hp > 0 && u.row === 'back');
+  if (backAlive.length === 0) return false;
+
+  const promoted = backAlive.slice(0, FRONT_LINE_SIZE);
+  for (const unit of promoted) {
+    unit.row = 'front';
+  }
+  battle.log.push(
+    side === 'ally'
+      ? 'A linha de frente caiu! A retaguarda do bando avançou!'
+      : 'A linha de frente inimiga caiu! A retaguarda inimiga avançou!'
+  );
+  return true;
+}
+
 /**
  * Cria o estado completo de uma batalha a partir da run e dos inimigos selecionados.
  */
@@ -472,13 +520,23 @@ export function createBattleState(run, enemySpecs, opts = {}) {
   const activeCrew = (run?.crew || []).filter((m) => m.hp > 0);
   const synergies = computeCrewSynergies(run?.crew || [], run?.bench || []);
 
-  const allies = activeCrew.map((member) => buildCombatantFromAlly(member, synergies, run));
+  const allies = activeCrew.map((member, idx) => {
+    const unit = buildCombatantFromAlly(member, synergies, run);
+    unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
+    unit.slotIndex = idx;
+    return unit;
+  });
   const specsList = enemySpecs || [];
   const hasBossInEncounter = specsList.some((spec) => {
     const id = typeof spec === 'string' ? spec : spec.id;
     return Boolean(ENEMY_POOL[id]?.isBoss);
   });
-  const enemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter));
+  const rawEnemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter));
+  const enemies = arrangeEnemyFormation(rawEnemies).map((unit, idx) => {
+    unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
+    unit.slotIndex = idx;
+    return unit;
+  });
 
   const battle = {
     islandIndex,
@@ -571,6 +629,8 @@ export function createBattleState(run, enemySpecs, opts = {}) {
 
   checkBattleOutcome(battle);
   if (battle.status === 'ongoing') {
+    promoteBacklineIfFrontFell(battle, 'ally');
+    promoteBacklineIfFrontFell(battle, 'enemy');
     battle.turnQueue = buildTurnQueue(battle);
   }
 
@@ -754,6 +814,7 @@ export function stepBattle(battle, actionOverride = null) {
   }
 
   if (actor.hp <= 0) {
+    promoteBacklineIfFrontFell(battle, actor.side);
     const ended = checkBattleOutcome(battle);
     ensureQueueReady(battle);
     return {
@@ -767,6 +828,9 @@ export function stepBattle(battle, actionOverride = null) {
       winner: battle.winner
     };
   }
+
+  promoteBacklineIfFrontFell(battle, 'ally');
+  promoteBacklineIfFrontFell(battle, 'enemy');
 
   // Perda de turno por stun ou sleep
   if (actor.statuses.sleep > 0 || actor.statuses.stun > 0) {
@@ -827,6 +891,123 @@ export function stepBattle(battle, actionOverride = null) {
     actor.will >= 100 &&
     (!actionOverride || actionOverride.type === 'special' || actionOverride.autoSpecial);
 
+  const backCap = actor.row === 'back' ? getBacklineCapability(actor) : null;
+  if (backCap && backCap.kind !== 'attack') {
+    const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.35 : 1.0);
+    const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
+
+    if (backCap.kind === 'blocked') {
+      actor.will = Math.min(100, actor.will + 14);
+      battle.log.push(`${actor.shortName} está na retaguarda sem alcance de ataque (aguardando brecha).`);
+      const ended = checkBattleOutcome(battle);
+      ensureQueueReady(battle);
+      return {
+        actor,
+        targets: [],
+        moveName: 'Guarda na Retaguarda',
+        dmgKind: 'impact',
+        hits: [],
+        statusTicks,
+        backlineHold: true,
+        battleEnded: ended,
+        winner: battle.winner
+      };
+    }
+
+    const specialReachesBackline = Boolean(
+      wantsSpecial &&
+      actor.specialMove &&
+      (
+        actor.specialMove.dmgKind === 'heal' ||
+        actor.specialMove.target === 'all_allies' ||
+        actor.specialMove.target === 'all' ||
+        RANGED_DMG_KINDS.has(actor.specialMove.dmgKind)
+      )
+    );
+
+    if (!specialReachesBackline) {
+      const baseWillGain = 24 + Math.round(actor.wil * 0.25);
+      actor.will = Math.min(100, actor.will + Math.round(baseWillGain * (1 + (actor.willGainBonusPct || 0))));
+
+      if (backCap.kind === 'heal' || backCap.kind === 'support_cook') {
+        const frontAlive = aliveFriends.filter((u) => u.row === 'front');
+        const pool = backCap.kind === 'support_cook' && frontAlive.length > 0 ? frontAlive : aliveFriends;
+        const hurtTarget = [...pool].sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0] || actor;
+        const prev = hurtTarget.hp;
+        const rawHeal = backCap.kind === 'heal'
+          ? Math.max(8, Math.round(actor.wil * 1.25 * healMult))
+          : Math.max(7, Math.round(hurtTarget.maxHp * 0.11 * healMult));
+        hurtTarget.hp = Math.min(hurtTarget.maxHp, hurtTarget.hp + rawHeal);
+        if (backCap.kind === 'support_cook') {
+          hurtTarget.will = Math.min(100, (hurtTarget.will || 0) + 10);
+        }
+        const healed = hurtTarget.hp - prev;
+        const supMoveName = backCap.kind === 'heal' ? 'Primeiros Socorros' : 'Ração de Combate';
+        battle.log.push(`${actor.shortName} (${supMoveName}) apoiou ${hurtTarget.shortName} (+${healed} HP)!`);
+        const ended = checkBattleOutcome(battle);
+        ensureQueueReady(battle);
+        return {
+          actor,
+          targets: [hurtTarget],
+          moveName: supMoveName,
+          dmgKind: 'heal',
+          hits: [{
+            targetUid: hurtTarget.uid,
+            damage: 0,
+            healAmount: healed,
+            blocked: 0,
+            dodged: false,
+            logiaImmune: false,
+            crit: false,
+            typeMult: 1,
+            isKill: false,
+            revived: false,
+            statusApplied: null,
+            tags: [backCap.kind === 'heal' ? 'CURA' : 'RAÇÃO']
+          }],
+          statusTicks,
+          battleEnded: ended,
+          winner: battle.winner
+        };
+      }
+
+      if (backCap.kind === 'support_buff') {
+        const frontAlive = aliveFriends.filter((u) => u.row === 'front');
+        const pool = frontAlive.length > 0 ? frontAlive : aliveFriends;
+        const buffTarget = [...pool].sort((a, b) => b.atk - a.atk)[0] || actor;
+        buffTarget.tempAtkBonus = Math.max(buffTarget.tempAtkBonus || 0, 0.16);
+        buffTarget.tempBuffTurns = Math.max(buffTarget.tempBuffTurns || 0, 2);
+        buffTarget.will = Math.min(100, (buffTarget.will || 0) + 14);
+        battle.log.push(`${actor.shortName} guiou ${buffTarget.shortName} da retaguarda (+16% ATQ e +14 Vontade)!`);
+        const ended = checkBattleOutcome(battle);
+        ensureQueueReady(battle);
+        return {
+          actor,
+          targets: [buffTarget],
+          moveName: 'Ordem de Navegação',
+          dmgKind: 'heal',
+          hits: [{
+            targetUid: buffTarget.uid,
+            damage: 0,
+            healAmount: 0,
+            blocked: 0,
+            dodged: false,
+            logiaImmune: false,
+            crit: false,
+            typeMult: 1,
+            isKill: false,
+            revived: false,
+            statusApplied: null,
+            tags: ['+ATQ / +VONTADE']
+          }],
+          statusTicks,
+          battleEnded: ended,
+          winner: battle.winner
+        };
+      }
+    }
+  }
+
   const move = wantsSpecial ? actor.specialMove : actor.basicMove;
   moveName = move.name;
   dmgKind = wantsSpecial ? (move.dmgKind || dmgKind) : (actor.dmgKind || move.dmgKind || 'impact');
@@ -878,11 +1059,17 @@ export function stepBattle(battle, actionOverride = null) {
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total)!`);
   } else {
+    const isRangedStrike =
+      RANGED_DMG_KINDS.has(dmgKind) ||
+      getBacklineCapability(actor).kind === 'attack' ||
+      move.target === 'all';
+    const frontFoes = aliveFoes.filter((u) => u.row === 'front');
+    const targetPool = (!isRangedStrike && frontFoes.length > 0) ? frontFoes : aliveFoes;
     const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
     const primaryTarget =
-      explicitTarget && explicitTarget.hp > 0 && explicitTarget.side !== actor.side
+      explicitTarget && explicitTarget.hp > 0 && explicitTarget.side !== actor.side && targetPool.some((u) => u.uid === explicitTarget.uid)
         ? explicitTarget
-        : chooseAutoTarget(actor, aliveFoes, rng);
+        : chooseAutoTarget(actor, targetPool, rng);
 
     if (primaryTarget) {
       targets = [primaryTarget];
@@ -923,6 +1110,8 @@ export function stepBattle(battle, actionOverride = null) {
     battle.log.push('Bomba de Fumaça disparada automaticamente! (+30% Esquiva para o bando por 2 turnos)');
   }
 
+  promoteBacklineIfFrontFell(battle, 'ally');
+  promoteBacklineIfFrontFell(battle, 'enemy');
   const battleEnded = checkBattleOutcome(battle);
   ensureQueueReady(battle);
 
