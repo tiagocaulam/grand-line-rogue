@@ -232,25 +232,6 @@ export const EQUIPMENTS = {
     },
     classBonusText: 'Afinidade Atirador: +5 ATQ e +10% dano explosivo em área.'
   },
-  manual_haki: {
-    id: 'manual_haki',
-    name: 'Manual de Haki',
-    kind: 'equipment',
-    slot: 'acessorio',
-    rarity: 'Lendária',
-    price: 750,
-    iconKind: 'haki',
-    preferredRoles: [],
-    shortEffect: 'Concede Haki do Armamento (atinge usuários Logia), +15% chance crítica e +6 ATQ.',
-    description: 'Pergaminho antigo sobre a manifestação da ambição espiritual, permitindo endurecer golpes contra qualquer Akuma no Mi.',
-    stats: {
-      hasHaki: true,
-      critBonus: 0.15,
-      atkFlat: 6
-    },
-    classBonus: {},
-    classBonusText: ''
-  },
   manoplas_ferro: {
     id: 'manoplas_ferro',
     name: 'Manoplas de Ferro',

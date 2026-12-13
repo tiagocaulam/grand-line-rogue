@@ -801,7 +801,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'manual_haki', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('consumable', 'manual_armamento', 36)}</div>
           <h3>Haki do Armamento</h3>
           <p>Desperta Busoshoku em 1 tripulante: <strong>+14% ATQ, +10% DEF</strong> e perfura intangibilidade Logia.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'haki_armament' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="haki_armament" ${armEligible.length === 0 ? 'disabled' : ''}>
@@ -814,7 +814,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'oculos_sniper', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('consumable', 'manual_observacao', 36)}</div>
           <h3>Haki da Observação</h3>
           <p>Desperta Kenbunshoku em 1 tripulante: <strong>+14% Esquiva, +10% Crítico e +12% Velocidade</strong>.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'haki_observation' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="haki_observation" ${obsEligible.length === 0 ? 'disabled' : ''}>
@@ -827,7 +827,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       return `
         <article class="island-bonus-card pixel-panel treasure-rarity-${rSlug}">
           <div class="treasure-card-top">${badge}</div>
-          <div class="treasure-card-icon">${itemIconHtml('equipment', 'manoplas_ferro', 36)}</div>
+          <div class="treasure-card-icon">${itemIconHtml('consumable', 'pergaminho_tecnica', 36)}</div>
           <h3>Evolução de Técnica</h3>
           <p>Evolui gratuitamente o golpe especial de 1 tripulante para o próximo nível de maestria${opt.bonusBerries ? ` + ${formatBerries(opt.bonusBerries)}` : ''}.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'move_upgrade' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="move_upgrade" ${moveEligible.length === 0 ? 'disabled' : ''}>

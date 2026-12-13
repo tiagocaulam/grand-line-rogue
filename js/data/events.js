@@ -328,8 +328,8 @@ const RAW_EVENTS = [
       {
         id: 'meditar_haki',
         label: 'Meditar diante do monumento e decifrar o pergaminho',
-        effects: { itemId: 'manual_haki', xpAll: 80 },
-        resultText: 'Uma aura invisível envolve os punhos e lâminas do grupo: vocês obtêm o Manual de Haki!'
+        effects: { itemId: 'manual_armamento', xpAll: 80 },
+        resultText: 'Uma aura invisível envolve os punhos e lâminas do grupo: vocês obtêm o consumível Manual de Armamento!'
       },
       {
         id: 'desafiar_guardioes',

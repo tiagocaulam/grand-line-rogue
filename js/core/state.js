@@ -12,10 +12,10 @@ export const FRONT_LINE_SIZE = 3;
 export const BACK_LINE_SIZE = 2;
 export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark']);
 
-const MOVE_LEVEL_MILESTONES = [
-  { level: 4, tier: 1 },
-  { level: 7, tier: 2 },
-  { level: 10, tier: 3 }
+export const MOVE_LEVEL_MILESTONES = [
+  { level: 8, tier: 1 },
+  { level: 15, tier: 2 },
+  { level: 22, tier: 3 }
 ];
 
 const MOVE_TIER_COSTS = [180, 340, 560];
@@ -1362,6 +1362,10 @@ function migrateMember(member) {
     member.haki.armament = Boolean(member.haki.armament);
     member.haki.observation = Boolean(member.haki.observation);
   }
+  if (member.equipId === 'manual_haki') {
+    member.equipId = null;
+    member.haki.armament = true;
+  }
 }
 
 export function saveRun(run) {
@@ -1390,6 +1394,21 @@ export function loadRun() {
 
     for (const member of [...(parsed.crew || []), ...(parsed.bench || [])]) {
       migrateMember(member);
+    }
+
+    if (Array.isArray(parsed.bag?.equips)) {
+      let convertedArm = 0;
+      parsed.bag.equips = parsed.bag.equips.filter((id) => {
+        if (id === 'manual_haki') {
+          convertedArm += 1;
+          return false;
+        }
+        return true;
+      });
+      if (convertedArm > 0) {
+        parsed.bag.consumables ??= {};
+        parsed.bag.consumables.manual_armamento = (parsed.bag.consumables.manual_armamento || 0) + convertedArm;
+      }
     }
 
     if (!parsed.seenRecruitsOnIsland || typeof parsed.seenRecruitsOnIsland !== 'object') {

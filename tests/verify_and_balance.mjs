@@ -158,7 +158,9 @@ function testDataIntegrity() {
     assert.equal(fruit.id, id);
     assert.ok(fruit.passive && fruit.specialMove, `Dados incompletos em FRUITS.${id}`);
   }
-  assert.equal(Object.keys(EQUIPMENTS).length, 18, 'EQUIPMENTS deve conter exatamente 18 equipamentos');
+  assert.equal(Object.keys(EQUIPMENTS).length, 17, 'EQUIPMENTS deve conter exatamente 17 equipamentos');
+  assert.equal(EQUIPMENTS.manual_haki, undefined, 'Haki do Armamento nao pode ser equipamento');
+  assert.ok(CONSUMABLES.manual_armamento?.effect?.learnHaki === 'armament', 'manual_armamento deve ser consumivel');
   for (const [id, eq] of Object.entries(EQUIPMENTS)) {
     assert.equal(eq.id, id);
     assert.ok(eq.stats && eq.price > 0, `Dados invalidos em EQUIPMENTS.${id}`);
@@ -224,7 +226,7 @@ function testDataIntegrity() {
     }
   }
 
-  console.log('   OK: 16 personagens (boardPassive + 4 tiers), 18 equipamentos, consumiveis e referencias validados.');
+  console.log('   OK: 24 personagens (boardPassive + 4 tiers), 17 equipamentos, consumiveis e referencias validados.');
 }
 
 function testOneFruitRule() {
@@ -333,12 +335,13 @@ function testCanonicalCombatRules() {
   assert.ok(hitLogiaNormal.tags.includes('INTANGIVEL LOGIA'));
 
   const runLogiaHaki = createNewRun('zoro', makeRng(503));
-  runLogiaHaki.bag.equips.push('manual_haki');
-  equipItemToMember(runLogiaHaki, runLogiaHaki.crew[0].uid, 'manual_haki');
+  runLogiaHaki.bag.consumables.manual_armamento = 1;
+  const learnLogiaHaki = useConsumableOutOfBattle(runLogiaHaki, 'manual_armamento', runLogiaHaki.crew[0].uid);
+  assert.equal(learnLogiaHaki.ok, true, 'Manual de Armamento consumivel deve despertar Haki');
   const battleLogiaHaki = createBattleState(runLogiaHaki, [{ id: 'marine_fist', level: 2, fruitId: 'mera_mera' }], { rng: () => 0.10 });
   battleLogiaHaki.turnQueue = [battleLogiaHaki.allies[0].uid];
   const hitLogiaHaki = stepBattle(battleLogiaHaki).hits[0];
-  assert.equal(hitLogiaHaki.logiaImmune, false, 'Manual de Haki deve perfurar intangibilidade Logia');
+  assert.equal(hitLogiaHaki.logiaImmune, false, 'Manual de Armamento deve perfurar intangibilidade Logia');
   assert.ok(hitLogiaHaki.damage > 0, 'Haki deve causar dano real no usuario Logia');
 
   const runLogiaSea = createNewRun('zoro', makeRng(504));
@@ -1265,16 +1268,20 @@ function testV3Features() {
   assert.equal(okRevive.ok, true, 'elixir_reanimacao deve reviver aliado com 0 HP');
   assert.ok(zoro.hp > 0, 'Aliado reanimado deve recuperar HP > 0');
 
-  // 6) Evolucao de tecnica por nivel e por pergaminho
+  // 6) Evolucao de tecnica por nivel (mais exigente: Nv.8) e por pergaminho consumivel
   zoro.level = 3;
   zoro.xp = 0;
   zoro.moveTier = 0;
-  grantXpToCrew(run, 300);
-  assert.ok(zoro.level >= 4 && zoro.moveTier >= 1, 'Subir para Nv.4 deve evoluir a tecnica automaticamente');
+  grantXpToCrew(run, 180);
+  assert.ok(zoro.level >= 4 && zoro.level < 8, 'Zoro deve estar entre Nv.4 e Nv.7');
+  assert.equal(zoro.moveTier, 0, 'Nv.4 nao deve evoluir tecnica automaticamente agora');
+  grantXpToCrew(run, 1200);
+  assert.ok(zoro.level >= 8 && zoro.moveTier >= 1, 'Subir para Nv.8 deve evoluir a tecnica para estagio 1');
   run.bag.consumables.pergaminho_tecnica = 1;
+  const tierBeforeScroll = zoro.moveTier;
   const scrollRes = useConsumableOutOfBattle(run, 'pergaminho_tecnica', zoro.uid);
   assert.equal(scrollRes.ok, true);
-  assert.ok(zoro.moveTier >= 2, 'Pergaminho de Tecnica deve evoluir golpe na bolsa');
+  assert.equal(zoro.moveTier, tierBeforeScroll + 1, 'Pergaminho de Tecnica deve evoluir golpe na bolsa');
 
   // 7) Disparo automatico de Bala de Canhao e Bomba de Fumaca + dano individual
   const runAutoTest = createNewRun('luffy', makeRng(9300));
