@@ -113,21 +113,19 @@ export function renderCrewView(container, run, state, actions) {
     const frontCrew = (run.crew || []).slice(0, FRONT_LINE_SIZE);
     const backCrew = (run.crew || []).slice(FRONT_LINE_SIZE, MAX_ACTIVE_CREW);
 
-    const frontTilesHtml = frontCrew.map((m) => renderMemberTile(m, 'front')).join('');
-    const emptyFrontCount = Math.max(0, FRONT_LINE_SIZE - frontCrew.length);
-    const emptyFrontSlotsHtml = Array.from({ length: emptyFrontCount }, () => `
-      <div class="crew-slot-empty" data-drop-zone="front">
-        <span>Vazio</span>
+    const renderEmptySquare = (zone, label) => `
+      <div class="crew-slot-empty formation-square is-empty" data-drop-zone="${esc(zone)}">
+        <span>${esc(label)}</span>
       </div>
-    `).join('');
+    `;
 
     const backTilesHtml = backCrew.map((m) => renderMemberTile(m, 'back')).join('');
     const emptyBackCount = Math.max(0, BACK_LINE_SIZE - backCrew.length);
-    const emptyBackSlotsHtml = Array.from({ length: emptyBackCount }, () => `
-      <div class="crew-slot-empty" data-drop-zone="back">
-        <span>Retaguarda</span>
-      </div>
-    `).join('');
+    const emptyBackSlotsHtml = Array.from({ length: emptyBackCount }, () => renderEmptySquare('back', '+ Trás')).join('');
+
+    const frontTilesHtml = frontCrew.map((m) => renderMemberTile(m, 'front')).join('');
+    const emptyFrontCount = Math.max(0, FRONT_LINE_SIZE - frontCrew.length);
+    const emptyFrontSlotsHtml = Array.from({ length: emptyFrontCount }, () => renderEmptySquare('front', '+ Frente')).join('');
 
     const shipSpec = getShipSpec(run);
     const shipCapacity = getShipCapacity(run);
@@ -197,44 +195,38 @@ export function renderCrewView(container, run, state, actions) {
 
     return `
       <div class="crew-roster-layout">
-        <div class="crew-ship-strip pixel-panel">
+        <div class="crew-ship-strip">
           <div class="crew-ship-strip-left">
-            <span class="crew-ship-fig">${figureheadSvg(run.ship?.figurehead || 'ram', 28)}</span>
-            <div>
+            <span class="crew-ship-fig">${figureheadSvg(run.ship?.figurehead || 'ram', 26)}</span>
+            <div class="crew-ship-text">
               <strong>${esc(run.ship?.name || shipSpec.name)}</strong>
-              <span class="crew-ship-meta">${esc(shipSpec.name)} · Tripulação ${totalCrewCount}/${shipCapacity}</span>
+              <span class="crew-ship-meta">${esc(shipSpec.name)} · ${totalCrewCount}/${shipCapacity} vagas</span>
             </div>
           </div>
           <div class="crew-ship-strip-right">
             ${shipBonuses.activeStations.length > 0
-              ? `<span class="crew-ship-bonus-chip">${shipBonuses.activeStations.length} estac. ativa(s)</span>`
-              : `<span class="muted-note">Portos melhoram o navio</span>`
+              ? `<span class="crew-ship-bonus-chip">${shipBonuses.activeStations.length} estac.</span>`
+              : `<span class="muted-note">Melhora no porto</span>`
             }
           </div>
         </div>
 
         <p class="crew-roster-hint">
-          ${swapSourceUid ? 'Toque em outro pirata para trocar de posição.' : 'Esquerda: Retaguarda · Direita: Linha de Frente. Toque no pirata para equipar ou mover.'}
+          ${swapSourceUid ? 'Toque em outro pirata para trocar.' : 'Arraste os quadrados entre Retaguarda (2) e Frente (3) ou toque para equipar.'}
         </p>
 
-        <section class="crew-section">
-          <div class="crew-battle-grid">
-            <div class="crew-grid-col is-back" data-drop-zone="back">
-              <div class="crew-grid-col-head">
-                <h2 class="crew-grid-col-title">Retaguarda (${backCrew.length}/${BACK_LINE_SIZE})</h2>
-                <span class="crew-grid-col-hint">Alcance · Cura</span>
-              </div>
-              <div class="crew-slots-grid crew-back-grid" data-drop-zone="back">
+        <section class="formation-section">
+          <div class="formation-board">
+            <div class="formation-col is-back" data-drop-zone="back">
+              <div class="formation-col-label">Trás ${backCrew.length}/${BACK_LINE_SIZE}</div>
+              <div class="formation-slots formation-back-slots" data-drop-zone="back">
                 ${backTilesHtml}${emptyBackSlotsHtml}
               </div>
             </div>
 
-            <div class="crew-grid-col is-front" data-drop-zone="front">
-              <div class="crew-grid-col-head">
-                <h2 class="crew-grid-col-title">Frente (${frontCrew.length}/${FRONT_LINE_SIZE})</h2>
-                <span class="crew-grid-col-hint">Vanguarda</span>
-              </div>
-              <div class="crew-slots-grid crew-front-grid" data-drop-zone="front">
+            <div class="formation-col is-front" data-drop-zone="front">
+              <div class="formation-col-label">Frente ${frontCrew.length}/${FRONT_LINE_SIZE}</div>
+              <div class="formation-slots formation-front-slots" data-drop-zone="front">
                 ${frontTilesHtml}${emptyFrontSlotsHtml}
               </div>
             </div>
@@ -244,8 +236,8 @@ export function renderCrewView(container, run, state, actions) {
         ${unlockedStations.length > 0 ? `
           <section class="crew-section">
             <div class="section-heading-row">
-              <h2 class="section-title">Estações do Navio (${unlockedStations.length})</h2>
-              <span class="muted-note">Arraste do Convés ou toque no pirata</span>
+              <h2 class="section-title">Cabines (${unlockedStations.length})</h2>
+              <span class="muted-note">2x2 · bônus ativo</span>
             </div>
             <div class="ship-cabins-grid">
               ${cabinsHtml}
@@ -255,16 +247,16 @@ export function renderCrewView(container, run, state, actions) {
 
         <section class="crew-section">
           <div class="section-heading-row">
-            <h2 class="section-title">Convés Neutro / Reserva (${(run.bench || []).length})</h2>
-            <span class="muted-note">50% XP · sem estação</span>
+            <h2 class="section-title">Convés (${(run.bench || []).length})</h2>
+            <span class="muted-note">50% XP</span>
           </div>
           <div class="crew-slots-grid crew-bench-grid ship-deck-neutral" data-drop-zone="bench" data-station-drop="neutral">
             ${benchTilesHtml}
           </div>
         </section>
 
-        <section class="crew-section pixel-panel crew-synergies-box">
-          <h2 class="section-title">Bônus de Formação (${synergies.length})</h2>
+        <section class="crew-section crew-synergies-box">
+          <h2 class="section-title">Bônus do Bando (${synergies.length})</h2>
           ${synHtml}
         </section>
       </div>
@@ -475,7 +467,7 @@ export function renderCrewView(container, run, state, actions) {
 
     return `
       <div class="wanted-layout-v2">
-        <div class="wanted-crew-total-banner pixel-panel">
+        <div class="wanted-crew-total-banner">
           <div>
             <span class="wanted-total-kicker">${esc(crewTitle)} (${allMembers.length} piratas)</span>
             <strong>Recompensa Total do Bando</strong>
@@ -487,8 +479,8 @@ export function renderCrewView(container, run, state, actions) {
           ${individualPostersHtml}
         </div>
 
-        <div class="wanted-progress pixel-panel">
-          <h2 class="section-title">Selos do East Blue</h2>
+        <div class="wanted-progress">
+          <h2 class="section-title">Selos da Rota</h2>
           <div class="wanted-stamps-list">${stamps}</div>
           <div class="wanted-run-stats">
             <div><span>Batalhas Vencidas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
@@ -1087,7 +1079,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
               </div>
             </div>
           </div>
-          <button type="button" class="btn btn-xs btn-danger crew-profile-close" data-close-detail="1" aria-label="Fechar perfil">Fechar</button>
+          <button type="button" class="modal-close-x" data-close-detail="1" aria-label="Fechar perfil">&times;</button>
         </div>
 
         <div class="crew-stats-grid">
@@ -1626,7 +1618,7 @@ export function renderBagDetailModal(container, run, state, actions) {
       <article class="detail-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="${esc(modalTitle)}">
         <div class="detail-modal-head">
           <h3 class="detail-modal-title">${esc(modalTitle)}</h3>
-          <button type="button" class="btn btn-xs btn-danger" data-close-detail="1">Fechar</button>
+          <button type="button" class="modal-close-x" data-close-detail="1" aria-label="Fechar">&times;</button>
         </div>
         <div class="detail-modal-content">
           ${bodyHtml}

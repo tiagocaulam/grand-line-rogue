@@ -158,6 +158,9 @@ function testDataIntegrity() {
     assert.ok(char.name && char.shortName, `Nome ausente em CREW_POOL.${id}`);
     assert.ok(char.baseStats && char.growth, `Stats/growth ausentes em CREW_POOL.${id}`);
     assert.ok(char.basicMove && char.specialMove, `Golpes ausentes em CREW_POOL.${id}`);
+    const hasCrewThumb = char.images?.thumb?.startsWith('data:image/svg+xml') || /^https?:\/\//i.test(char.images?.thumb || '') || (char.images?.thumb && fs.existsSync(path.join(ROOT_DIR, char.images.thumb)));
+    const hasCrewFull = char.images?.full?.startsWith('data:image/svg+xml') || /^https?:\/\//i.test(char.images?.full || '') || (char.images?.full && fs.existsSync(path.join(ROOT_DIR, char.images.full)));
+    assert.ok(hasCrewThumb && hasCrewFull, `Sprite ausente em CREW_POOL.${id}`);
     assert.ok(typeof char.boardPassive === 'string' && char.boardPassive.trim().length > 0, `boardPassive ausente em CREW_POOL.${id}`);
     assert.ok(Array.isArray(char.moveTree) && char.moveTree.length === 5, `moveTree deve ter 5 tiers em CREW_POOL.${id}`);
     char.moveTree.forEach((mv, idx) => {
@@ -175,6 +178,9 @@ function testDataIntegrity() {
     assert.ok(enemy.name && enemy.shortName, `Nome ausente em ENEMY_POOL.${id}`);
     assert.ok(enemy.baseStats && enemy.growth, `Stats/growth ausentes em ENEMY_POOL.${id}`);
     assert.ok(enemy.basicMove && enemy.specialMove, `Golpes ausentes em ENEMY_POOL.${id}`);
+    const hasEnemyThumb = enemy.images?.thumb?.startsWith('data:image/svg+xml') || /^https?:\/\//i.test(enemy.images?.thumb || '') || (enemy.images?.thumb && fs.existsSync(path.join(ROOT_DIR, enemy.images.thumb)));
+    const hasEnemyFull = enemy.images?.full?.startsWith('data:image/svg+xml') || /^https?:\/\//i.test(enemy.images?.full || '') || (enemy.images?.full && fs.existsSync(path.join(ROOT_DIR, enemy.images.full)));
+    assert.ok(hasEnemyThumb && hasEnemyFull, `Sprite ausente em ENEMY_POOL.${id}`);
     if (enemy.nativeFruitId) {
       assert.ok(FRUITS[enemy.nativeFruitId], `nativeFruitId invalida em ENEMY_POOL.${id}: ${enemy.nativeFruitId}`);
     }

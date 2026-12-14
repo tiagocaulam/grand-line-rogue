@@ -84,6 +84,9 @@ function getUnitBattleScale(unit) {
   if (typeof unit?.battleScale === 'number' && unit.battleScale > 0) {
     return unit.battleScale;
   }
+  if (unit?.charId === 'zeff' || unit?.id === 'zeff') {
+    return 1.38;
+  }
   if (unit?.side === 'enemy') {
     if (unit.isBoss) return 1.24;
     if (unit.isElite) return 1.10;

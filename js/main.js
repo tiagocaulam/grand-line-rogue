@@ -71,6 +71,7 @@ const appState = {
   battleSpeed: 1,
   autoSpecial: true,
   selectedMode: 'story',
+  homeStep: 'modes', // 'modes' | 'starters'
   selectedNodeId: null,
   selectedCrewUid: null,
   selectedSynergyId: null,
@@ -168,10 +169,10 @@ function renderTopBar() {
     <header class="top-bar ${isDecisionScreen ? 'top-bar-minimal' : ''}">
       <div class="top-bar-inner">
         <div class="top-brand-group">
-          <span class="top-brand">GRAND LINE ROGUE</span>
+          <span class="top-brand">GRAND LINE</span>
           <span class="top-ship-badge" title="${esc(`${shipName} (${shipSpec.name})`)}">
-            ${figureheadSvg(shipFig, 18)}
-            <span class="hide-xs">${esc(shipName)}</span>
+            ${figureheadSvg(shipFig, 16)}
+            <span class="top-ship-name">${esc(shipName)}</span>
           </span>
           ${run.mode === 'mayhem' ? `<span class="mode-badge-mayhem">MAYHEM</span>` : ''}
         </div>
@@ -221,21 +222,23 @@ function renderHomeView(container) {
     : '';
 
   const isMayhem = appState.selectedMode === 'mayhem';
+  const showStarters = appState.homeStep === 'starters';
   const starterPoolIds = isMayhem ? loadOrInitMayhemStarters() : STARTER_IDS;
   const rarityClass = (rarity) => `rarity-${String(rarity || 'Comum').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-')}`;
 
-  const starterCardsHtml = starterPoolIds.map((charId) => {
-    const tpl = CREW_POOL[charId];
-    const typeMeta = getTypeMeta(tpl.type);
-    const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
-    const stats = computeCharacterStats({ charId, level: 1, fruitId: tpl.nativeFruitId || null, weaponId: null, armorId: null });
-    const basicMove = tpl.basicMove || { name: 'Golpe Básico', dmgKind: 'impact', power: 1.0 };
-    const fruitMove = nativeFruit?.fruitMove || null;
-    const special = tpl.moveTree?.[0] || tpl.specialMove;
-    const boardPassive = tpl.boardPassive || '';
-    const heroSpriteUrl = getUnitBattleSpriteUrl(tpl);
+  const starterCardsHtml = showStarters
+    ? starterPoolIds.map((charId) => {
+        const tpl = CREW_POOL[charId];
+        const typeMeta = getTypeMeta(tpl.type);
+        const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
+        const stats = computeCharacterStats({ charId, level: 1, fruitId: tpl.nativeFruitId || null, weaponId: null, armorId: null });
+        const basicMove = tpl.basicMove || { name: 'Golpe Básico', dmgKind: 'impact', power: 1.0 };
+        const fruitMove = nativeFruit?.fruitMove || null;
+        const special = tpl.moveTree?.[0] || tpl.specialMove;
+        const boardPassive = tpl.boardPassive || '';
+        const heroSpriteUrl = getUnitBattleSpriteUrl(tpl);
 
-    return `
+        return `
       <article class="recruit-card starter-card pixel-panel">
         <div class="recruit-hero-stage" style="--type-accent:${esc(typeMeta.color)};--type-bg:${esc(typeMeta.bg)}">
           <div class="recruit-hero-top-pills">
@@ -295,58 +298,116 @@ function renderHomeView(container) {
         </button>
       </article>
     `;
-  }).join('');
+      }).join('')
+    : '';
 
-  const rankHtml = renderBountyRankBoard(loadBountyRank());
+  const storyIconSvg = `
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+      <circle cx="16" cy="16" r="13" fill="#0f2544" stroke="#facc15" stroke-width="2"/>
+      <polygon points="16,5 19.5,14.5 16,12.5 12.5,14.5" fill="#facc15"/>
+      <polygon points="16,27 12.5,17.5 16,19.5 19.5,17.5" fill="#93c5fd"/>
+      <circle cx="16" cy="16" r="2.6" fill="#fff7ed" stroke="#0f172a" stroke-width="1"/>
+    </svg>
+  `;
+
+  const mayhemIconSvg = `
+    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
+      <path d="M6 25 L24 7 M21 6 L26 6 L26 11" fill="none" stroke="#fde047" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M26 25 L8 7 M11 6 L6 6 L6 11" fill="none" stroke="#f87171" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="16" cy="15" r="4.5" fill="#991b1b" stroke="#fde047" stroke-width="1.6"/>
+      <path d="M16 12.5 L15 15 L17 15 L15.5 17.8" fill="none" stroke="#fef08a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  `;
+
+  const rankHtml = showStarters ? '' : renderBountyRankBoard(loadBountyRank());
 
   container.innerHTML = `
     <div class="home-screen">
-      <div class="home-top-utils">
+      <div class="home-top-utils ${showStarters ? 'is-split' : ''}">
+        ${showStarters ? `
+          <button type="button" class="btn btn-xs btn-secondary" data-back-to-modes="1">
+            ← Voltar aos Modos
+          </button>
+        ` : ''}
         <button type="button" class="btn btn-xs btn-icon ${muted ? 'btn-secondary' : 'btn-gold'}" data-toggle-sound="1">
           ${iconSvg(muted ? 'sound_off' : 'sound_on', 15)}
           <span>${muted ? 'Mudo' : 'Som'}</span>
         </button>
       </div>
 
-      <header class="home-hero">
-        <h1 class="home-title">ONE PIECE: GRAND LINE ROGUE</h1>
-        <p class="home-subtitle">Grand Line: ${ISLAND_LIST.length} Ilhas</p>
-      </header>
+      ${!showStarters ? `
+        <header class="home-hero">
+          <h1 class="home-title">ONE PIECE: GRAND LINE ROGUE</h1>
+          <p class="home-subtitle">Grand Line: ${ISLAND_LIST.length} Ilhas</p>
+        </header>
 
-      ${continueBannerHtml}
+        ${continueBannerHtml}
 
-      <section class="starter-section">
-        <div class="mode-switcher" role="tablist" aria-label="Modo de Jogo">
-          <button type="button" class="mode-tab-btn ${!isMayhem ? 'is-active' : ''}" data-select-mode="story">História Normal</button>
-          <button type="button" class="mode-tab-btn ${isMayhem ? 'is-active is-mayhem' : ''}" data-select-mode="mayhem">Modo Mayhem</button>
-        </div>
-        <p class="mode-switcher-desc">
-          ${isMayhem
-            ? '3 capitães totalmente aleatórios (sem rerolagem) e recrutamento gratuito de todos os piratas de One Piece!'
-            : 'Jornada clássica pelas 15 ilhas com Luffy, Zoro ou Sanji.'}
-        </p>
-        <h2 class="starter-heading">${isMayhem ? 'Trio Sorteado do Modo Mayhem' : 'Escolha seu Capitão Inicial'}</h2>
-        <div class="starter-grid">${starterCardsHtml}</div>
-      </section>
+        <section class="mode-select-section" aria-label="Escolha o Modo de Jogo">
+          <h2 class="mode-select-heading">Escolha o Modo de Jogo</h2>
+          <div class="mode-cards-grid">
+            <button type="button" class="mode-card-btn is-story" data-enter-mode="story">
+              <div class="mode-card-head">
+                <span class="mode-card-icon">${storyIconSvg}</span>
+                <div class="mode-card-title-wrap">
+                  <span class="mode-card-title">Modo História</span>
+                  <span class="mode-card-pill">Clássico</span>
+                </div>
+              </div>
+              <p class="mode-card-desc">
+                Jornada pelas 15 ilhas da Grand Line começando com Luffy, Zoro ou Sanji, desbloqueando aliados ao longo da campanha.
+              </p>
+              <span class="mode-card-cta">Iniciar Modo História →</span>
+            </button>
+
+            <button type="button" class="mode-card-btn is-mayhem" data-enter-mode="mayhem">
+              <div class="mode-card-head">
+                <span class="mode-card-icon">${mayhemIconSvg}</span>
+                <div class="mode-card-title-wrap">
+                  <span class="mode-card-title">Modo Mayhem</span>
+                  <span class="mode-card-pill is-mayhem">Aleatório</span>
+                </div>
+              </div>
+              <p class="mode-card-desc">
+                3 capitães sorteados aleatoriamente (sem rerolagem) e recrutamento livre de todos os 56 piratas, incluindo Yonkou e Almirantes.
+              </p>
+              <span class="mode-card-cta is-mayhem">Iniciar Modo Mayhem →</span>
+            </button>
+          </div>
+        </section>
+      ` : `
+        <section class="starter-section">
+          <div class="starter-step-bar">
+            <span class="starter-mode-pill ${isMayhem ? 'is-mayhem' : ''}">
+              ${isMayhem ? 'Modo Mayhem · Aleatório' : 'Modo História · Clássico'}
+            </span>
+          </div>
+          <h2 class="starter-heading">${isMayhem ? 'Trio Sorteado (Mayhem)' : 'Escolha seu Capitão'}</h2>
+          <div class="starter-grid">${starterCardsHtml}</div>
+        </section>
+      `}
 
       ${rankHtml}
     </div>
   `;
 
-  container.querySelectorAll('[data-starter-sprite]').forEach((imgEl) => {
-    const rawUrl = imgEl.getAttribute('data-starter-sprite');
-    if (!rawUrl) return;
-    getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
-      if (trimmedUrl && imgEl.isConnected) {
-        imgEl.src = trimmedUrl;
-      }
+  if (showStarters) {
+    container.querySelectorAll('[data-starter-sprite]').forEach((imgEl) => {
+      const rawUrl = imgEl.getAttribute('data-starter-sprite');
+      if (!rawUrl) return;
+      getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
+        if (trimmedUrl && imgEl.isConnected) {
+          imgEl.src = trimmedUrl;
+        }
+      });
     });
-  });
+  }
 
   container.querySelector('[data-continue-run]')?.addEventListener('click', () => {
     playClick();
     if (!saved) return;
     appState.run = saved;
+    appState.homeStep = 'modes';
     appState.selectedNodeId = null;
     const curNode = saved.map?.nodeById?.[saved.currentNodeId];
     if (curNode?.type === 'boss' && curNode.completed) {
@@ -361,14 +422,19 @@ function renderHomeView(container) {
     render();
   });
 
-  container.querySelectorAll('[data-select-mode]').forEach((btn) => {
+  container.querySelectorAll('[data-enter-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const nextMode = btn.dataset.selectMode === 'mayhem' ? 'mayhem' : 'story';
-      if (appState.selectedMode === nextMode) return;
       playClick();
-      appState.selectedMode = nextMode;
+      appState.selectedMode = btn.dataset.enterMode === 'mayhem' ? 'mayhem' : 'story';
+      appState.homeStep = 'starters';
       render();
     });
+  });
+
+  container.querySelector('[data-back-to-modes]')?.addEventListener('click', () => {
+    playClick();
+    appState.homeStep = 'modes';
+    render();
   });
 
   container.querySelectorAll('[data-start-captain]').forEach((btn) => {
@@ -383,6 +449,7 @@ function renderHomeView(container) {
         }
         saveRun(newRun);
         appState.run = newRun;
+        appState.homeStep = 'modes';
         appState.selectedNodeId = null;
         appState.activeNodeId = null;
         appState.activeBattle = null;
@@ -652,6 +719,7 @@ function renderCampaignVictoryView(container, run) {
     appState.activeBattle = null;
     appState.selectedNodeId = null;
     appState.islandBonusMode = null;
+    appState.homeStep = 'modes';
     appState.screen = 'home';
     render();
   });
@@ -706,6 +774,7 @@ function renderRunDefeatView(container, run) {
     appState.activeBattle = null;
     appState.selectedNodeId = null;
     appState.islandBonusMode = null;
+    appState.homeStep = 'modes';
     appState.screen = 'home';
     render();
   });
@@ -821,6 +890,7 @@ function bindTopBarEvents() {
         appState.activeNodeId = null;
         appState.activeBattle = null;
         appState.selectedNodeId = null;
+        appState.homeStep = 'modes';
         appState.screen = 'home';
         render();
       }
@@ -846,20 +916,17 @@ function renderActiveModal(modalLayer, run) {
     <div class="game-modal-backdrop" data-close-game-modal="1">
       <div class="game-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="${isCrew ? 'Gestão do Bando' : 'Mochila do Navio'}">
         <header class="game-modal-header">
-          <div class="game-modal-title-group">
-            <h2 class="game-modal-title">${isCrew ? 'Gestão do Bando' : 'Mochila da Tripulação'}</h2>
-          </div>
           <div class="game-modal-actions">
             <button type="button" class="btn btn-xs ${isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="crew">
               ${iconSvg('crew', 14)}
-              <span>Bando (${totalCrew}/${shipCap})</span>
+              <span>Bando ${totalCrew}/${shipCap}</span>
             </button>
             <button type="button" class="btn btn-xs ${!isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="bag">
               ${iconSvg('bag', 14)}
               <span>Bolsa (${bagCount})</span>
             </button>
-            <button type="button" class="btn btn-xs btn-danger" data-close-game-modal="1" aria-label="Fechar modal">Fechar</button>
           </div>
+          <button type="button" class="modal-close-x" data-close-game-modal="1" aria-label="Fechar modal">&times;</button>
         </header>
         <div class="game-modal-body"></div>
       </div>
@@ -1185,6 +1252,10 @@ if (typeof window !== 'undefined') {
       } else if (appState.activeModal) {
         playClick();
         appState.activeModal = null;
+        render();
+      } else if (appState.screen === 'home' && appState.homeStep === 'starters') {
+        playClick();
+        appState.homeStep = 'modes';
         render();
       }
     }

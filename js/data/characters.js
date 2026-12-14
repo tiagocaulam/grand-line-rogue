@@ -1,14 +1,18 @@
 import { optcPaths } from './assets.js';
+import { getCharacterSpriteImages, PNG_SPRITE_MAP } from './character_sprites.js';
 import { RAW_ENEMY_POOL_EXT } from './enemies_ext.js';
 import { RAW_MAYHEM_CREW } from './mayhem_crew.js';
 
 export const STARTER_IDS = ['luffy', 'zoro', 'sanji'];
 
 function withOptc(entry) {
+  const optc = entry.optcId ? optcPaths(entry.optcId) : null;
+  const useJigokuPixel = !entry.isGeneric && Boolean(PNG_SPRITE_MAP[entry.id]);
   return {
     ...entry,
     specialMove: entry.moveTree ? entry.moveTree[0] : entry.specialMove,
-    images: optcPaths(entry.optcId)
+    mapIcon: optc?.thumb || null,
+    images: useJigokuPixel ? getCharacterSpriteImages(entry) : (optc || getCharacterSpriteImages(entry))
   };
 }
 

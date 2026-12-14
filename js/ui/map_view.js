@@ -1,6 +1,6 @@
 import { ISLAND_LIST } from '../data/islands.js';
 import { ENEMY_POOL } from '../data/characters.js';
-import { MAX_ACTIVE_CREW } from '../core/state.js';
+import { MAX_ACTIVE_CREW, getShipCapacity, getTotalCrewCount } from '../core/state.js';
 import { getAccessibleNodeIds } from '../core/map_gen.js';
 import {
   esc,
@@ -122,7 +122,7 @@ export function renderMapView(container, run, state, actions) {
       const enemyCount = (node.payload?.enemyIds || []).length;
       spriteHtml = `
         <span class="map-node-portrait-frame">
-          <img class="map-node-portrait" ${getPortraitAttrs(leadEnemy.images?.thumb, leadEnemy.shortName, leadEnemy.type)} alt="${esc(leadEnemy.shortName)}" />
+          <img class="map-node-portrait" ${getPortraitAttrs(leadEnemy.mapIcon || leadEnemy.images?.thumb, leadEnemy.shortName, leadEnemy.type)} alt="${esc(leadEnemy.shortName)}" />
           ${enemyCount > 1 ? `<span class="map-node-count">x${enemyCount}</span>` : ''}
         </span>
       `;
@@ -197,15 +197,17 @@ export function renderMapView(container, run, state, actions) {
     (run.bag?.equips || []).length +
     (run.bag?.fruits || []).length;
   const crewCount = (run.crew || []).length;
+  const totalCrew = getTotalCrewCount(run);
+  const shipCap = getShipCapacity(run);
   const isCrewOpen = state.activeModal === 'crew' && state.crewTab !== 'wanted';
   const isWantedOpen = state.activeModal === 'crew' && state.crewTab === 'wanted';
   const isBagOpen = state.activeModal === 'bag';
 
   container.innerHTML = `
     <div class="map-layout">
-      <aside class="map-sidebar map-sidebar-left pixel-panel">
+      <aside class="map-sidebar map-sidebar-left">
         <div class="panel-header">
-          <h2 class="panel-title">Bando (${crewCount}/${MAX_ACTIVE_CREW})</h2>
+          <h2 class="panel-title">Bando (${totalCrew}/${shipCap})</h2>
         </div>
         <div class="sidebar-crew-mount"></div>
       </aside>
@@ -232,11 +234,11 @@ export function renderMapView(container, run, state, actions) {
           </div>
         </div>
 
-        <nav class="map-action-dock pixel-panel" aria-label="Ações do bando">
+        <nav class="map-action-dock" aria-label="Ações do bando">
           <button type="button" class="btn btn-xs map-dock-btn ${isCrewOpen ? 'btn-gold' : 'btn-secondary'}" data-open-crew="1">
             ${iconSvg('crew', 16)}
             <span>Bando</span>
-            <span class="nav-count-badge">${crewCount}/${MAX_ACTIVE_CREW}</span>
+            <span class="nav-count-badge">${totalCrew}/${shipCap}</span>
           </button>
           <button type="button" class="btn btn-xs map-dock-btn ${isBagOpen ? 'btn-gold' : 'btn-secondary'}" data-open-bag="1">
             ${iconSvg('bag', 16)}
@@ -251,16 +253,16 @@ export function renderMapView(container, run, state, actions) {
       </section>
 
       <aside class="map-sidebar map-sidebar-right">
-        <div class="pixel-panel sidebar-bag-panel">
+        <div class="sidebar-bag-panel">
           <div class="panel-header">
             <h2 class="panel-title">Bolsa & Itens (${bagTotalCount})</h2>
           </div>
           <div class="sidebar-bag-mount"></div>
         </div>
 
-        <div class="pixel-panel">
+        <div class="sidebar-route-panel">
           <div class="panel-header">
-            <h2 class="panel-title">Rota East Blue</h2>
+            <h2 class="panel-title">Rota Grand Line</h2>
           </div>
           <div class="island-steps">${islandProgressHtml}</div>
         </div>

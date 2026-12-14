@@ -6,6 +6,9 @@ export function getUnitBattleSpriteUrl(unit) {
 
 export function getTrimmedSpriteUrl(url) {
   if (!url) return Promise.resolve('');
+  if (url.startsWith('data:image/svg+xml') || url.startsWith('assets/sprites/')) {
+    return Promise.resolve(url);
+  }
   if (TRIM_CACHE.has(url)) return TRIM_CACHE.get(url);
 
   if (typeof document === 'undefined' || typeof Image === 'undefined') {

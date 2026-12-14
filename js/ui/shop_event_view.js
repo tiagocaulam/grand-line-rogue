@@ -212,7 +212,7 @@ export function renderShopView(container, run, node, state, actions) {
       return `
         <article class="shop-fruit-card pixel-panel ${entry.bought ? 'is-bought' : ''}">
           <div class="shop-fruit-top">
-            <img class="fruit-card-img" ${getFruitImageAttrs(fruit.id, fruit.name)} alt="${esc(fruit.name)}" />
+            <div class="fruit-card-icon-wrap">${itemIconHtml('fruit', fruit.id, 44)}</div>
             <div>
               <div class="shop-item-head">
                 <h3>${esc(fruit.name)}</h3>
@@ -333,9 +333,9 @@ export function renderShopView(container, run, node, state, actions) {
       </header>
 
       <div class="subtab-bar">
-        <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna (Curar)</button>
-        <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal (Itens)</button>
-        <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Mercado Negro (Frutas)</button>
+        <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna</button>
+        <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal</button>
+        <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Frutas</button>
         <button type="button" class="subtab-btn ${tab === 'sell' ? 'is-active' : ''}" data-shop-tab="sell">Vender</button>
       </div>
 

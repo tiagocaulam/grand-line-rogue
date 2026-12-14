@@ -78,12 +78,7 @@ export function getFruitImageAttrs(fruitId, fruitName) {
 export function itemIconHtml(kind, itemOrFruitId, size = 26) {
   const s = Math.max(14, Number(size || 26));
   if (kind === 'fruit') {
-    const fruit = FRUITS[itemOrFruitId];
-    const src = FRUIT_IMAGES[itemOrFruitId] || fruit?.img || '';
-    if (!src) {
-      return `<span class="item-icon-badge is-pixel-icon icon-fruit" style="width:${s}px;height:${s}px">${fruitPixelSvg(itemOrFruitId, s)}</span>`;
-    }
-    return `<img class="item-inline-icon is-fruit" ${getFruitImageAttrs(itemOrFruitId, fruit?.name)} width="${s}" height="${s}" alt="" />`;
+    return `<span class="item-icon-badge is-pixel-icon icon-fruit" style="width:${s}px;height:${s}px">${fruitPixelSvg(itemOrFruitId, s)}</span>`;
   }
   const entry = kind === 'equipment' ? EQUIPMENTS[itemOrFruitId] : CONSUMABLES[itemOrFruitId];
   const iconKind = entry?.iconKind || (kind === 'equipment' ? 'sword' : 'meat');

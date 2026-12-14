@@ -23,7 +23,7 @@ export const CHAR_HEIGHT_SCALE = {
   carne: 1.05,
   fullbody_ally: 1.06,
   mohji_ally: 1.06,
-  zeff: 1.08,
+  zeff: 1.44,
   patty: 1.11,
   higuma_ally: 1.12,
   smoker_ally: 1.13,
@@ -292,10 +292,16 @@ export async function exportRunSummaryImage(run) {
   const memberImgsPromise = Promise.all(
     allCrew.map(async (m) => {
       const tpl = CREW_POOL[m.charId];
-      const fullImg = await loadImageCors(tpl?.images?.full);
-      if (fullImg) return { member: m, tpl, img: trimImageToCanvas(fullImg) };
-      const thumbImg = await loadImageCors(tpl?.images?.thumb);
-      return { member: m, tpl, img: thumbImg ? trimImageToCanvas(thumbImg) : null };
+      const fullSrc = tpl?.images?.full;
+      const fullImg = await loadImageCors(fullSrc);
+      if (fullImg) {
+        const img = fullSrc?.startsWith('data:image/svg+xml') ? fullImg : trimImageToCanvas(fullImg);
+        return { member: m, tpl, img };
+      }
+      const thumbSrc = tpl?.images?.thumb;
+      const thumbImg = await loadImageCors(thumbSrc);
+      const img = thumbImg ? (thumbSrc?.startsWith('data:image/svg+xml') ? thumbImg : trimImageToCanvas(thumbImg)) : null;
+      return { member: m, tpl, img };
     })
   );
 
@@ -410,7 +416,10 @@ export async function exportRunSummaryImage(run) {
       }
       const drawX = Math.round(cx - drawW / 2);
       const drawY = footY - drawH;
+      const prevSmooth = ctx.imageSmoothingEnabled;
+      ctx.imageSmoothingEnabled = false;
       ctx.drawImage(asset.img, drawX, drawY, drawW, drawH);
+      ctx.imageSmoothingEnabled = prevSmooth;
     } else {
       ctx.fillStyle = 'rgba(20, 40, 70, 0.85)';
       ctx.beginPath();
