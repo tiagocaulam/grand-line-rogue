@@ -5175,7 +5175,7 @@ button {
   min-height: 298px;
   padding: 16px 12px 10px;
   background-size: cover;
-  background-position: center;
+  background-position: center bottom;
   border-color: var(--border-gold);
   position: relative;
   overflow: hidden;

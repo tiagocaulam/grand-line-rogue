@@ -170,6 +170,17 @@ function drawCoverImage(ctx, img, x, y, w, h) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+function drawCoverBottom(ctx, img, x, y, w, h) {
+  const iw = img.naturalWidth || img.width || 1;
+  const ih = img.naturalHeight || img.height || 1;
+  const scale = Math.max(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  const dx = x + (w - dw) / 2;
+  const dy = y + h - dh;
+  ctx.drawImage(img, dx, dy, dw, dh);
+}
+
 function trimImageToCanvas(img) {
   if (!img || typeof document === 'undefined') return img;
   try {
@@ -243,8 +254,8 @@ export async function exportRunSummaryImage(run) {
   const mvpName = mvp ? (CREW_POOL[mvp.charId]?.shortName || mvp.charId) : '-';
   const mvpDmg = mvp?.damageDealt || 0;
 
-  // Pré-carrega fundo oceânico e sprites de corpo inteiro (fallback para thumb)
-  const bgImgPromise = loadImageCors(PIXEL_MAPS.oceanBg);
+  // Pré-carrega fundo do convés do navio e sprites de corpo inteiro (fallback para thumb)
+  const bgImgPromise = loadImageCors(PIXEL_MAPS.shipDeckBg || PIXEL_MAPS.oceanBg);
   const memberImgsPromise = Promise.all(
     allCrew.map(async (m) => {
       const tpl = CREW_POOL[m.charId];
@@ -321,7 +332,7 @@ export async function exportRunSummaryImage(run) {
   drawRoundedRect(ctx, padX, stageY, W - padX * 2, stageH, 14);
   ctx.clip();
   if (bgImg) {
-    drawCoverImage(ctx, bgImg, padX, stageY, W - padX * 2, stageH);
+    drawCoverBottom(ctx, bgImg, padX, stageY, W - padX * 2, stageH);
   } else {
     const seaGrad = ctx.createLinearGradient(0, stageY, 0, stageY + stageH);
     seaGrad.addColorStop(0, '#133b6b');
@@ -330,8 +341,8 @@ export async function exportRunSummaryImage(run) {
     ctx.fillRect(padX, stageY, W - padX * 2, stageH);
   }
   const shade = ctx.createLinearGradient(0, stageY, 0, stageY + stageH);
-  shade.addColorStop(0, 'rgba(6, 15, 29, 0.12)');
-  shade.addColorStop(1, 'rgba(6, 15, 29, 0.72)');
+  shade.addColorStop(0, 'rgba(6, 15, 29, 0.04)');
+  shade.addColorStop(1, 'rgba(6, 15, 29, 0.26)');
   ctx.fillStyle = shade;
   ctx.fillRect(padX, stageY, W - padX * 2, stageH);
 

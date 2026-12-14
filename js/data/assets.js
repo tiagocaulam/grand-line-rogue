@@ -10,6 +10,7 @@ export function optcPaths(id) {
 
 export const PIXEL_MAPS = {
   oceanBg: 'assets/pixel/ocean_sky_bg.png',
+  shipDeckBg: 'assets/pixel/ship_deck_bg.jpg',
   shells_town: 'assets/pixel/map_shells_town.png',
   orange_town: 'assets/pixel/map_orange_town.png',
   syrup_village: 'assets/pixel/map_syrup_village.png',

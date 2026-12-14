@@ -473,7 +473,7 @@ function renderCrewGroupStageHtml(allCrew) {
   }).join('');
 
   return `
-    <section class="crew-group-stage pixel-panel" style="background-image: linear-gradient(rgba(8,18,32,0.18), rgba(8,18,32,0.78)), url('${esc(PIXEL_MAPS.oceanBg)}');">
+    <section class="crew-group-stage pixel-panel" style="background-image: linear-gradient(rgba(8,18,32,0.06), rgba(8,18,32,0.28)), url('${esc(PIXEL_MAPS.shipDeckBg || PIXEL_MAPS.oceanBg)}');">
       <div class="group-stage-badge">Bando Completo: ${allCrew.length} ${allCrew.length === 1 ? 'Pirata' : 'Piratas'}</div>
       <div class="group-stage-row">${spritesHtml}</div>
     </section>
