@@ -920,6 +920,7 @@ export function stepBattle(battle, actionOverride = null) {
       (
         actor.specialMove.dmgKind === 'heal' ||
         actor.specialMove.target === 'all_allies' ||
+        actor.specialMove.target === 'two_allies' ||
         actor.specialMove.target === 'all' ||
         RANGED_DMG_KINDS.has(actor.specialMove.dmgKind)
       )
@@ -935,7 +936,7 @@ export function stepBattle(battle, actionOverride = null) {
         const hurtTarget = [...pool].sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0] || actor;
         const prev = hurtTarget.hp;
         const rawHeal = backCap.kind === 'heal'
-          ? Math.max(8, Math.round(actor.wil * 1.25 * healMult))
+          ? Math.max(4, Math.round(actor.wil * 0.625 * healMult))
           : Math.max(7, Math.round(hurtTarget.maxHp * 0.11 * healMult));
         hurtTarget.hp = Math.min(hurtTarget.maxHp, hurtTarget.hp + rawHeal);
         if (backCap.kind === 'support_cook') {
@@ -1025,13 +1026,19 @@ export function stepBattle(battle, actionOverride = null) {
     : (move.power || 1.0);
 
   // Caso especial: tecnica de cura em aliados (ex: Chopper)
-  if (move.dmgKind === 'heal' || move.target === 'all_allies') {
+  if (move.dmgKind === 'heal' || move.target === 'all_allies' || move.target === 'two_allies') {
     const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.35 : 1.0);
     const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
-    targets = aliveFriends;
+    if (move.target === 'two_allies') {
+      targets = [...aliveFriends]
+        .sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))
+        .slice(0, 2);
+    } else {
+      targets = aliveFriends;
+    }
     for (const ally of targets) {
       const prev = ally.hp;
-      const rawHeal = Math.max(8, Math.round(actor.wil * (move.power || 1.3) * 1.9 * healMult));
+      const rawHeal = Math.max(8, Math.round(actor.wil * (move.power || 1.3) * 1.52 * healMult));
       ally.hp = Math.min(ally.maxHp, ally.hp + rawHeal);
       hits.push({
         targetUid: ally.uid,
@@ -1048,7 +1055,11 @@ export function stepBattle(battle, actionOverride = null) {
         tags: ['CURA']
       });
     }
-    battle.log.push(`${actor.shortName} usou ${moveName} e curou a tripulacao!`);
+    battle.log.push(
+      move.target === 'two_allies'
+        ? `${actor.shortName} usou ${moveName} e curou ${targets.map((t) => t.shortName).join(' e ')}!`
+        : `${actor.shortName} usou ${moveName} e curou a tripulacao!`
+    );
   } else if (move.target === 'all') {
     targets = aliveFoes;
     const aoeFactor = targets.length > 1 ? 0.85 : 1.0;

@@ -1385,7 +1385,7 @@ function testBacklineFormation() {
   recruitCharacter(run2, 'coby', 2);
   recruitCharacter(run2, 'chopper', 2); // indice 3 -> Medico na retaguarda
   run2.crew.push(run2.crew.shift());    // move luffy (gomu_gomu) para indice 4 (retaguarda), chopper segue no indice 3 (retaguarda)
-  run2.crew[0].hp = Math.max(1, run2.crew[0].maxHp - 15);
+  run2.crew[0].hp = Math.max(1, run2.crew[0].maxHp - 40);
   const b2 = createBattleState(run2, ['marine_fist'], { tier: 'common', islandIndex: 0, rng: makeRng(9651) });
   const luffyUnit = b2.allies.find((a) => a.charId === 'luffy');
   const chopperUnit = b2.allies.find((a) => a.charId === 'chopper');
@@ -1399,7 +1399,31 @@ function testBacklineFormation() {
 
   const chopperStep = stepBattle(b2);
   assert.equal(chopperStep.dmgKind, 'heal');
-  assert.ok(chopperStep.hits[0].healAmount > 0, 'Chopper na retaguarda deve curar aliado ferido');
+  const singleHeal = chopperStep.hits[0].healAmount;
+  assert.ok(singleHeal > 0, 'Chopper na retaguarda deve curar aliado ferido');
+
+  // Especial do Chopper deve curar apenas os 2 aliados mais feridos e curar mais que a cura individual
+  const otherAllies = b2.allies.filter((a) => a.uid !== chopperUnit.uid);
+  otherAllies[0].hp = Math.max(1, Math.round(otherAllies[0].maxHp * 0.25)); // mais ferido #1
+  otherAllies[1].hp = Math.max(1, Math.round(otherAllies[1].maxHp * 0.40)); // mais ferido #2
+  otherAllies[2].hp = Math.max(1, Math.round(otherAllies[2].maxHp * 0.70));
+  otherAllies[3].hp = Math.max(1, Math.round(otherAllies[3].maxHp * 0.85));
+  chopperUnit.hp = chopperUnit.maxHp;
+  chopperUnit.will = 100;
+  b2.turnQueue = [chopperUnit.uid];
+
+  const chopperSpecialStep = stepBattle(b2);
+  assert.equal(chopperSpecialStep.dmgKind, 'heal');
+  assert.equal(chopperSpecialStep.hits.length, 2, 'Especial do Chopper deve curar exatamente 2 aliados');
+  const healedUids = new Set(chopperSpecialStep.hits.map((h) => h.targetUid));
+  assert.ok(
+    healedUids.has(otherAllies[0].uid) && healedUids.has(otherAllies[1].uid),
+    'Especial do Chopper deve priorizar os 2 aliados mais feridos'
+  );
+  assert.ok(
+    chopperSpecialStep.hits[0].healAmount > singleHeal,
+    `Especial do Chopper (${chopperSpecialStep.hits[0].healAmount}) deve curar mais que a cura individual (${singleHeal})`
+  );
 
   // Se toda a linha de frente cair, a retaguarda avanca automaticamente para front e passa a atacar
   b2.allies.filter((a) => a.row === 'front').forEach((a) => { a.hp = 0; });

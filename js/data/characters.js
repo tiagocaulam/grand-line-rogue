@@ -327,32 +327,32 @@ const RAW_CREW_POOL = {
         name: 'Scope & Cuidados',
         dmgKind: 'heal',
         power: 1.35,
-        target: 'all_allies',
-        description: 'Analisa os ferimentos da equipe com o Brain Point e aplica ataduras medicinais de Drum.'
+        target: 'two_allies',
+        description: 'Analisa os ferimentos da equipe com o Brain Point e aplica ataduras medicinais de Drum nos 2 aliados mais feridos.'
       },
       {
         tier: 1,
         name: 'Guard Point: Tratamento',
         dmgKind: 'heal',
         power: 1.60,
-        target: 'all_allies',
-        description: 'Protege o grupo com sua pelagem densa enquanto distribui pomadas e tônicos restauradores.'
+        target: 'two_allies',
+        description: 'Protege a linha de combate com sua pelagem densa enquanto trata os 2 aliados mais feridos.'
       },
       {
         tier: 2,
         name: 'Kung Fu Point: Ervas',
         dmgKind: 'heal',
         power: 1.90,
-        target: 'all_allies',
-        description: 'Movimenta-se com agilidade marcial para entregar extratos raros que revitalizam todo o bando.'
+        target: 'two_allies',
+        description: 'Movimenta-se com agilidade marcial para entregar extratos raros que revitalizam até 2 aliados feridos.'
       },
       {
         tier: 3,
         name: 'Monster Point: Milagre de Drum',
         dmgKind: 'heal',
         power: 2.25,
-        target: 'all_allies',
-        description: 'Canaliza a fórmula perfeita da Rumble Ball para realizar uma restauração milagrosa na tripulação.'
+        target: 'two_allies',
+        description: 'Canaliza a fórmula perfeita da Rumble Ball para realizar uma restauração milagrosa nos 2 aliados mais feridos.'
       }
     ],
     quote: 'Não importa que monstro você seja, eu posso curar qualquer ferida!'
