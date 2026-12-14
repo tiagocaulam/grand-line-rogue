@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="elSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3c73ad"/>
+      <stop offset="50%" stop-color="#7eb3e0"/>
+      <stop offset="100%" stop-color="#d2ebfa"/>
+    </linearGradient>
+    <linearGradient id="elAbyss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d6596"/>
+      <stop offset="70%" stop-color="#0d3557"/>
+      <stop offset="100%" stop-color="#06192e"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#elSky)"/>
+  <!-- Endless Daytime Ocean Abyss -->
+  <rect y="128" width="360" height="412" fill="url(#elAbyss)"/>
+  <!-- Circular Abyssal Waterfall Hole Beneath Enies Lobby -->
+  <ellipse cx="180" cy="340" rx="166" ry="132" fill="#08243d" stroke="#85d1f5" stroke-width="4"/>
+  <ellipse cx="180" cy="346" rx="146" ry="112" fill="#041526"/>
+  <!-- Waterfall Curtains Pouring into Abyss -->
+  <path d="M22 330 Q40 420 96 462" fill="none" stroke="#9ee2ff" stroke-width="6" opacity="0.55"/>
+  <path d="M338 330 Q320 420 264 462" fill="none" stroke="#9ee2ff" stroke-width="6" opacity="0.55"/>
+  <!-- Giant Gates of Justice at Far North Top -->
+  <rect x="116" y="42" width="128" height="72" fill="#8291a1" stroke="#36424f" stroke-width="3"/>
+  <rect x="164" y="64" width="32" height="50" fill="#183854"/>
+  <line x1="126" y1="54" x2="156" y2="54" stroke="#d8e3ed" stroke-width="4"/>
+  <line x1="204" y1="54" x2="234" y2="54" stroke="#d8e3ed" stroke-width="4"/>
+  <!-- Floating Judicial Island Stone Disc -->
+  <path d="M62 290 Q64 218 180 212 Q296 218 298 290 Q296 368 180 374 Q64 368 62 290 Z" fill="#cfd6de" stroke="#53606e" stroke-width="3"/>
+  <!-- Bridge of Hesitation Linking Tower to Gates -->
+  <rect x="162" y="114" width="36" height="106" fill="#9eaab8" stroke="#424e5c" stroke-width="2"/>
+  <!-- Tower of Justice (Center-North Sanctuary) -->
+  <rect x="140" y="182" width="80" height="58" fill="#e6edf5" stroke="#424e5c" stroke-width="2.5"/>
+  <polygon points="134,182 180,152 226,182" fill="#466991" stroke="#243a54" stroke-width="2"/>
+  <!-- Courthouse & Front Gate Plaza -->
+  <rect x="108" y="256" width="144" height="54" fill="#dde4ec" stroke="#53606e" stroke-width="2"/>
+  <polygon points="104,256 180,232 256,256" fill="#5e7fa6"/>
+  <!-- Main Island Causeway Gate at Bottom -->
+  <rect x="148" y="346" width="64" height="128" fill="#aeb8c4" stroke="#424e5c" stroke-width="2.5"/>
+  <rect x="136" y="452" width="88" height="28" rx="4" fill="#c7d0db" stroke="#424e5c" stroke-width="2"/>
+  <!-- Marine Guardhouse Flanks -->
+  <rect x="82" y="318" width="44" height="24" fill="#829cb8" stroke="#344a63" stroke-width="2"/>
+  <rect x="234" y="318" width="44" height="24" fill="#829cb8" stroke="#344a63" stroke-width="2"/>
+</svg>

@@ -20,7 +20,12 @@ export const PIXEL_MAPS = {
   whisky_peak: 'assets/pixel/map_whisky_peak.png',
   little_garden: 'assets/pixel/map_little_garden.png',
   drum_island: 'assets/pixel/map_drum_island.png',
-  alabasta: 'assets/pixel/map_alabasta.png'
+  alabasta: 'assets/pixel/map_alabasta.png',
+  jaya: 'assets/pixel/map_jaya.svg',
+  skypiea: 'assets/pixel/map_skypiea.svg',
+  water_7: 'assets/pixel/map_water_7.svg',
+  enies_lobby: 'assets/pixel/map_enies_lobby.svg',
+  thriller_bark: 'assets/pixel/map_thriller_bark.svg'
 };
 
 export const PIXEL_ARENAS = {
@@ -33,7 +38,12 @@ export const PIXEL_ARENAS = {
   whisky_peak: 'assets/pixel/arena_whisky_peak.svg',
   little_garden: 'assets/pixel/arena_little_garden.jpg',
   drum_island: 'assets/pixel/arena_drum_island.svg',
-  alabasta: 'assets/pixel/arena_alabasta.jpg'
+  alabasta: 'assets/pixel/arena_alabasta.jpg',
+  jaya: 'assets/pixel/arena_jaya.svg',
+  skypiea: 'assets/pixel/arena_skypiea.svg',
+  water_7: 'assets/pixel/arena_water_7.svg',
+  enies_lobby: 'assets/pixel/arena_enies_lobby.svg',
+  thriller_bark: 'assets/pixel/arena_thriller_bark.svg'
 };
 
 export const FRUIT_IMAGES = {

@@ -182,7 +182,7 @@ function testDataIntegrity() {
   }
 
   // ISLANDS
-  assert.equal(ISLAND_LIST.length, 10, 'Deve haver exatamente 10 ilhas (ate Alabasta)');
+  assert.equal(ISLAND_LIST.length, 15, 'Deve haver exatamente 15 ilhas (ate Thriller Bark)');
   for (const [id, island] of Object.entries(ISLANDS)) {
     assert.equal(island.id, id);
     assert.ok(ENEMY_POOL[island.bossId], `bossId invalido em ISLANDS.${id}: ${island.bossId}`);
@@ -628,7 +628,7 @@ function testUiHelpers() {
 }
 
 function testMapGeneration() {
-  console.log('10. Gerando e validando 150 mapas (50 por ilha)...');
+  console.log(`10. Gerando e validando ${ISLAND_LIST.length * 50} mapas (50 por ilha)...`);
   for (let islandIndex = 0; islandIndex < ISLAND_LIST.length; islandIndex += 1) {
     for (let i = 0; i < 50; i += 1) {
       const map = generateIslandMap(islandIndex, makeRng(1000 * (islandIndex + 1) + i));
@@ -665,7 +665,7 @@ function testMapGeneration() {
       assert.ok(reachable.has(map.layers[6][0].id), 'Boss deve ser alcancavel a partir do start');
     }
   }
-  console.log('   OK: 150 mapas validados sem nos orfaos e com rotas conectadas 0->6.');
+  console.log(`   OK: ${ISLAND_LIST.length * 50} mapas validados sem nos orfaos e com rotas conectadas 0->6.`);
 }
 
 // ---------- Bot de Simulacao Inteligente V2 ----------

@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="w7Sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4e9ae0"/>
+      <stop offset="40%" stop-color="#9ad0f5"/>
+      <stop offset="100%" stop-color="#2275a3"/>
+    </linearGradient>
+    <linearGradient id="w7Sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#2984b5"/>
+      <stop offset="100%" stop-color="#144c70"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#w7Sky)"/>
+  <rect y="110" width="360" height="430" fill="url(#w7Sea)"/>
+  <!-- Iconic Terraced Fountain Metropolis Cone of Water 7 -->
+  <path d="M24 468 Q34 360 66 266 Q104 176 154 108 L206 108 Q256 176 294 266 Q326 360 336 468 Q180 502 24 468 Z" fill="#e8dcc4" stroke="#6d5d47" stroke-width="3"/>
+  <!-- Waterfall Crown Fountain at Top -->
+  <ellipse cx="180" cy="108" rx="34" ry="12" fill="#4cb5e6" stroke="#28769e" stroke-width="2"/>
+  <rect x="166" y="74" width="28" height="34" fill="#d9cbb0" stroke="#6d5d47" stroke-width="2"/>
+  <polygon points="160,74 180,48 200,74" fill="#3a86bd" stroke="#225275" stroke-width="2"/>
+  <!-- Concentric Turquoise Waterways & Aqueduct Tiers -->
+  <path d="M56 380 Q180 412 304 380" fill="none" stroke="#3aa8d6" stroke-width="14"/>
+  <path d="M78 300 Q180 326 282 300" fill="none" stroke="#3aa8d6" stroke-width="11"/>
+  <path d="M108 222 Q180 242 252 222" fill="none" stroke="#4cb5e6" stroke-width="9"/>
+  <!-- Central Grand Canal -->
+  <path d="M180 118 L180 478" stroke="#42b3e3" stroke-width="18"/>
+  <!-- Waterfront Venetian Houses & Galley-La Brick Warehouses -->
+  <g fill="#c97255" stroke="#5e2e20" stroke-width="1.5">
+    <rect x="52" y="398" width="28" height="22"/><rect x="92" y="388" width="32" height="26"/>
+    <rect x="234" y="388" width="32" height="26"/><rect x="278" y="396" width="28" height="22"/>
+    <rect x="86" y="316" width="26" height="20"/><rect x="246" y="316" width="26" height="20"/>
+    <rect x="114" y="236" width="24" height="18"/><rect x="222" y="236" width="24" height="18"/>
+  </g>
+  <!-- Galley-La Dock 1 Shipyard Crane (Lower Right) -->
+  <rect x="246" y="422" width="54" height="32" fill="#8292a3" stroke="#394452" stroke-width="2"/>
+  <polygon points="242,422 273,404 304,422" fill="#4f6073"/>
+  <!-- Blue Station & Sea Train Tracks (Bottom Coast) -->
+  <rect x="34" y="446" width="58" height="22" fill="#4682b4" stroke="#1e4466" stroke-width="2"/>
+  <path d="M0 492 Q180 498 360 490" fill="none" stroke="#5c6c7d" stroke-width="4" stroke-dasharray="10 6"/>
+  <!-- Stone Arched Bridges Across Canals -->
+  <rect x="160" y="368" width="40" height="12" rx="4" fill="#d9cbb0" stroke="#6d5d47" stroke-width="1.5"/>
+  <rect x="164" y="290" width="32" height="10" rx="4" fill="#d9cbb0" stroke="#6d5d47" stroke-width="1.5"/>
+  <rect x="166" y="214" width="28" height="9" rx="4" fill="#d9cbb0" stroke="#6d5d47" stroke-width="1.5"/>
+</svg>

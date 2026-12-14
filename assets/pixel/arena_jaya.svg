@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" shape-rendering="crispEdges">
+  <!-- Sunny Late-Afternoon Mock Town Sky -->
+  <rect x="0" y="0" width="320" height="22" fill="#e8944a"/>
+  <rect x="0" y="22" width="320" height="20" fill="#f2b56b"/>
+  <rect x="0" y="42" width="320" height="20" fill="#f7d392"/>
+  <rect x="0" y="62" width="320" height="22" fill="#fae6b4"/>
+  <!-- Sunlit Clouds -->
+  <rect x="24" y="14" width="44" height="7" fill="#fff4d6"/>
+  <rect x="34" y="10" width="22" height="5" fill="#fff9e8"/>
+  <rect x="234" y="18" width="52" height="7" fill="#fff4d6"/>
+  <rect x="246" y="13" width="26" height="5" fill="#fff9e8"/>
+  <!-- Sparkling Ocean Visible Between Mock Town Taverns -->
+  <rect x="116" y="62" width="88" height="22" fill="#2c84ab"/>
+  <rect x="128" y="68" width="16" height="2" fill="#7cd3f0"/>
+  <rect x="164" y="72" width="18" height="2" fill="#7cd3f0"/>
+  <!-- Mock Town Timber Taverns & Wooden Wharf Buildings (Left & Right, Leaving Center Open) -->
+  <rect x="6" y="34" width="54" height="50" fill="#6b442a"/>
+  <polygon points="2,34 33,18 64,34" fill="#944132"/>
+  <rect x="16" y="48" width="12" height="12" fill="#ffd97a"/>
+  <rect x="36" y="54" width="12" height="30" fill="#422818"/>
+  <rect x="62" y="44" width="46" height="40" fill="#7d5235"/>
+  <polygon points="58,44 85,30 112,44" fill="#a85534"/>
+  <rect x="72" y="56" width="10" height="10" fill="#ffd97a"/>
+  <rect x="88" y="60" width="10" height="24" fill="#422818"/>
+  <!-- Right Side Pirate Saloon & Palm Silhouette -->
+  <rect x="212" y="42" width="48" height="42" fill="#754c30"/>
+  <polygon points="208,42 236,27 264,42" fill="#8f3b2e"/>
+  <rect x="222" y="55" width="11" height="11" fill="#ffd97a"/>
+  <rect x="240" y="60" width="10" height="24" fill="#3d2415"/>
+  <rect x="262" y="30" width="54" height="54" fill="#5e3a23"/>
+  <polygon points="258,30 289,15 320,30" fill="#7d382d"/>
+  <rect x="274" y="46" width="12" height="12" fill="#ffd97a"/>
+  <rect x="294" y="54" width="12" height="30" fill="#361f12"/>
+  <!-- Harbor Wooden Pier Barrels & Lanterns along Horizon Line -->
+  <rect x="108" y="70" width="10" height="14" fill="#8a5a32"/>
+  <rect x="108" y="74" width="10" height="2" fill="#4a3019"/>
+  <rect x="200" y="70" width="10" height="14" fill="#8a5a32"/>
+  <rect x="200" y="74" width="10" height="2" fill="#4a3019"/>
+  <rect x="0" y="82" width="320" height="3" fill="#4d3221"/>
+  <!-- Wide Flat 2.5D Sunlit Mock Town Cobblestone & Plank Plaza (y=85..180, completely open) -->
+  <rect x="0" y="85" width="320" height="95" fill="#c79f6b"/>
+  <rect x="0" y="85" width="320" height="14" fill="#b38956"/>
+  <polygon points="44,85 276,85 316,180 4,180" fill="#d4ae79" opacity="0.6"/>
+  <!-- Perspective Stone & Plank Grid -->
+  <line x1="0" y1="98" x2="320" y2="98" stroke="#967044" stroke-width="1"/>
+  <line x1="0" y1="115" x2="320" y2="115" stroke="#967044" stroke-width="1"/>
+  <line x1="0" y1="135" x2="320" y2="135" stroke="#8a653c" stroke-width="1"/>
+  <line x1="0" y1="158" x2="320" y2="158" stroke="#8a653c" stroke-width="1"/>
+  <line x1="160" y1="85" x2="160" y2="180" stroke="#967044" stroke-width="1"/>
+  <line x1="124" y1="85" x2="86" y2="180" stroke="#967044" stroke-width="1"/>
+  <line x1="196" y1="85" x2="234" y2="180" stroke="#967044" stroke-width="1"/>
+  <line x1="88" y1="85" x2="20" y2="180" stroke="#967044" stroke-width="1"/>
+  <line x1="232" y1="85" x2="300" y2="180" stroke="#967044" stroke-width="1"/>
+</svg>

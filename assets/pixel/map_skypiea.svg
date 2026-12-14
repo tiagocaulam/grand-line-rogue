@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="skySky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#3d93db"/>
+      <stop offset="55%" stop-color="#87cefa"/>
+      <stop offset="100%" stop-color="#dff4ff"/>
+    </linearGradient>
+    <linearGradient id="whiteSea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#eef8ff"/>
+      <stop offset="100%" stop-color="#bddcf5"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#skySky)"/>
+  <!-- White Sea Clouds Layer -->
+  <path d="M0 310 Q60 288 120 306 T240 298 T360 310 L360 540 L0 540 Z" fill="url(#whiteSea)"/>
+  <circle cx="52" cy="460" r="46" fill="#ffffff" opacity="0.85"/>
+  <circle cx="130" cy="474" r="54" fill="#ffffff" opacity="0.85"/>
+  <circle cx="230" cy="472" r="52" fill="#ffffff" opacity="0.85"/>
+  <circle cx="310" cy="456" r="48" fill="#ffffff" opacity="0.85"/>
+  <!-- Angel Island Fluffy Cloud Port at Bottom -->
+  <ellipse cx="148" cy="436" rx="92" ry="34" fill="#ffffff" stroke="#8eb8db" stroke-width="2.5"/>
+  <rect x="86" y="424" width="22" height="14" rx="2" fill="#f7e2a8" stroke="#8c693c" stroke-width="1.5"/>
+  <rect x="116" y="418" width="24" height="18" rx="2" fill="#faeac0" stroke="#8c693c" stroke-width="1.5"/>
+  <rect x="148" y="426" width="20" height="12" rx="2" fill="#f7e2a8" stroke="#8c693c" stroke-width="1.5"/>
+  <!-- Upper Yard Ancient Earth Landmass Surrounded by Cloud Sea -->
+  <path d="M56 322 Q44 260 72 208 Q112 152 184 148 Q254 152 292 202 Q316 254 294 316 Q254 360 182 362 Q102 362 56 322 Z" fill="#8f7248" stroke="#543f22" stroke-width="3"/>
+  <path d="M68 308 Q58 256 84 212 Q122 164 184 162 Q248 164 278 206 Q298 252 280 304 Q240 344 180 344 Q110 344 68 308 Z" fill="#2e6b3e" stroke="#1b4727" stroke-width="2"/>
+  <!-- Giant Jack (Towering Beanstalk piercing Sky & Supporting Golden Bell) -->
+  <path d="M168 312 Q158 242 182 178 Q204 122 178 68 Q166 44 186 24" fill="none" stroke="#3c8c42" stroke-width="18" stroke-linecap="round"/>
+  <path d="M168 312 Q158 242 182 178 Q204 122 178 68 Q166 44 186 24" fill="none" stroke="#5db85e" stroke-width="8" stroke-linecap="round"/>
+  <!-- Golden Belfry Shrine Ruins of Shandora -->
+  <path d="M162 42 L206 42 L198 22 L170 22 Z" fill="#f7c845" stroke="#8a5e08" stroke-width="2"/>
+  <path d="M174 42 Q184 54 194 42 Z" fill="#d99a1e"/>
+  <rect x="166" y="42" width="5" height="22" fill="#d4a030"/>
+  <rect x="197" y="42" width="5" height="22" fill="#d4a030"/>
+  <!-- Shandora Golden Ruins & Milky Road Climbing to Upper Yard -->
+  <path d="M138 418 Q132 364 148 318 Q166 268 188 226 Q216 178 214 114" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity="0.9"/>
+  <path d="M138 418 Q132 364 148 318 Q166 268 188 226 Q216 178 214 114" fill="none" stroke="#a6daf7" stroke-width="4" stroke-linecap="round" stroke-dasharray="10 6"/>
+  <!-- Golden Ruins Pillars & Altar -->
+  <rect x="218" y="218" width="38" height="28" fill="#d4a442" stroke="#6e4d12" stroke-width="2"/>
+  <rect x="224" y="210" width="8" height="8" fill="#f2ca63"/>
+  <rect x="242" y="210" width="8" height="8" fill="#f2ca63"/>
+  <!-- Ark Maxim Silhouette Hovering Right Sky -->
+  <ellipse cx="292" cy="96" rx="34" ry="12" fill="#a8742a" stroke="#4d320d" stroke-width="2"/>
+  <ellipse cx="292" cy="82" rx="22" ry="14" fill="#d9c073" stroke="#755a1c" stroke-width="1.5"/>
+</svg>

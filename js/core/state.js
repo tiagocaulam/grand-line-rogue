@@ -1152,7 +1152,12 @@ const ISLAND_CLEAR_ITEMS = [
   'manual_observacao',
   'pergaminho_tecnica',
   'elixir_reanimacao',
-  'pergaminho_tecnica'
+  'pergaminho_tecnica',
+  'saque_binks',
+  'manual_armamento',
+  'pergaminho_tecnica',
+  'manual_observacao',
+  'elixir_reanimacao'
 ];
 
 export function awardIslandClearReward(run, islandIndex = run?.islandIndex || 0) {

@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="tbSky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#130f26"/>
+      <stop offset="55%" stop-color="#2a224a"/>
+      <stop offset="100%" stop-color="#483b6e"/>
+    </linearGradient>
+    <linearGradient id="tbSea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#181f38"/>
+      <stop offset="100%" stop-color="#0b101f"/>
+    </linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#tbSky)"/>
+  <rect y="110" width="360" height="430" fill="url(#tbSea)"/>
+  <!-- Eerie Full Moon Behind Mast Mansion -->
+  <circle cx="284" cy="76" r="34" fill="#f7efc8" opacity="0.9"/>
+  <circle cx="274" cy="68" r="8" fill="#e6dbb0" opacity="0.5"/>
+  <!-- Florian Triangle Fog Banks -->
+  <ellipse cx="64" cy="140" rx="70" ry="18" fill="#7f8ab0" opacity="0.25"/>
+  <ellipse cx="292" cy="148" rx="68" ry="18" fill="#7f8ab0" opacity="0.25"/>
+  <!-- Thriller Bark Outer Circular Ship-Island Hull & Outer Wall -->
+  <ellipse cx="180" cy="302" rx="142" ry="184" fill="#3a2c47" stroke="#1c1326" stroke-width="4"/>
+  <ellipse cx="180" cy="302" rx="126" ry="166" fill="#2c3342" stroke="#181b26" stroke-width="3"/>
+  <!-- Giant Monster Gate Mouth Entrance at South -->
+  <path d="M132 454 L180 492 L228 454 L216 426 L144 426 Z" fill="#544463" stroke="#1a1221" stroke-width="3"/>
+  <polygon points="154,470 164,452 174,474" fill="#d9d5e3"/>
+  <polygon points="186,474 196,452 206,470" fill="#d9d5e3"/>
+  <!-- Spooky Dead Forest & Misty Graveyard (Southern Half) -->
+  <g fill="#424a5e" stroke="#222633" stroke-width="1.5">
+    <rect x="92" y="344" width="12" height="18" rx="4"/><rect x="116" y="356" width="12" height="16" rx="4"/>
+    <rect x="234" y="352" width="12" height="18" rx="4"/><rect x="256" y="338" width="12" height="18" rx="4"/>
+  </g>
+  <!-- Cobblestone Road Leading to Central Mast Mansion -->
+  <path d="M180 436 Q172 372 180 314 Q188 264 180 220" fill="none" stroke="#6d7187" stroke-width="14" stroke-dasharray="10 6"/>
+  <!-- Central Giant Gothic Mast Mansion (Moria & Oars Hall) -->
+  <rect x="122" y="154" width="116" height="84" fill="#3d2b4f" stroke="#1a1124" stroke-width="3"/>
+  <polygon points="116,154 180,104 244,154" fill="#59356e" stroke="#1a1124" stroke-width="2.5"/>
+  <!-- Giant Mast Rising Above Mansion -->
+  <rect x="174" y="64" width="12" height="46" fill="#4f392c" stroke="#21150e" stroke-width="2"/>
+  <line x1="140" y1="84" x2="220" y2="84" stroke="#4f392c" stroke-width="5"/>
+  <!-- Hogback Lab & Perona Wonder Garden Wings -->
+  <rect x="74" y="218" width="44" height="36" fill="#4f3663" stroke="#1a1124" stroke-width="2"/>
+  <polygon points="70,218 96,196 122,218" fill="#6b4282"/>
+  <rect x="242" y="218" width="44" height="36" fill="#4f3663" stroke="#1a1124" stroke-width="2"/>
+  <polygon points="238,218 264,196 290,218" fill="#7d4a8a"/>
+  <!-- Glowing Purple & Pumpkin-Orange Windows -->
+  <rect x="150" y="182" width="14" height="20" fill="#ffb84d"/>
+  <rect x="196" y="182" width="14" height="20" fill="#ffb84d"/>
+  <rect x="172" y="206" width="16" height="32" fill="#231230"/>
+  <!-- Swirling Purple Mist Ground Patches -->
+  <ellipse cx="110" cy="390" rx="34" ry="10" fill="#a285d4" opacity="0.22"/>
+  <ellipse cx="250" cy="382" rx="34" ry="10" fill="#a285d4" opacity="0.22"/>
+</svg>

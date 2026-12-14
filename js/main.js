@@ -284,7 +284,7 @@ function renderHomeView(container) {
 
       <header class="home-hero">
         <h1 class="home-title">ONE PIECE: GRAND LINE ROGUE</h1>
-        <p class="home-subtitle">Arco East Blue: ${ISLAND_LIST.length} Ilhas</p>
+        <p class="home-subtitle">Grand Line: ${ISLAND_LIST.length} Ilhas</p>
       </header>
 
       ${continueBannerHtml}
@@ -541,9 +541,9 @@ function renderCampaignVictoryView(container, run) {
     <div class="victory-screen campaign-victory-screen">
       <div class="campaign-hero-card pixel-panel">
         <div class="victory-kicker">Campanha Completa</div>
-        <h1 class="pixel-yellow-title">Vitória até Alabasta!</h1>
+        <h1 class="pixel-yellow-title">Vitória até Thriller Bark!</h1>
         <p class="victory-desc">
-          Do East Blue até Sir Crocodile em Alabasta, todos os chefes caíram diante do ${esc(crewTitle)}! A viagem pela Grand Line entrou para a história.
+          Do East Blue até Gecko Moria em Thriller Bark, todos os chefes caíram diante do ${esc(crewTitle)}! A viagem pela Grand Line entrou para a história.
         </p>
 
         ${renderCrewGroupStageHtml(allCrew)}
@@ -559,7 +559,7 @@ function renderCampaignVictoryView(container, run) {
         <div class="campaign-stats-grid">
           <div class="stat-tile"><span>MVP (Maior Dano)</span><strong>${esc(mvp.name)} (${esc(formatNumber(mvp.damage))})</strong></div>
           <div class="stat-tile"><span>Adversários Vencidos</span><strong>${run.stats?.enemiesDefeated || 0} (${run.stats?.battlesWon || 0} lutas)</strong></div>
-          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${ISLAND_LIST.length}/${ISLAND_LIST.length} (Shells Town -> Alabasta)</strong></div>
+          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${ISLAND_LIST.length}/${ISLAND_LIST.length} (Shells Town -> Thriller Bark)</strong></div>
           <div class="stat-tile"><span>Berries (Ouro Final)</span><strong>${esc(formatBerries(run.berries))}</strong></div>
         </div>
 

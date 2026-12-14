@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" shape-rendering="crispEdges">
+  <!-- Night Florian Triangle Sky & Purple Fog -->
+  <rect x="0" y="0" width="320" height="22" fill="#141029"/>
+  <rect x="0" y="22" width="320" height="20" fill="#241c45"/>
+  <rect x="0" y="42" width="320" height="20" fill="#372b61"/>
+  <rect x="0" y="62" width="320" height="23" fill="#4d3d7d"/>
+  <!-- Eerie Full Moon -->
+  <circle cx="258" cy="28" r="16" fill="#f7efc8"/>
+  <circle cx="253" cy="24" r="4" fill="#e0d4a4"/>
+  <!-- Gothic Mast Mansion Towers & Roofs Flanking Horizon -->
+  <rect x="10" y="24" width="54" height="60" fill="#2d203b"/>
+  <polygon points="6,24 37,4 68,24" fill="#4c2e61"/>
+  <rect x="22" y="42" width="10" height="16" fill="#ffae42"/>
+  <rect x="44" y="42" width="10" height="16" fill="#ffae42"/>
+  <rect x="256" y="28" width="54" height="56" fill="#2d203b"/>
+  <polygon points="252,28 283,8 314,28" fill="#4c2e61"/>
+  <rect x="268" y="44" width="10" height="15" fill="#ffae42"/>
+  <rect x="290" y="44" width="10" height="15" fill="#ffae42"/>
+  <!-- Wrought-Iron Cemetery Fence & Gravestones Behind Arena Line -->
+  <rect x="64" y="64" width="192" height="4" fill="#1b1626"/>
+  <rect x="74" y="54" width="12" height="30" fill="#585d75"/>
+  <rect x="116" y="58" width="10" height="26" fill="#585d75"/>
+  <rect x="194" y="58" width="10" height="26" fill="#585d75"/>
+  <rect x="232" y="54" width="12" height="30" fill="#585d75"/>
+  <!-- Misty Horizon Shadow -->
+  <rect x="0" y="76" width="320" height="9" fill="#5c4b87" opacity="0.55"/>
+  <!-- Wide Flat 2.5D Moonlit Gothic Courtyard Stone Floor (y=85..180, unobstructed) -->
+  <rect x="0" y="85" width="320" height="95" fill="#464259"/>
+  <rect x="0" y="85" width="320" height="14" fill="#3a364a"/>
+  <polygon points="44,85 276,85 316,180 4,180" fill="#56526e" opacity="0.6"/>
+  <!-- Flagstone Perspective Grid -->
+  <line x1="0" y1="98" x2="320" y2="98" stroke="#302c3d" stroke-width="1"/>
+  <line x1="0" y1="115" x2="320" y2="115" stroke="#302c3d" stroke-width="1"/>
+  <line x1="0" y1="135" x2="320" y2="135" stroke="#282536" stroke-width="1"/>
+  <line x1="0" y1="158" x2="320" y2="158" stroke="#282536" stroke-width="1"/>
+  <line x1="160" y1="85" x2="160" y2="180" stroke="#302c3d" stroke-width="1"/>
+  <line x1="126" y1="85" x2="88" y2="180" stroke="#302c3d" stroke-width="1"/>
+  <line x1="194" y1="85" x2="232" y2="180" stroke="#302c3d" stroke-width="1"/>
+  <line x1="92" y1="85" x2="20" y2="180" stroke="#302c3d" stroke-width="1"/>
+  <line x1="228" y1="85" x2="300" y2="180" stroke="#302c3d" stroke-width="1"/>
+</svg>

@@ -258,8 +258,149 @@ export const ISLANDS = {
     bossEncounter: ['crocodile', 'miss_all_sunday', 'bw_knuckle_alabasta', 'bw_saber_alabasta', 'bw_pistol_alabasta'],
     recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'cabaji_ally', 'mohji_ally'],
     shopTier: 10
+  },
+  jaya: {
+    id: 'jaya',
+    order: 11,
+    name: 'Jaya',
+    subtitle: 'Mock Town e os Sonhos do Céu',
+    description: 'Ilha em forma de crânio partido. Em Mock Town, Bellamy zomba dos sonhadores enquanto Cricket prepara a ida até Skypiea.',
+    levelRange: [22, 25],
+    bossId: 'bellamy',
+    mapBg: PIXEL_MAPS.jaya,
+    arenaBg: PIXEL_ARENAS.jaya,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['jaya_brawler', 'jaya_blade', 'jaya_gunner'],
+      ['jaya_demolisher', 'jaya_blade', 'jaya_gunner', 'jaya_brawler'],
+      ['jaya_brawler', 'jaya_demolisher', 'jaya_blade', 'jaya_gunner', 'jaya_blade']
+    ],
+    eliteEncounters: [
+      ['masira', 'jaya_brawler', 'jaya_gunner'],
+      ['shoujou', 'jaya_demolisher', 'jaya_blade'],
+      ['sarquiss', 'jaya_blade', 'jaya_brawler', 'jaya_gunner']
+    ],
+    bossEncounter: ['bellamy', 'sarquiss', 'jaya_brawler', 'jaya_demolisher', 'jaya_gunner'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'alvida_smooth'],
+    shopTier: 11
+  },
+  skypiea: {
+    id: 'skypiea',
+    order: 12,
+    name: 'Skypiea',
+    subtitle: 'A Ilha no Céu e o Julgamento do Deus Enel',
+    description: 'Acima da corrente Knock Up Stream, o Deus Enel e seus Sacerdotes governam a floresta sagrada de Upper Yard e a lendária Shandora.',
+    levelRange: [24, 27],
+    bossId: 'enel',
+    mapBg: PIXEL_MAPS.skypiea,
+    arenaBg: PIXEL_ARENAS.skypiea,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['skypiea_guard_red', 'skypiea_guard_blue', 'skypiea_guard_green'],
+      ['skypiea_beret', 'skypiea_guard_red', 'skypiea_guard_green', 'skypiea_guard_blue'],
+      ['skypiea_guard_red', 'skypiea_guard_blue', 'skypiea_guard_green', 'skypiea_beret', 'skypiea_guard_red']
+    ],
+    eliteEncounters: [
+      ['satori', 'skypiea_guard_red', 'skypiea_guard_blue'],
+      ['gedatsu', 'shura', 'skypiea_guard_green'],
+      ['ohm', 'skypiea_guard_red', 'skypiea_guard_green', 'skypiea_beret']
+    ],
+    bossEncounter: ['enel', 'ohm', 'skypiea_guard_red', 'skypiea_guard_blue', 'skypiea_guard_green'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'coby'],
+    shopTier: 12
+  },
+  water_7: {
+    id: 'water_7',
+    order: 13,
+    name: 'Water 7',
+    subtitle: 'A Metrópole da Água e a Conspiração da CP9',
+    description: 'Cidade de canais cercada pela onda Aqua Laguna. A Família Franky e os agentes secretos da CP9 disputam os segredos de Pluton.',
+    levelRange: [26, 29],
+    bossId: 'blueno',
+    mapBg: PIXEL_MAPS.water_7,
+    arenaBg: PIXEL_ARENAS.water_7,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['w7_axeman', 'w7_spearman', 'w7_gunner'],
+      ['w7_brawler', 'w7_axeman', 'w7_spearman', 'w7_gunner'],
+      ['w7_axeman', 'w7_spearman', 'w7_gunner', 'w7_brawler', 'w7_axeman']
+    ],
+    eliteEncounters: [
+      ['zambai', 'w7_axeman', 'w7_gunner'],
+      ['kalifa_enemy', 'w7_brawler', 'w7_spearman', 'w7_gunner'],
+      ['kaku_w7', 'w7_brawler', 'w7_axeman', 'w7_spearman']
+    ],
+    bossEncounter: ['blueno', 'kalifa_enemy', 'w7_brawler', 'w7_axeman', 'w7_gunner'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'zeff', 'patty', 'carne'],
+    shopTier: 13
+  },
+  enies_lobby: {
+    id: 'enies_lobby',
+    order: 14,
+    name: 'Enies Lobby',
+    subtitle: 'A Ilha Judicial e a Guerra Total contra o Governo',
+    description: 'Sob luz perpétua e diante dos Portões da Justiça, a força de elite da Marinha e toda a CP9 aguardam na Torre da Justiça.',
+    levelRange: [28, 31],
+    bossId: 'rob_lucci',
+    mapBg: PIXEL_MAPS.enies_lobby,
+    arenaBg: PIXEL_ARENAS.enies_lobby,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['el_naginata', 'el_rifle', 'el_saber'],
+      ['el_bazooka', 'el_naginata', 'el_rifle', 'el_saber'],
+      ['el_naginata', 'el_rifle', 'el_saber', 'el_bazooka', 'el_naginata']
+    ],
+    eliteEncounters: [
+      ['fukurou', 'kumadori', 'el_saber', 'el_rifle'],
+      ['jabra', 'el_naginata', 'el_bazooka', 'el_saber'],
+      ['kaku_cp9', 'el_saber', 'el_naginata', 'el_rifle']
+    ],
+    bossEncounter: ['rob_lucci', 'kaku_cp9', 'el_naginata', 'el_saber', 'el_bazooka'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'zeff', 'fullbody_ally', 'coby'],
+    shopTier: 14
+  },
+  thriller_bark: {
+    id: 'thriller_bark',
+    order: 15,
+    name: 'Thriller Bark',
+    subtitle: 'O Navio Fantasma do Triângulo Florian',
+    description: 'Na névoa densa do Triângulo Florian, o Shichibukai Gecko Moria comanda um exército de zumbis e o gigante Oars na mansão mal-assombrada.',
+    levelRange: [30, 34],
+    bossId: 'gecko_moria',
+    mapBg: PIXEL_MAPS.thriller_bark,
+    arenaBg: PIXEL_ARENAS.thriller_bark,
+    oceanBg: PIXEL_MAPS.oceanBg,
+    commonEncounters: [
+      ['tb_soldier_str', 'tb_soldier_qck', 'tb_soldier_dex'],
+      ['tb_general', 'tb_soldier_str', 'tb_soldier_qck', 'tb_soldier_dex'],
+      ['tb_soldier_str', 'tb_soldier_qck', 'tb_soldier_dex', 'tb_general', 'tb_soldier_str']
+    ],
+    eliteEncounters: [
+      ['perona_enemy', 'absalom', 'tb_soldier_str', 'tb_soldier_dex'],
+      ['ryuma', 'tb_general', 'tb_soldier_qck', 'tb_soldier_dex'],
+      ['oars', 'tb_soldier_str', 'tb_soldier_qck']
+    ],
+    bossEncounter: ['gecko_moria', 'perona_enemy', 'tb_general', 'tb_soldier_str', 'tb_soldier_dex'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'alvida_smooth'],
+    shopTier: 15
   }
 };
 
-export const ISLAND_ORDER = ['shells_town', 'orange_town', 'syrup_village', 'baratie', 'arlong_park', 'loguetown', 'whisky_peak', 'little_garden', 'drum_island', 'alabasta'];
+export const ISLAND_ORDER = [
+  'shells_town',
+  'orange_town',
+  'syrup_village',
+  'baratie',
+  'arlong_park',
+  'loguetown',
+  'whisky_peak',
+  'little_garden',
+  'drum_island',
+  'alabasta',
+  'jaya',
+  'skypiea',
+  'water_7',
+  'enies_lobby',
+  'thriller_bark'
+];
 export const ISLAND_LIST = ISLAND_ORDER.map((id) => ISLANDS[id]);

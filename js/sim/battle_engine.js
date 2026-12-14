@@ -1298,9 +1298,9 @@ export function finalizeBattleToRun(run, battle) {
     }
   }
 
-  const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * 1.22);
-  // Economia mais enxuta (-35% ouro direto) para valorizar a venda na Taverna
-  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.65);
+  const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * 1.40);
+  // Economia equilibrada para campanha completa de 15 ilhas valorizando venda na Taverna
+  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.76);
   const bountyGained = 0;
 
   let equipBerryBonus = 0;

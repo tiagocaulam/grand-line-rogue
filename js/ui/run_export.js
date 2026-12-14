@@ -308,7 +308,7 @@ export async function exportRunSummaryImage(run) {
   ctx.fillStyle = isVictory ? '#9df5c4' : '#fda4af';
   ctx.font = 'bold 15px sans-serif';
   ctx.fillText(
-    isVictory ? 'CAMPANHA CONCLUÍDA  |  EAST BLUE LIBERTADO' : `FIM DA VIAGEM  |  ${(ISLAND_LIST[run.islandIndex]?.name || 'East Blue').toUpperCase()}`,
+    isVictory ? 'CAMPANHA CONCLUÍDA  |  GRAND LINE CONQUISTADA' : `FIM DA VIAGEM  |  ${(ISLAND_LIST[run.islandIndex]?.name || 'Grand Line').toUpperCase()}`,
     padX,
     46
   );
