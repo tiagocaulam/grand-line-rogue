@@ -39,6 +39,7 @@ import {
   getPortraitAttrs,
   iconSvg,
   itemIconHtml,
+  roleIconHtml,
   showToast,
   showConfirmModal,
   completeNodeAndSave
@@ -48,8 +49,8 @@ import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
 import { renderCrewView, renderBagView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
 import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
-import { exportRunSummaryImage } from './ui/run_export.js';
-import { getTrimmedSpriteUrl } from './ui/sprite_trim.js';
+import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
+import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
 
 const appRoot = document.getElementById('app');
 
@@ -203,41 +204,69 @@ function renderHomeView(container) {
     const typeMeta = getTypeMeta(tpl.type);
     const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
     const stats = computeCharacterStats({ charId, level: 1, fruitId: tpl.nativeFruitId || null, equipId: null });
+    const basicMove = tpl.basicMove || { name: 'Golpe Básico', dmgKind: 'impact', power: 1.0 };
+    const fruitMove = nativeFruit?.fruitMove || null;
+    const special = tpl.moveTree?.[0] || tpl.specialMove;
+    const boardPassive = tpl.boardPassive || '';
+    const heroSpriteUrl = getUnitBattleSpriteUrl(tpl);
 
     return `
-      <article class="starter-card pixel-panel">
-        <div class="starter-avatar-stage">
-          <div class="starter-avatar-box">
-            <img class="starter-avatar-img" ${getPortraitAttrs(tpl.images?.thumb || tpl.images?.full, tpl.shortName, tpl.type)} alt="${esc(tpl.shortName)}" />
+      <article class="recruit-card starter-card pixel-panel">
+        <div class="recruit-hero-stage" style="--type-accent:${esc(typeMeta.color)};--type-bg:${esc(typeMeta.bg)}">
+          <div class="recruit-hero-top-pills">
+            <span class="recruit-lvl">Nv. 1</span>
+            <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
           </div>
-          <span class="type-pill type-pill-xs starter-type-badge" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
+          <img
+            class="recruit-hero-sprite"
+            data-starter-sprite="${esc(heroSpriteUrl)}"
+            ${getPortraitAttrs(heroSpriteUrl, tpl.shortName, tpl.type)}
+            alt="${esc(tpl.name)}"
+          />
+          <div class="recruit-hero-role-badge">
+            ${roleIconHtml(tpl.role, 16)}
+            <span>${esc(tpl.role)}</span>
+          </div>
         </div>
 
-        <div class="starter-body">
-          <h2 class="starter-name">${esc(tpl.shortName)}</h2>
-          <div class="starter-role-line">${esc(tpl.className)}</div>
-
-          <div class="starter-stats-vertical">
-            <div class="starter-stat-row"><span>HP</span><strong>${stats.maxHp}</strong></div>
-            <div class="starter-stat-row"><span>ATQ</span><strong>${stats.atk}</strong></div>
-            <div class="starter-stat-row"><span>DEF</span><strong>${stats.def}</strong></div>
-            <div class="starter-stat-row"><span>VEL</span><strong>${stats.spd}</strong></div>
+        <div class="recruit-identity-header">
+          <h2 class="recruit-name">${esc(tpl.name)}</h2>
+          <div class="recruit-fruit-tag ${nativeFruit ? 'has-fruit' : 'free-slot'}">
+            ${iconSvg('fruit', 14)}
+            <span>${nativeFruit ? `Nativa: ${esc(nativeFruit.name)}` : 'Slot Akuma no Mi Livre'}</span>
           </div>
-
-          <div class="starter-special-box">
-            <span class="starter-special-kicker">${esc(getDmgKindLabel(tpl.specialMove.dmgKind))}</span>
-            <strong>${esc(tpl.specialMove.name)}</strong>
-          </div>
-
-          <div class="starter-fruit-line ${nativeFruit ? 'has-fruit' : 'free-slot'}">
-            ${iconSvg('fruit', 12)}
-            <span>${nativeFruit ? esc(nativeFruit.name) : 'Slot Fruta Livre'}</span>
-          </div>
-
-          <button type="button" class="btn btn-gold btn-xs btn-block" data-start-captain="${esc(charId)}">
-            Zarpar
-          </button>
         </div>
+
+        ${boardPassive ? `
+          <div class="recruit-passive-box">
+            <span class="recruit-passive-label">Passiva no Navio (até na reserva):</span>
+            <span class="recruit-passive-text">${esc(boardPassive)}</span>
+          </div>
+        ` : ''}
+
+        <div class="recruit-move-box">
+          <div class="recruit-move-head">
+            <span class="recruit-move-label">Golpe Especial</span>
+            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · ${Math.round((special.power || 1.5) * 100)}%</span>
+          </div>
+          <div class="recruit-move-name">${esc(special.name)}</div>
+          <div class="recruit-move-sub">
+            <span>Básico: <strong>${esc(basicMove.name)}</strong> (${esc(getDmgKindLabel(basicMove.dmgKind))})</span>
+            ${fruitMove ? `<span>Fruta: <strong>${esc(fruitMove.name)}</strong> (${fruitMove.target === 'all' ? 'Área' : fruitMove.target === 'two' ? '2 alvos' : 'Alcance'})</span>` : ''}
+          </div>
+        </div>
+
+        <div class="recruit-stats-compact" aria-label="Atributos iniciais">
+          <div class="recruit-stat-chip"><span>HP</span><strong>${stats.maxHp}</strong></div>
+          <div class="recruit-stat-chip"><span>ATQ</span><strong>${stats.atk}</strong></div>
+          <div class="recruit-stat-chip"><span>DEF</span><strong>${stats.def}</strong></div>
+          <div class="recruit-stat-chip"><span>VEL</span><strong>${stats.spd}</strong></div>
+          <div class="recruit-stat-chip"><span>VON</span><strong>${stats.wil}</strong></div>
+        </div>
+
+        <button type="button" class="btn btn-gold btn-block" data-start-captain="${esc(charId)}">
+          Zarpar
+        </button>
       </article>
     `;
   }).join('');
@@ -268,6 +297,16 @@ function renderHomeView(container) {
       ${rankHtml}
     </div>
   `;
+
+  container.querySelectorAll('[data-starter-sprite]').forEach((imgEl) => {
+    const rawUrl = imgEl.getAttribute('data-starter-sprite');
+    if (!rawUrl) return;
+    getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
+      if (trimmedUrl && imgEl.isConnected) {
+        imgEl.src = trimmedUrl;
+      }
+    });
+  });
 
   container.querySelector('[data-continue-run]')?.addEventListener('click', () => {
     playClick();
@@ -407,45 +446,6 @@ function renderIslandVictoryView(container, run) {
   });
 }
 
-function computePerspectiveCrewSlots(allCrew) {
-  const list = allCrew || [];
-  const total = list.length;
-  if (total === 0) return [];
-  const frontPresets = [
-    { x: 50, bottom: 4, scale: 1.24, z: 40, isCap: true, isBack: false },
-    { x: 28, bottom: 8, scale: 1.08, z: 32, isCap: false, isBack: false },
-    { x: 72, bottom: 8, scale: 1.08, z: 32, isCap: false, isBack: false },
-    { x: 13, bottom: 11, scale: 0.98, z: 26, isCap: false, isBack: false },
-    { x: 87, bottom: 11, scale: 0.98, z: 26, isCap: false, isBack: false }
-  ];
-  const backPresets = [
-    { x: 39, bottom: 20, scale: 0.88, z: 18 },
-    { x: 61, bottom: 20, scale: 0.88, z: 18 },
-    { x: 20, bottom: 22, scale: 0.84, z: 15 },
-    { x: 80, bottom: 22, scale: 0.84, z: 15 },
-    { x: 50, bottom: 24, scale: 0.82, z: 12 },
-    { x: 31, bottom: 24, scale: 0.80, z: 10 },
-    { x: 69, bottom: 24, scale: 0.80, z: 10 }
-  ];
-  const frontLimit = total >= 6 ? 5 : Math.min(3, total);
-  const placements = [];
-  list.forEach((m, idx) => {
-    if (idx < frontLimit) {
-      placements.push({ m, ...frontPresets[idx] });
-    } else {
-      const bIdx = idx - frontLimit;
-      const bp = backPresets[bIdx] || {
-        x: 16 + ((bIdx * 17) % 68),
-        bottom: 24,
-        scale: 0.78,
-        z: 8
-      };
-      placements.push({ m, ...bp, isCap: false, isBack: true });
-    }
-  });
-  return placements.sort((a, b) => a.z - b.z);
-}
-
 function hydrateGroupStageSprites(container) {
   container.querySelectorAll('.group-stage-sprite').forEach((imgEl) => {
     const raw = imgEl.getAttribute('src');
@@ -460,13 +460,14 @@ function hydrateGroupStageSprites(container) {
 
 function renderCrewGroupStageHtml(allCrew) {
   if (!allCrew || allCrew.length === 0) return '';
-  const placements = computePerspectiveCrewSlots(allCrew);
+  const placements = computeCrewPhotoLayout(allCrew);
 
-  const spritesHtml = placements.map(({ m, x, bottom, scale, z, isCap, isBack }) => {
+  const spritesHtml = placements.map(({ m, x, bottomPct, finalScale, z, isCap, isBack }) => {
     const tpl = CREW_POOL[m.charId];
+    const spriteUrl = getUnitBattleSpriteUrl(tpl);
     return `
-      <div class="group-stage-slot ${isCap ? 'is-captain' : ''} ${isBack ? 'is-backrow' : ''}" style="left:${x}%;bottom:${bottom}%;z-index:${z};--slot-scale:${scale};" title="${esc(tpl?.name || m.charId)}">
-        <img class="group-stage-sprite" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
+      <div class="group-stage-slot ${isCap ? 'is-captain' : ''} ${isBack ? 'is-backrow' : ''}" style="left:${x}%;bottom:${bottomPct}%;z-index:${z};--slot-scale:${finalScale};" title="${esc(tpl?.name || m.charId)}">
+        <img class="group-stage-sprite" ${getPortraitAttrs(spriteUrl, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
       </div>
     `;
   }).join('');

@@ -3,6 +3,126 @@ import { ISLAND_LIST } from '../data/islands.js';
 import { PIXEL_MAPS } from '../data/assets.js';
 import { formatBerries, formatBounty, formatNumber } from './helpers.js';
 
+export const CHAR_HEIGHT_SCALE = {
+  chopper: 0.68,
+  gaimon: 0.72,
+  coby: 0.86,
+  nami: 0.93,
+  tashigi: 0.94,
+  luffy: 0.96,
+  usopp: 0.97,
+  helmeppo_ally: 0.98,
+  johnny: 1.00,
+  yosaku: 1.00,
+  zoro: 1.01,
+  sanji: 1.01,
+  gin: 1.02,
+  cabaji_ally: 1.03,
+  django_ally: 1.04,
+  alvida_smooth: 1.04,
+  carne: 1.05,
+  fullbody_ally: 1.06,
+  mohji_ally: 1.06,
+  zeff: 1.08,
+  patty: 1.11,
+  higuma_ally: 1.12,
+  smoker_ally: 1.13,
+  pearl_ally: 1.16
+};
+
+export function getCharHeightScale(charId) {
+  return CHAR_HEIGHT_SCALE[charId] || 1.0;
+}
+
+export function computeCrewPhotoLayout(allCrew) {
+  const list = allCrew || [];
+  const total = list.length;
+  if (total === 0) return [];
+
+  const captain = list[0];
+  const capH = getCharHeightScale(captain?.charId);
+  const placements = [
+    {
+      m: captain,
+      index: 0,
+      x: 50,
+      bottomPct: 4,
+      perspScale: 1.00,
+      heightScale: capH,
+      finalScale: Number((1.00 * capH).toFixed(3)),
+      z: 50,
+      isCap: true,
+      isBack: false
+    }
+  ];
+
+  const others = list.slice(1).map((m, i) => ({
+    m,
+    index: i + 1,
+    h: getCharHeightScale(m?.charId)
+  }));
+  others.sort((a, b) => a.h - b.h);
+
+  const frontSlotsCount = total >= 6 ? 4 : Math.min(2, others.length);
+  const frontPresets = [
+    { x: 31, bottomPct: 6, perspScale: 0.95, z: 40 },
+    { x: 69, bottomPct: 6, perspScale: 0.95, z: 40 },
+    { x: 15, bottomPct: 9, perspScale: 0.91, z: 34 },
+    { x: 85, bottomPct: 9, perspScale: 0.91, z: 34 }
+  ];
+  const backPresets = [
+    { x: 40, bottomPct: 16, perspScale: 0.85, z: 22 },
+    { x: 60, bottomPct: 16, perspScale: 0.85, z: 22 },
+    { x: 22, bottomPct: 16, perspScale: 0.85, z: 22 },
+    { x: 78, bottomPct: 16, perspScale: 0.85, z: 22 },
+    { x: 50, bottomPct: 20, perspScale: 0.81, z: 16 },
+    { x: 31, bottomPct: 20, perspScale: 0.81, z: 16 },
+    { x: 69, bottomPct: 20, perspScale: 0.81, z: 16 },
+    { x: 12, bottomPct: 20, perspScale: 0.81, z: 16 },
+    { x: 88, bottomPct: 20, perspScale: 0.81, z: 16 }
+  ];
+
+  others.forEach((item, idx) => {
+    if (idx < frontSlotsCount) {
+      const p = frontPresets[idx];
+      placements.push({
+        m: item.m,
+        index: item.index,
+        x: p.x,
+        bottomPct: p.bottomPct,
+        perspScale: p.perspScale,
+        heightScale: item.h,
+        finalScale: Number((p.perspScale * item.h).toFixed(3)),
+        z: p.z,
+        isCap: false,
+        isBack: false
+      });
+    } else {
+      const bIdx = idx - frontSlotsCount;
+      const p = backPresets[bIdx] || {
+        x: 16 + ((bIdx * 17) % 68),
+        bottomPct: 20,
+        perspScale: 0.81,
+        z: 14
+      };
+      placements.push({
+        m: item.m,
+        index: item.index,
+        x: p.x,
+        bottomPct: p.bottomPct,
+        perspScale: p.perspScale,
+        heightScale: item.h,
+        finalScale: Number((p.perspScale * item.h).toFixed(3)),
+        z: p.z,
+        isCap: false,
+        isBack: true
+      });
+    }
+  });
+
+  return placements.sort((a, b) => a.z - b.z);
+}
+
 function loadImageCors(src) {
   return new Promise((resolve) => {
     if (!src) {
@@ -215,79 +335,47 @@ export async function exportRunSummaryImage(run) {
   ctx.fillStyle = shade;
   ctx.fillRect(padX, stageY, W - padX * 2, stageH);
 
-  // Formacao em perspectiva 2.5D: fundo mais alto/menor, capitao grande a frente no centro
-  const count = memberAssets.length;
-  const slots = [];
-  if (count > 0) {
-    const cap = memberAssets[0];
-    const others = memberAssets.slice(1);
-    const centerX = W / 2;
-    const perPair = 2;
-    const totalRings = Math.max(1, Math.ceil(others.length / perPair));
+  // Formacao em perspectiva 2.5D com alturas proporcionais ao anime
+  const layoutSlots = computeCrewPhotoLayout(allCrew);
+  const stageW = W - padX * 2;
+  const baseH = 248;
 
-    for (let ring = totalRings - 1; ring >= 0; ring -= 1) {
-      const leftIdx = ring * 2;
-      const rightIdx = ring * 2 + 1;
-      const depthNorm = (ring + 1) / Math.max(2, totalRings + 0.35);
-      const scaleFactor = Math.max(0.68, 0.92 - ring * 0.085);
-      const bottomOffset = Math.round(14 + (ring + 1) * 26);
-      const spreadX = Math.min(390, 145 + ring * 82) * (1 - depthNorm * 0.14);
-
-      if (others[leftIdx]) {
-        slots.push({
-          asset: others[leftIdx],
-          cx: centerX - spreadX,
-          scaleFactor,
-          bottomOffset,
-          isCap: false
-        });
-      }
-      if (others[rightIdx]) {
-        slots.push({
-          asset: others[rightIdx],
-          cx: centerX + spreadX,
-          scaleFactor,
-          bottomOffset,
-          isCap: false
-        });
-      }
-    }
-
-    slots.push({
-      asset: cap,
-      cx: centerX,
-      scaleFactor: 1.0,
-      bottomOffset: 8,
-      isCap: true
-    });
-  }
-
-  for (const slot of slots) {
-    const spriteH = Math.round((stageH - 22) * slot.scaleFactor);
-    const spriteW = Math.round(spriteH * 0.94);
-    const drawX = Math.round(slot.cx - spriteW / 2);
-    const drawY = stageY + stageH - spriteH - slot.bottomOffset;
-    const footY = drawY + spriteH;
+  for (const slot of layoutSlots) {
+    const asset = memberAssets[slot.index];
+    const cx = padX + Math.round(stageW * (slot.x / 100));
+    const footY = stageY + stageH - Math.round(stageH * (slot.bottomPct / 100));
+    const targetH = Math.round(baseH * slot.finalScale);
 
     // Sombra suave no piso do conves para profundidade
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 8, 18, 0.42)';
+    ctx.fillStyle = 'rgba(2, 8, 18, 0.44)';
     ctx.beginPath();
-    ctx.ellipse(slot.cx, footY - 2, Math.round(spriteW * 0.28), Math.round(9 * slot.scaleFactor), 0, 0, Math.PI * 2);
+    ctx.ellipse(cx, footY - 2, Math.round(52 * slot.finalScale), Math.round(9 * slot.finalScale), 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
-    if (slot.asset.img) {
-      drawContainBottom(ctx, slot.asset.img, drawX, drawY, spriteW, spriteH);
+    if (asset?.img) {
+      const iw = asset.img.naturalWidth || asset.img.width || 1;
+      const ih = asset.img.naturalHeight || asset.img.height || 1;
+      const maxW = Math.round(targetH * 1.65);
+      let drawH = targetH;
+      let drawW = Math.round(drawH * (iw / ih));
+      if (drawW > maxW) {
+        drawW = maxW;
+        drawH = Math.round(drawW / (iw / ih));
+      }
+      const drawX = Math.round(cx - drawW / 2);
+      const drawY = footY - drawH;
+      ctx.drawImage(asset.img, drawX, drawY, drawW, drawH);
     } else {
       ctx.fillStyle = 'rgba(20, 40, 70, 0.85)';
       ctx.beginPath();
-      ctx.arc(slot.cx, stageY + stageH - 70, 36, 0, Math.PI * 2);
+      ctx.arc(cx, footY - 54, 34, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 16px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText(slot.asset.tpl?.shortName || slot.asset.member.charId, slot.cx, stageY + stageH - 64);
+      ctx.fillText(asset?.tpl?.shortName || slot.m?.charId || '', cx, footY - 48);
       ctx.textAlign = 'left';
     }
   }
