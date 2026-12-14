@@ -2,6 +2,7 @@ import { CREW_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
+import { SHIP_STATIONS } from '../data/ships.js';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,
@@ -14,6 +15,13 @@ import {
   canEatFruit,
   eatDevilFruit,
   equipItemToMember,
+  getEquipCategory,
+  getEquipCompatibility,
+  getShipSpec,
+  getShipCapacity,
+  getTotalCrewCount,
+  getShipStationBonuses,
+  assignBenchToStation,
   swapCrewMember,
   moveToActive,
   moveToBench,
@@ -32,6 +40,8 @@ import {
   getDmgKindLabel,
   iconSvg,
   itemIconHtml,
+  figureheadSvg,
+  synergyIconSvg,
   showToast
 } from './helpers.js';
 
@@ -119,9 +129,41 @@ export function renderCrewView(container, run, state, actions) {
       </div>
     `).join('');
 
-    const benchTilesHtml = (run.bench || []).length > 0
-      ? run.bench.map((m) => renderMemberTile(m, 'bench')).join('')
-      : `<div class="crew-drop-placeholder" data-drop-zone="bench">Arraste um titular aqui para enviar ao Convés</div>`;
+    const shipSpec = getShipSpec(run);
+    const shipCapacity = getShipCapacity(run);
+    const totalCrewCount = getTotalCrewCount(run);
+    const shipBonuses = getShipStationBonuses(run);
+    const unlockedStations = shipSpec.stations || [];
+    const assignments = run.ship?.assignments || {};
+    const assignedUidSet = new Set(unlockedStations.map((stId) => assignments[stId]).filter(Boolean));
+    const unassignedBench = (run.bench || []).filter((m) => !assignedUidSet.has(m.uid));
+
+    const benchTilesHtml = unassignedBench.length > 0
+      ? unassignedBench.map((m) => renderMemberTile(m, 'bench')).join('')
+      : `<div class="crew-drop-placeholder" data-drop-zone="bench" data-station-drop="neutral">Solte aqui para deixar no Convés (sem estação)</div>`;
+
+    const cabinsHtml = unlockedStations.map((stId) => {
+      const st = SHIP_STATIONS[stId];
+      if (!st) return '';
+      const assignedUid = assignments[stId] || null;
+      const assigned = assignedUid ? (run.bench || []).find((m) => m.uid === assignedUid) : null;
+      const isActiveRole = assigned && (st.preferredRoles || []).includes(CREW_POOL[assigned.charId]?.role);
+      const roleHint = (st.preferredRoles || []).join('/');
+      return `
+        <div class="ship-cabin-card ${assigned ? 'has-member' : ''} ${isActiveRole ? 'is-synergy' : ''}" data-drop-zone="bench" data-station-drop="${esc(stId)}">
+          <div class="ship-cabin-head">
+            <span class="ship-cabin-name">${synergyIconSvg(st.iconKind, 15)}<span>${esc(st.name)}</span></span>
+            ${isActiveRole ? `<span class="ship-cabin-bonus-tag">${esc(st.shortBonus)}</span>` : `<span class="ship-cabin-req">${esc(roleHint)}</span>`}
+          </div>
+          <div class="ship-cabin-slot">
+            ${assigned
+              ? renderMemberTile(assigned, 'bench')
+              : `<div class="ship-cabin-empty" data-drop-zone="bench" data-station-drop="${esc(stId)}">Vaga (${esc(roleHint)})</div>`
+            }
+          </div>
+        </div>
+      `;
+    }).join('');
 
     const selectedSyn = synergies.find((s) => s.id === state.selectedSynergyId) || null;
     if (state.selectedSynergyId && !selectedSyn) {
@@ -130,33 +172,49 @@ export function renderCrewView(container, run, state, actions) {
 
     const synHtml = synergies.length > 0
       ? `
-        <div class="synergy-pills-wrap">
+        <div class="synergy-icon-grid">
           ${synergies.map((s) => {
             const isSel = selectedSyn?.id === s.id;
             return `
-              <button type="button" class="synergy-pill-btn ${isSel ? 'is-active' : ''}" data-synergy-id="${esc(s.id)}">
-                <span class="synergy-pill-name">${esc(s.name)}</span>
-                <strong class="synergy-pill-count">${s.count || 1}</strong>
+              <button type="button" class="synergy-icon-btn ${isSel ? 'is-active' : ''}" data-synergy-id="${esc(s.id)}" title="${esc(s.name)}">
+                ${synergyIconSvg(s.id, 22)}
+                <strong class="synergy-icon-count">${s.count || 1}</strong>
               </button>
             `;
           }).join('')}
         </div>
         ${selectedSyn ? `
-          <div class="synergy-detail-box">
+          <div class="synergy-tooltip-popover">
             <div class="synergy-head-row">
               <strong class="synergy-name">${esc(selectedSyn.name)} (${selectedSyn.count || 1})</strong>
               ${selectedSyn.fromBench ? `<span class="synergy-bench-badge">Ativa do Convés</span>` : ''}
             </div>
             <p class="synergy-desc">${esc(selectedSyn.description)}</p>
           </div>
-        ` : `<p class="muted-note">Toque em uma sinergia acima para ver o bônus.</p>`}
+        ` : `<p class="muted-note">Toque em um ícone para ver o bônus ativo.</p>`}
       `
-      : `<p class="muted-note">Combine funções como Cozinheiro, Navegador, Médico, Atirador ou Espadachins para ativar sinergias.</p>`;
+      : `<p class="muted-note">Combine funções como Cozinheiro, Navegador, Médico, Atirador ou Espadachins para ativar bônus.</p>`;
 
     return `
       <div class="crew-roster-layout">
+        <div class="crew-ship-strip pixel-panel">
+          <div class="crew-ship-strip-left">
+            <span class="crew-ship-fig">${figureheadSvg(run.ship?.figurehead || 'ram', 28)}</span>
+            <div>
+              <strong>${esc(run.ship?.name || shipSpec.name)}</strong>
+              <span class="crew-ship-meta">${esc(shipSpec.name)} · Tripulação ${totalCrewCount}/${shipCapacity}</span>
+            </div>
+          </div>
+          <div class="crew-ship-strip-right">
+            ${shipBonuses.activeStations.length > 0
+              ? `<span class="crew-ship-bonus-chip">${shipBonuses.activeStations.length} estac. ativa(s)</span>`
+              : `<span class="muted-note">Portos melhoram o navio</span>`
+            }
+          </div>
+        </div>
+
         <p class="crew-roster-hint">
-          ${swapSourceUid ? 'Toque em outro pirata para trocar de posição.' : 'Toque em um pirata para abrir o perfil ou arraste para mover entre Linha de Frente e Convés.'}
+          ${swapSourceUid ? 'Toque em outro pirata para trocar de posição.' : 'Esquerda: Retaguarda · Direita: Linha de Frente. Toque no pirata para equipar ou mover.'}
         </p>
 
         <section class="crew-section">
@@ -164,7 +222,7 @@ export function renderCrewView(container, run, state, actions) {
             <div class="crew-grid-col is-back" data-drop-zone="back">
               <div class="crew-grid-col-head">
                 <h2 class="crew-grid-col-title">Retaguarda (${backCrew.length}/${BACK_LINE_SIZE})</h2>
-                <span class="crew-grid-col-hint">Alcance · Cura · Buff</span>
+                <span class="crew-grid-col-hint">Alcance · Cura</span>
               </div>
               <div class="crew-slots-grid crew-back-grid" data-drop-zone="back">
                 ${backTilesHtml}${emptyBackSlotsHtml}
@@ -173,8 +231,8 @@ export function renderCrewView(container, run, state, actions) {
 
             <div class="crew-grid-col is-front" data-drop-zone="front">
               <div class="crew-grid-col-head">
-                <h2 class="crew-grid-col-title">Linha de Frente (${frontCrew.length}/${FRONT_LINE_SIZE})</h2>
-                <span class="crew-grid-col-hint">Vanguarda · Todos atacam</span>
+                <h2 class="crew-grid-col-title">Frente (${frontCrew.length}/${FRONT_LINE_SIZE})</h2>
+                <span class="crew-grid-col-hint">Vanguarda</span>
               </div>
               <div class="crew-slots-grid crew-front-grid" data-drop-zone="front">
                 ${frontTilesHtml}${emptyFrontSlotsHtml}
@@ -183,18 +241,30 @@ export function renderCrewView(container, run, state, actions) {
           </div>
         </section>
 
+        ${unlockedStations.length > 0 ? `
+          <section class="crew-section">
+            <div class="section-heading-row">
+              <h2 class="section-title">Estações do Navio (${unlockedStations.length})</h2>
+              <span class="muted-note">Arraste do Convés ou toque no pirata</span>
+            </div>
+            <div class="ship-cabins-grid">
+              ${cabinsHtml}
+            </div>
+          </section>
+        ` : ''}
+
         <section class="crew-section">
           <div class="section-heading-row">
-            <h2 class="section-title">Convés / Reserva (${(run.bench || []).length})</h2>
-            <span class="muted-note">50% XP</span>
+            <h2 class="section-title">Convés Neutro / Reserva (${(run.bench || []).length})</h2>
+            <span class="muted-note">50% XP · sem estação</span>
           </div>
-          <div class="crew-slots-grid crew-bench-grid" data-drop-zone="bench">
+          <div class="crew-slots-grid crew-bench-grid ship-deck-neutral" data-drop-zone="bench" data-station-drop="neutral">
             ${benchTilesHtml}
           </div>
         </section>
 
         <section class="crew-section pixel-panel crew-synergies-box">
-          <h2 class="section-title">Sinergias Ativas (${synergies.length})</h2>
+          <h2 class="section-title">Bônus de Formação (${synergies.length})</h2>
           ${synHtml}
         </section>
       </div>
@@ -251,7 +321,7 @@ export function renderCrewView(container, run, state, actions) {
       return `
         <article class="fruit-card pixel-panel">
           <div class="fruit-card-main">
-            <img class="fruit-card-img" ${getFruitImageAttrs(fruit.id, fruit.name)} alt="${esc(fruit.name)}" />
+            <div class="fruit-card-icon-wrap">${itemIconHtml('fruit', fruit.id, 48)}</div>
             <div class="fruit-card-info">
               <div class="fruit-card-head">
                 <h3>${esc(fruit.name)}</h3>
@@ -283,8 +353,10 @@ export function renderCrewView(container, run, state, actions) {
 
     const equippedRows = allMembers.map((m) => {
       const tpl = CREW_POOL[m.charId];
-      const eq = m.equipId ? EQUIPMENTS[m.equipId] : null;
-      const affinityMatch = eq ? isEquipAffinityMatch(m.charId, eq) : false;
+      const weapon = m.weaponId ? EQUIPMENTS[m.weaponId] : null;
+      const armor = m.armorId ? EQUIPMENTS[m.armorId] : null;
+      const weaponCompat = weapon ? getEquipCompatibility(m.charId, weapon) : null;
+      const armorCompat = armor ? getEquipCompatibility(m.charId, armor) : null;
       return `
         <div class="equip-member-row pixel-panel">
           <div class="equip-member-left">
@@ -292,19 +364,19 @@ export function renderCrewView(container, run, state, actions) {
             <div>
               <div class="equip-member-title">
                 <strong>${esc(tpl?.shortName || m.charId)} (Nv.${m.level})</strong>
-                ${affinityMatch ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+                ${(weaponCompat === 'affinity' || armorCompat === 'affinity') ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+                ${weaponCompat === 'incompatible' ? `<span class="compat-badge is-incompatible">INCOMPATÍVEL</span>` : ''}
               </div>
               <div class="equip-slot-text">
-                ${eq
-                  ? `<span class="equip-inline-line">${itemIconHtml('equipment', eq.id, 28)}<span><strong>${esc(eq.name)}</strong>: ${esc(eq.shortEffect)}</span></span>`
-                  : 'Nenhum equipamento equipado'}
+                ${weapon
+                  ? `<span class="equip-inline-line">${itemIconHtml('equipment', weapon.id, 24)}<span><strong>${esc(weapon.name)}</strong></span> <button type="button" class="btn btn-xs btn-secondary" data-unequip-uid="${esc(m.uid)}" data-unequip-slot="weapon">x</button></span>`
+                  : '<span class="muted-tag">Sem Arma</span>'}
+                ${armor
+                  ? `<span class="equip-inline-line">${itemIconHtml('equipment', armor.id, 24)}<span><strong>${esc(armor.name)}</strong></span> <button type="button" class="btn btn-xs btn-secondary" data-unequip-uid="${esc(m.uid)}" data-unequip-slot="armor">x</button></span>`
+                  : '<span class="muted-tag">Sem Vestimenta</span>'}
               </div>
             </div>
           </div>
-          ${eq
-            ? `<button type="button" class="btn btn-xs btn-secondary" data-unequip-uid="${esc(m.uid)}">Remover</button>`
-            : `<span class="muted-tag">Livre</span>`
-          }
         </div>
       `;
     }).join('');
@@ -460,9 +532,9 @@ export function renderCrewView(container, run, state, actions) {
   });
 
   // Helper unificado de movimentacao via Drag & Drop (desktop e touch)
-  function handleDropMove(draggedUid, draggedZone, targetUid, targetZone) {
+  function handleDropMove(draggedUid, draggedZone, targetUid, targetZone, targetStation = undefined) {
     if (!draggedUid) return;
-    if (targetUid && targetUid !== draggedUid) {
+    if (targetUid && targetUid !== draggedUid && targetStation === undefined) {
       const res = swapCrewMember(run, draggedUid, targetUid);
       if (res.ok) {
         playClick();
@@ -470,6 +542,29 @@ export function renderCrewView(container, run, state, actions) {
         showToast('Formação atualizada!', 'success');
       } else {
         showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+      return;
+    }
+
+    if (targetStation !== undefined) {
+      if (draggedZone !== 'bench') {
+        const mv = moveCrewToPosition(run, draggedUid, 'bench');
+        if (!mv.ok) {
+          showToast(mv.reason, 'error');
+          actions.onRefresh();
+          return;
+        }
+      }
+      const stId = targetStation === 'neutral' ? null : targetStation;
+      const stRes = assignBenchToStation(run, draggedUid, stId);
+      if (stRes.ok) {
+        playClick();
+        actions.onSave();
+        const label = stId ? (SHIP_STATIONS[stId]?.name || stId) : 'Convés Neutro';
+        showToast(`Alocado em ${label}!`, 'info');
+      } else {
+        showToast(stRes.reason, 'error');
       }
       actions.onRefresh();
       return;
@@ -611,7 +706,8 @@ export function renderCrewView(container, run, state, actions) {
               uid,
               zone,
               dropTarget.dataset.dropUid || null,
-              dropTarget.dataset.dropZone || null
+              dropTarget.dataset.dropZone || null,
+              dropTarget.dataset.stationDrop
             );
           }
           setTimeout(() => { suppressNextTileClick = false; }, 60);
@@ -653,7 +749,8 @@ export function renderCrewView(container, run, state, actions) {
         uid,
         fromZone,
         zoneEl.dataset.dropUid || null,
-        zoneEl.dataset.dropZone || null
+        zoneEl.dataset.dropZone || null,
+        zoneEl.dataset.stationDrop
       );
     });
   });
@@ -759,7 +856,8 @@ export function renderCrewView(container, run, state, actions) {
   // Equipamentos
   container.querySelectorAll('[data-unequip-uid]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const res = equipItemToMember(run, btn.dataset.unequipUid, null);
+      const slot = btn.dataset.unequipSlot || null;
+      const res = equipItemToMember(run, btn.dataset.unequipUid, null, slot);
       if (res.ok) {
         playClick();
         actions.onSave();
@@ -784,7 +882,8 @@ export function renderCrewView(container, run, state, actions) {
       const uid = btn.dataset.equipUid;
       const equipId = run.bag?.equips?.[idx];
       if (!equipId) return;
-      const res = equipItemToMember(run, uid, equipId);
+      const slotKind = getEquipCategory(EQUIPMENTS[equipId]);
+      const res = equipItemToMember(run, uid, equipId, slotKind);
       state.equipPickerIndex = null;
       if (res.ok) {
         playClick();
@@ -941,7 +1040,12 @@ export function renderCrewDetailModal(container, run, state, actions) {
   const xpPct = Math.max(0, Math.min(100, Math.round((member.xp / Math.max(1, nextXp)) * 100)));
   const typeMeta = getTypeMeta(tpl?.type || 'STR');
   const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
-  const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
+  const weapon = member.weaponId ? EQUIPMENTS[member.weaponId] : null;
+  const armor = member.armorId ? EQUIPMENTS[member.armorId] : null;
+  const weaponCompat = weapon ? getEquipCompatibility(member.charId, weapon) : null;
+  const armorCompat = armor ? getEquipCompatibility(member.charId, armor) : null;
+  const unlockedStations = getShipSpec(run).stations || [];
+  const currentStationId = unlockedStations.find((stId) => run.ship?.assignments?.[stId] === member.uid) || null;
   const basicMove = tpl?.basicMove || { name: 'Golpe Básico', dmgKind: tpl?.role === 'Atirador' ? 'RANGED' : 'MELEE', power: 1.0 };
   const fruitMove = fruit?.fruitMove || null;
   const activeSpecial = getMemberActiveSpecial(member);
@@ -1030,19 +1134,67 @@ export function renderCrewDetailModal(container, run, state, actions) {
           </div>
         ` : ''}
 
-        <div class="crew-gear-rows">
-          <div class="crew-gear-tag">
-            ${fruit ? itemIconHtml('fruit', fruit.id, 18) : iconSvg('fruit', 14)}
-            <span>${fruit ? `${esc(fruit.name)} (${esc(fruit.ptName)})` : 'Sem Akuma no Mi'}</span>
+        <div class="pirate-gear-slots-grid">
+          <div class="pirate-gear-slot-card ${weapon ? 'is-filled' : ''} ${weaponCompat === 'incompatible' ? 'is-incomp' : ''}">
+            <div class="pirate-gear-slot-head">
+              <span>Arma</span>
+              ${weaponCompat === 'affinity' ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+              ${weaponCompat === 'incompatible' ? `<span class="compat-badge is-incompatible">INCOMP (-15% ATQ)</span>` : ''}
+            </div>
+            <div class="pirate-gear-slot-body">
+              ${weapon ? itemIconHtml('equipment', weapon.id, 32) : iconSvg('sword', 24)}
+              <div class="pirate-gear-slot-meta">
+                <strong>${weapon ? esc(weapon.name) : 'Slot Vazio'}</strong>
+                <span>${weapon ? esc(weapon.shortEffect) : 'Equipe pela Bolsa'}</span>
+              </div>
+              ${weapon ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-unequip-uid="${esc(member.uid)}" data-detail-unequip-slot="weapon">Guardar</button>` : ''}
+            </div>
           </div>
-          ${fruit?.description ? `<p class="fruit-power-desc">${esc(fruit.description)} <strong>Efeito:</strong> ${esc(fruit.shortEffect)}</p>` : ''}
-          <div class="crew-gear-tag">
-            ${equip ? itemIconHtml('equipment', equip.id, 18) : iconSvg('shield', 14)}
-            <span>${equip ? esc(equip.name) : 'Sem Equipamento'}</span>
-            ${stats.equipAffinityActive ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
-            ${equip ? `<button type="button" class="btn btn-xs btn-secondary crew-unequip-btn" data-detail-unequip="${esc(member.uid)}">Guardar</button>` : ''}
+
+          <div class="pirate-gear-slot-card ${armor ? 'is-filled' : ''}">
+            <div class="pirate-gear-slot-head">
+              <span>Vestimenta</span>
+              ${armorCompat === 'affinity' ? `<span class="affinity-badge">AFINIDADE</span>` : ''}
+            </div>
+            <div class="pirate-gear-slot-body">
+              ${armor ? itemIconHtml('equipment', armor.id, 32) : iconSvg('shield', 24)}
+              <div class="pirate-gear-slot-meta">
+                <strong>${armor ? esc(armor.name) : 'Slot Vazio'}</strong>
+                <span>${armor ? esc(armor.shortEffect) : 'Equipe pela Bolsa'}</span>
+              </div>
+              ${armor ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-unequip-uid="${esc(member.uid)}" data-detail-unequip-slot="armor">Guardar</button>` : ''}
+            </div>
+          </div>
+
+          <div class="pirate-gear-slot-card is-fruit ${fruit ? 'is-filled' : ''}">
+            <div class="pirate-gear-slot-head">
+              <span>Akuma no Mi</span>
+              ${fruit ? `<span class="rarity-pill rarity-${esc(fruit.rarity.toLowerCase())}">${esc(fruit.category)}</span>` : ''}
+            </div>
+            <div class="pirate-gear-slot-body">
+              ${fruit ? itemIconHtml('fruit', fruit.id, 32) : iconSvg('fruit', 24)}
+              <div class="pirate-gear-slot-meta">
+                <strong>${fruit ? esc(fruit.name) : 'Sem Fruta'}</strong>
+                <span>${fruit ? esc(fruit.shortEffect) : 'Consuma pela Bolsa'}</span>
+              </div>
+            </div>
           </div>
         </div>
+
+        ${zone === 'bench' && unlockedStations.length > 0 ? `
+          <div class="detail-station-picker">
+            <span class="detail-station-label">Estação no Navio:</span>
+            <div class="detail-station-pills">
+              ${unlockedStations.map((stId) => {
+                const st = SHIP_STATIONS[stId];
+                if (!st) return '';
+                const isCurr = currentStationId === stId;
+                return `<button type="button" class="btn btn-xs ${isCurr ? 'btn-gold' : 'btn-secondary'}" data-detail-station-uid="${esc(member.uid)}" data-detail-station-id="${esc(stId)}">${esc(st.name)}</button>`;
+              }).join('')}
+              <button type="button" class="btn btn-xs ${!currentStationId ? 'btn-gold' : 'btn-secondary'}" data-detail-station-uid="${esc(member.uid)}" data-detail-station-id="neutral">Convés Neutro</button>
+            </div>
+          </div>
+        ` : ''}
 
         ${tpl?.boardPassive ? `
           <div class="crew-passive-note">
@@ -1092,14 +1244,35 @@ export function renderCrewDetailModal(container, run, state, actions) {
     el.addEventListener('click', closeModal);
   });
 
-  container.querySelector('[data-detail-unequip]')?.addEventListener('click', (e) => {
-    const res = equipItemToMember(run, e.currentTarget.dataset.detailUnequip, null);
-    if (res.ok) {
-      playClick();
-      actions.onSave();
-      showToast('Equipamento guardado na bolsa.', 'info');
-    }
-    actions.onRefresh();
+  container.querySelectorAll('[data-detail-unequip-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.dataset.detailUnequipUid;
+      const slot = btn.dataset.detailUnequipSlot || null;
+      const res = equipItemToMember(run, uid, null, slot);
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        showToast('Equipamento guardado na bolsa.', 'info');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-detail-station-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const uid = btn.dataset.detailStationUid;
+      const stId = btn.dataset.detailStationId === 'neutral' ? null : btn.dataset.detailStationId;
+      const res = assignBenchToStation(run, uid, stId);
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        const label = stId ? (SHIP_STATIONS[stId]?.name || stId) : 'Convés Neutro';
+        showToast(`Alocado em ${label}!`, 'info');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
   });
 
   container.querySelector('[data-detail-select-swap]')?.addEventListener('click', (e) => {
@@ -1370,36 +1543,44 @@ export function renderBagDetailModal(container, run, state, actions) {
     `;
   } else if (sel.kind === 'equipment') {
     const eq = EQUIPMENTS[sel.id];
-    modalTitle = eq.name;
-    const targetMember = resolveTargetMember((m) => isEquipAffinityMatch(m.charId, eq), false);
+    const eqCat = getEquipCategory(eq);
+    const eqCatLabel = eqCat === 'weapon' ? 'Arma' : 'Vestimenta';
+    modalTitle = `${eq.name} (${eqCatLabel})`;
+    const targetMember = resolveTargetMember((m) => getEquipCompatibility(m.charId, eq) === 'affinity', false);
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
-    const hasAff = targetMember ? isEquipAffinityMatch(targetMember.charId, eq) : false;
-    const prevEq = targetMember?.equipId ? EQUIPMENTS[targetMember.equipId] : null;
+    const compat = targetMember ? getEquipCompatibility(targetMember.charId, eq) : 'neutral';
+    const prevId = targetMember ? (eqCat === 'weapon' ? targetMember.weaponId : targetMember.armorId) : null;
+    const prevEq = prevId ? EQUIPMENTS[prevId] : null;
 
     bodyHtml = `
       <div class="bag-inspect-head">
         ${itemIconHtml('equipment', sel.id, 34)}
         <div class="bag-inspect-meta">
-          <strong>${esc(eq.name)} (${esc(eq.rarity)})</strong>
+          <strong>${esc(eq.name)} (${esc(eqCatLabel)} · ${esc(eq.rarity)})</strong>
           <p>${esc(eq.shortEffect)}</p>
         </div>
       </div>
-      <div class="bag-target-label">Escolha quem vai equipar:</div>
-      ${renderPirateTargetGrid(targetMember?.uid, (m) => (
-        isEquipAffinityMatch(m.charId, eq) ? `<span class="bag-target-pill is-aff">AFIN</span>` : ''
-      ))}
+      <div class="bag-target-label">Escolha quem vai equipar (${esc(eqCatLabel)}):</div>
+      ${renderPirateTargetGrid(targetMember?.uid, (m) => {
+        const c = getEquipCompatibility(m.charId, eq);
+        if (c === 'affinity') return `<span class="bag-target-pill is-aff">AFIN</span>`;
+        if (c === 'incompatible') return `<span class="bag-target-pill is-incomp">INCOMP</span>`;
+        return '';
+      })}
       ${targetMember ? `
         <div class="bag-buff-preview">
           <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}</div>
-          ${hasAff && eq.classBonusText
-            ? `<div class="bag-buff-aff">Bônus de Afinidade ativo: ${esc(eq.classBonusText)}</div>`
-            : eq.classBonusText
-              ? `<div class="bag-buff-muted">${esc(eq.classBonusText)}</div>`
-              : ''}
-          ${prevEq ? `<div class="bag-buff-muted">Substitui ${esc(prevEq.name)} (volta para a bolsa).</div>` : ''}
+          ${compat === 'incompatible'
+            ? `<div class="bag-buff-blocked">Arma incompatível com ${esc(targetTpl?.role || 'classe')}! Penalidade: -15% ATQ e -12% VEL.</div>`
+            : compat === 'affinity' && eq.classBonusText
+              ? `<div class="bag-buff-aff">Bônus de Afinidade ativo: ${esc(eq.classBonusText)}</div>`
+              : eq.classBonusText
+                ? `<div class="bag-buff-muted">${esc(eq.classBonusText)}</div>`
+                : ''}
+          ${prevEq ? `<div class="bag-buff-muted">Substitui ${esc(prevEq.name)} no slot de ${esc(eqCatLabel)} (volta para a bolsa).</div>` : ''}
         </div>
         <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-equip-idx="${sel.index}" data-bag-equip-uid="${esc(targetMember.uid)}">
-          Equipar em ${esc(targetTpl?.shortName || targetMember.charId)}
+          Equipar ${esc(eqCatLabel)} em ${esc(targetTpl?.shortName || targetMember.charId)}
         </button>
       ` : ''}
     `;
@@ -1526,7 +1707,8 @@ export function renderBagDetailModal(container, run, state, actions) {
       const uid = btn.dataset.bagEquipUid;
       const equipId = run.bag?.equips?.[idx];
       if (!equipId) return;
-      const res = equipItemToMember(run, uid, equipId);
+      const slotKind = getEquipCategory(EQUIPMENTS[equipId]);
+      const res = equipItemToMember(run, uid, equipId, slotKind);
       state.selectedBagSlot = null;
       if (res.ok) {
         playClick();

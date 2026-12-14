@@ -3,11 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { CREW_POOL, ENEMY_POOL, STARTER_IDS } from '../js/data/characters.js';
+import { CREW_POOL, ENEMY_POOL, STARTER_IDS, STORY_CREW_IDS, MAYHEM_CREW_IDS } from '../js/data/characters.js';
 import { FRUITS, FRUIT_LIST } from '../js/data/fruits.js';
 import { EQUIPMENTS, EQUIPMENT_LIST, CONSUMABLES, CONSUMABLE_LIST } from '../js/data/items.js';
 import { ISLANDS, ISLAND_LIST } from '../js/data/islands.js';
 import { EVENTS } from '../js/data/events.js';
+import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEADS } from '../js/data/ships.js';
 import { PIXEL_MAPS, PIXEL_ARENAS } from '../js/data/assets.js';
 import {
   BOUNTY_RANK_KEY,
@@ -20,6 +21,18 @@ import {
   computeCrewSynergies,
   computeCharacterStats,
   isEquipAffinityMatch,
+  getEquipCategory,
+  getEquipCompatibility,
+  getShipSpec,
+  getShipCapacity,
+  getTotalCrewCount,
+  autoAssignShipStations,
+  assignBenchToStation,
+  getShipStationBonuses,
+  upgradeShip,
+  customizeShip,
+  replaceCrewMember,
+  rollMayhemStarters,
   getMemberActiveSpecial,
   getNextMoveUpgrade,
   upgradeMemberMove,
@@ -47,7 +60,16 @@ import {
 } from '../js/core/state.js';
 import { generateIslandMap, getAccessibleNodeIds } from '../js/core/map_gen.js';
 import { createBattleState, stepBattle, runAutoBattle, finalizeBattleToRun } from '../js/sim/battle_engine.js';
-import { itemIconHtml, roleIconHtml, mapSpriteSvg, eventSceneHtml, ensureShopStock } from '../js/ui/helpers.js';
+import {
+  itemIconHtml,
+  roleIconHtml,
+  mapSpriteSvg,
+  eventSceneHtml,
+  ensureShopStock,
+  figureheadSvg,
+  shipPreviewSvg,
+  synergyIconSvg
+} from '../js/ui/helpers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -120,9 +142,14 @@ function testDataIntegrity() {
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'style.css')), 'style.css ausente');
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'js', 'main.js')), 'js/main.js ausente');
 
-  // STARTER_IDS e CREW_POOL (24 personagens)
+  // STARTER_IDS e CREW_POOL (24 historia + 32 mayhem = 56 personagens)
   assert.deepEqual(STARTER_IDS, ['luffy', 'zoro', 'sanji']);
-  assert.equal(Object.keys(CREW_POOL).length, 24, 'CREW_POOL deve conter exatamente 24 personagens');
+  assert.equal(STORY_CREW_IDS.length, 24, 'STORY_CREW_IDS deve conter exatamente 24 personagens');
+  assert.equal(MAYHEM_CREW_IDS.length, 32, 'MAYHEM_CREW_IDS deve conter exatamente 32 personagens');
+  assert.equal(Object.keys(CREW_POOL).length, 56, 'CREW_POOL deve conter 56 personagens');
+  assert.equal(SHIP_TIERS.length, 5, 'SHIP_TIERS deve conter 5 tiers');
+  assert.equal(Object.keys(SHIP_STATIONS).length, 6, 'SHIP_STATIONS deve conter 6 estacoes');
+  assert.equal(Object.keys(FIGUREHEADS).length, 8, 'FIGUREHEADS deve conter 8 carrancas');
   for (const sid of STARTER_IDS) {
     assert.ok(CREW_POOL[sid], `Starter ausente em CREW_POOL: ${sid}`);
   }
@@ -166,6 +193,7 @@ function testDataIntegrity() {
   for (const [id, eq] of Object.entries(EQUIPMENTS)) {
     assert.equal(eq.id, id);
     assert.ok(eq.stats && eq.price > 0, `Dados invalidos em EQUIPMENTS.${id}`);
+    assert.ok(eq.equipCategory === 'weapon' || eq.equipCategory === 'armor', `equipCategory invalido em EQUIPMENTS.${id}`);
     assert.ok(typeof eq.iconKind === 'string' && eq.iconKind.trim().length > 0, `iconKind ausente em EQUIPMENTS.${id}`);
     assert.ok(Array.isArray(eq.preferredRoles), `preferredRoles deve ser array em EQUIPMENTS.${id}`);
     assert.ok(eq.classBonus !== null && typeof eq.classBonus === 'object' && !Array.isArray(eq.classBonus), `classBonus deve ser objeto em EQUIPMENTS.${id}`);
@@ -277,6 +305,8 @@ function testZeroClonesAndSynergies() {
   assert.equal(recruitCharacter(run, 'usopp', 1).ok, true);
   assert.equal(run.crew.length, MAX_ACTIVE_CREW);
 
+  run.berries = 500;
+  upgradeShip(run);
   const johnnyRes = recruitCharacter(run, 'johnny', 1);
   assert.equal(johnnyRes.ok, true);
   assert.equal(johnnyRes.slot, 'bench');
@@ -444,14 +474,12 @@ function testV2ClassAffinity() {
   );
   assert.ok(luffyGlovesStats.willGainBonusPct >= 0.15, 'Luffy com manoplas_ferro deve ganhar +15% vontade por golpe');
 
-  equipItemToMember(runLuffy, luffy.uid, 'wado_ichimonji');
+  equipItemToMember(runLuffy, luffy.uid, 'wado_ichimonji', 'weapon');
   const luffyWadoStats = computeCharacterStats(luffy, runLuffy.crew, runLuffy.bench);
   assert.equal(luffyWadoStats.equipAffinityActive, false, 'wado_ichimonji nao deve ativar afinidade em luffy');
-  assert.equal(
-    luffyWadoStats.atk - baseLuffyStats.atk,
-    EQUIPMENTS.wado_ichimonji.stats.atkFlat,
-    'Luffy com wado_ichimonji deve receber apenas o ATQ universal'
-  );
+  assert.equal(luffyWadoStats.weaponCompatibility, 'incompatible', 'wado_ichimonji deve marcar incompatibilidade em Lutador');
+  assert.ok(luffyWadoStats.atk < baseLuffyStats.atk + EQUIPMENTS.wado_ichimonji.stats.atkFlat, 'Arma incompativel deve aplicar reducao de ATQ (-15%)');
+  assert.ok(luffyWadoStats.spd < baseLuffyStats.spd + (EQUIPMENTS.wado_ichimonji.stats.spdFlat || 0), 'Arma incompativel deve aplicar reducao de VEL (-12%)');
 
   const runChopper = createNewRun('luffy', makeRng(802));
   const recChopper = recruitCharacter(runChopper, 'chopper', 1);
@@ -485,6 +513,11 @@ function testV2BenchPassives() {
   assert.equal(runBase.bench.length, 0);
 
   const luffyNoBench = computeCharacterStats(runBase.crew[0], runBase.crew, runBase.bench);
+
+  // Expande navio para caber 6o e 7o tripulantes na reserva
+  runBase.berries = 500;
+  const upBase = upgradeShip(runBase);
+  assert.equal(upBase.ok, true, 'upgradeShip deve expandir capacidade para 7');
 
   // Colocar Nami e Chopper no bench
   const recNami = recruitCharacter(runBase, 'nami', 2);
@@ -580,26 +613,35 @@ function testUiHelpers() {
 
   const badObjStr = '[object ' + 'Object]';
   for (const eq of EQUIPMENT_LIST) {
-    const html = itemIconHtml('equipment', eq.id, 24);
+    const html = itemIconHtml('equipment', eq.id, 32);
     assert.ok(
-      html.includes('<svg') && html.includes('viewBox="0 0 24 24"') && html.includes('</svg>'),
-      `Sprite SVG invalido para equipamento ${eq.id}`
+      html.includes('<svg') && html.includes('viewBox="0 0 32 32"') && html.includes('</svg>'),
+      `Sprite SVG 32x32 invalido para equipamento ${eq.id}`
     );
     assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em equipamento ${eq.id}`);
   }
   for (const cons of CONSUMABLE_LIST) {
-    const html = itemIconHtml('consumable', cons.id, 24);
+    const html = itemIconHtml('consumable', cons.id, 32);
     assert.ok(
-      html.includes('<svg') && html.includes('viewBox="0 0 24 24"') && html.includes('</svg>'),
-      `Sprite SVG invalido para consumivel ${cons.id}`
+      html.includes('<svg') && html.includes('viewBox="0 0 32 32"') && html.includes('</svg>'),
+      `Sprite SVG 32x32 invalido para consumivel ${cons.id}`
     );
     assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em consumivel ${cons.id}`);
   }
   for (const fruit of FRUIT_LIST) {
     const html = itemIconHtml('fruit', fruit.id, 24);
-    assert.ok(html.includes('<img') && html.includes('src='), `IMG invalida para fruta ${fruit.id}`);
+    const hasImg = html.includes('<img') && html.includes('src=');
+    const hasPixelSvg = html.includes('<svg') && html.includes('viewBox="0 0 32 32"');
+    assert.ok(hasImg || hasPixelSvg, `Visual invalido para fruta ${fruit.id}`);
     assert.ok(!html.includes('undefined') && !html.includes(badObjStr), `Markup corrompido em fruta ${fruit.id}`);
   }
+
+  for (const fhId of Object.keys(FIGUREHEADS)) {
+    const fSvg = figureheadSvg(fhId, 32);
+    assert.ok(fSvg.includes('<svg') && fSvg.includes('viewBox="0 0 32 32"'), `Carranca invalida: ${fhId}`);
+  }
+  assert.ok(shipPreviewSvg(3, 'dragon', 128).includes('<svg'), 'shipPreviewSvg invalida');
+  assert.ok(synergyIconSvg('cook', 20).includes('<svg'), 'synergyIconSvg invalida');
 
   for (const role of ['Lutador', 'Espadachim', 'Atirador', 'Navegador', 'Cozinheiro', 'Médico', 'Capitão']) {
     const html = roleIconHtml(role, 14);
@@ -695,7 +737,9 @@ function scoreEquipForMember(member, equipId) {
   const eq = EQUIPMENTS[equipId];
   if (!eq) return 0;
   const s = eq.stats || {};
-  const aff = isEquipAffinityMatch(member, eq);
+  const compat = getEquipCompatibility(member, eq);
+  if (compat === 'incompatible') return -999;
+  const aff = compat === 'affinity';
   const cb = aff ? eq.classBonus || {} : {};
   let score =
     (s.atkFlat || 0) * 3.0 +
@@ -753,35 +797,37 @@ function optimizeLineupAndEquips(run) {
     });
   }
 
-  // Coletar todos os equipamentos equipados e da bolsa para distribuicao otima por afinidade
-  const allEquips = [...(run.bag.equips || [])];
+  // Coletar todos os equipamentos equipados (arma + vestimenta) e da bolsa para distribuicao otima por categoria
   for (const m of run.crew) {
-    if (m.equipId) {
-      equipItemToMember(run, m.uid, null);
-      allEquips.push(m.equipId);
-    }
+    if (m.weaponId) equipItemToMember(run, m.uid, null, 'weapon');
+    if (m.armorId) equipItemToMember(run, m.uid, null, 'armor');
   }
-  // Nota: equipItemToMember(run, m.uid, null) ja devolve para run.bag.equips, entao usamos direto run.bag.equips
   const pool = [...(run.bag.equips || [])];
-  const assignedMembers = new Set();
-
-  // Atribui primeiro pares com maior pontuacao (incluindo afinidade de classe)
-  while (pool.length > 0 && assignedMembers.size < run.crew.length) {
-    let bestPair = null;
-    for (let i = 0; i < pool.length; i += 1) {
-      const eqId = pool[i];
-      for (const m of run.crew) {
-        if (assignedMembers.has(m.uid)) continue;
-        const sc = scoreEquipForMember(m, eqId);
-        if (!bestPair || sc > bestPair.sc) {
-          bestPair = { eqIndex: i, eqId, member: m, sc };
+  for (const slotKind of ['weapon', 'armor']) {
+    const assignedMembers = new Set();
+    const catIndices = [];
+    pool.forEach((id, i) => {
+      if (getEquipCategory(id) === slotKind) catIndices.push(i);
+    });
+    while (assignedMembers.size < run.crew.length) {
+      let bestPair = null;
+      for (let idx = 0; idx < pool.length; idx += 1) {
+        const eqId = pool[idx];
+        if (!eqId || getEquipCategory(eqId) !== slotKind) continue;
+        for (const m of run.crew) {
+          if (assignedMembers.has(m.uid)) continue;
+          const sc = scoreEquipForMember(m, eqId);
+          if (sc <= 0) continue;
+          if (!bestPair || sc > bestPair.sc) {
+            bestPair = { eqIndex: idx, eqId, member: m, sc };
+          }
         }
       }
+      if (!bestPair) break;
+      pool[bestPair.eqIndex] = null;
+      assignedMembers.add(bestPair.member.uid);
+      equipItemToMember(run, bestPair.member.uid, bestPair.eqId, slotKind);
     }
-    if (!bestPair) break;
-    pool.splice(bestPair.eqIndex, 1);
-    assignedMembers.add(bestPair.member.uid);
-    equipItemToMember(run, bestPair.member.uid, bestPair.eqId);
   }
 }
 
@@ -840,8 +886,9 @@ function chooseNextNodeForBot(run, accessibleIds) {
 
   const scored = nodes.map((node) => {
     let score = 0;
+    const shipCap = getShipCapacity(run);
     if (node.type === 'recruit') {
-      score += run.crew.length < MAX_ACTIVE_CREW ? 105 : totalCrewSize < 7 ? 65 : 12;
+      score += run.crew.length < MAX_ACTIVE_CREW ? 105 : totalCrewSize < shipCap ? 65 : 12;
     } else if (node.type === 'shop') {
       score += avgHpRatio < 0.78 ? 85 : run.berries >= 220 ? 64 : 25;
     } else if (node.type === 'event') {
@@ -864,7 +911,8 @@ function chooseNextNodeForBot(run, accessibleIds) {
 
 function resolveRecruitNodeBot(run, node, rng) {
   const candidates = getRecruitCandidates(run, 3, rng);
-  if (candidates.length === 0 || (run.crew.length >= MAX_ACTIVE_CREW && run.bench.length >= 3)) {
+  const shipCap = getShipCapacity(run);
+  if (candidates.length === 0 || getTotalCrewCount(run) >= shipCap) {
     run.berries += 50;
     return;
   }
@@ -929,11 +977,13 @@ function resolveShopNodeBot(run, node, island, rng) {
   for (const entry of sortedArsenal) {
     if (entry.bought || run.berries < entry.price) continue;
     if (entry.kind === 'equipment') {
-      const hasFree = run.crew.some((m) => !m.equipId);
+      const cat = getEquipCategory(entry.id);
+      const slotProp = cat === 'weapon' ? 'weaponId' : 'armorId';
+      const hasFree = run.crew.some((m) => !m[slotProp] && getEquipCompatibility(m, entry.id) !== 'incompatible');
       const hasAffinityUpgrade = run.crew.some(
-        (m) => isEquipAffinityMatch(m, entry.id) && scoreEquipForMember(m, entry.id) > (m.equipId ? scoreEquipForMember(m, m.equipId) : 0) + 12
+        (m) => isEquipAffinityMatch(m, entry.id) && scoreEquipForMember(m, entry.id) > (m[slotProp] ? scoreEquipForMember(m, m[slotProp]) : 0) + 12
       );
-      if (hasFree || hasAffinityUpgrade || run.berries >= entry.price + 180) {
+      if (hasFree || hasAffinityUpgrade || run.berries >= entry.price + 240) {
         run.berries -= entry.price;
         entry.bought = true;
         run.bag.equips.push(entry.id);
@@ -1055,9 +1105,9 @@ function claimPostIslandBonusBot(run, islandIdx, rng) {
   run.islandBonusClaimed[islandIdx] = { type: 'chest' };
 }
 
-function simulateSingleRun(starterId, seed) {
+function simulateSingleRun(starterId, seed, mode = 'story') {
   const rng = makeRng(seed);
-  const run = createNewRun(starterId, rng);
+  const run = createNewRun(starterId, rng, { mode });
   let totalTurns = 0;
   let totalBattles = 0;
   const reachedIsland = Array(ISLAND_LIST.length).fill(false);
@@ -1118,6 +1168,11 @@ function simulateSingleRun(starterId, seed) {
       clearedIsland[islandIdx] = true;
       awardIslandBounties(run, islandIdx);
       awardIslandClearReward(run, islandIdx);
+      // No estaleiro do porto entre ilhas, melhora o navio sempre que sobram Berries com seguranca
+      const nextShip = SHIP_TIERS[(run.ship?.tier || 0) + 1];
+      if (nextShip && run.berries >= nextShip.price + 80) {
+        upgradeShip(run);
+      }
       const adv = advanceToNextIsland(run, rng);
       if (adv.victory) {
         break;
@@ -1203,6 +1258,28 @@ function runStatisticalSimulation() {
     assert.ok(byStarter[sid] >= 35 && byStarter[sid] <= 80, `Capitao ${sid} fora da faixa viavel 35%-80%: ${byStarter[sid].toFixed(1)}%`);
   }
   console.log('=== APROVADO EM TODOS OS CRITERIOS V2 DE BALANCEAMENTO ===\n');
+
+  console.log('12. Executando simulacao estatistica de 60 runs no Modo Mayhem...');
+  const scoreMayhemStarter = (id) => {
+    const c = CREW_POOL[id];
+    const st = computeCharacterStats({ charId: id, level: 1, fruitId: c?.nativeFruitId || null });
+    return st.maxHp * 0.4 + st.atk * 2.4 + st.def * 1.0 + st.spd * 1.1 + (c?.role === 'Médico' ? -15 : 0);
+  };
+  const mayhemResults = [];
+  for (let i = 0; i < 60; i += 1) {
+    const mRng = makeRng(88000 + i);
+    const tri = rollMayhemStarters(mRng);
+    const pickedStarter = [...tri].sort((a, b) => scoreMayhemStarter(b) - scoreMayhemStarter(a))[0];
+    mayhemResults.push(simulateSingleRun(pickedStarter, 99000 + i, 'mayhem'));
+  }
+  const mayhemWins = mayhemResults.filter((r) => r.victory).length;
+  const mayhemWinRate = (mayhemWins / mayhemResults.length) * 100;
+  const mTotalBattles = mayhemResults.reduce((s, r) => s + r.totalBattles, 0);
+  const mTotalTurns = mayhemResults.reduce((s, r) => s + r.totalTurns, 0);
+  const mAvgLevel = mayhemResults.reduce((s, r) => s + r.avgEndLevel, 0) / mayhemResults.length;
+  console.log(`Taxa de vitoria Mayhem: ${mayhemWins}/${mayhemResults.length} (${mayhemWinRate.toFixed(1)}%) | Turnos/luta: ${(mTotalTurns / Math.max(1, mTotalBattles)).toFixed(2)} | Nivel medio: ${mAvgLevel.toFixed(2)}`);
+  assert.ok(mayhemWinRate >= 40 && mayhemWinRate <= 75, `Taxa de vitoria Mayhem fora da faixa 40%-75%: ${mayhemWinRate.toFixed(1)}%`);
+  console.log('=== APROVADO NO BALANCEAMENTO DO MODO MAYHEM ===\n');
 }
 
 function testV3Features() {
@@ -1445,6 +1522,8 @@ function testBenchHalfXpAndThirdAttack() {
 
   // 1) Reserva no navio recebe exatamente 50% de XP
   const runXp = createNewRun('luffy', makeRng(9700));
+  runXp.berries = 500;
+  upgradeShip(runXp);
   recruitCharacter(runXp, 'zoro', 1);
   recruitCharacter(runXp, 'sanji', 1);
   recruitCharacter(runXp, 'usopp', 1);
@@ -1512,6 +1591,91 @@ function testBenchHalfXpAndThirdAttack() {
   console.log('   OK: 50% XP reserva, fruitMove alternado + AoE e areaMove de chefe validados.');
 }
 
+function testV5ShipAndModes() {
+  console.log('10e. Testando Sistema de Navio (5->7->9->11->14, estacoes, conves neutro), Equipamento Duplo e Modo Mayhem...');
+
+  // 1) Navio inicial limita tripulacao em 5 e bloqueia 6o antes do upgrade
+  const runShip = createNewRun('luffy', makeRng(9800));
+  assert.equal(getShipCapacity(runShip), 5);
+  recruitCharacter(runShip, 'zoro', 1);
+  recruitCharacter(runShip, 'sanji', 1);
+  recruitCharacter(runShip, 'usopp', 1);
+  recruitCharacter(runShip, 'johnny', 1);
+  const fullRes = recruitCharacter(runShip, 'nami', 1);
+  assert.equal(fullRes.ok, false);
+  assert.equal(fullRes.shipFull, true, 'Deve sinalizar shipFull com 5/5 no navio inicial');
+
+  // Substituicao funciona com navio cheio
+  const johnnyUid = runShip.crew[4].uid;
+  const repRes = replaceCrewMember(runShip, johnnyUid, 'nami', 2);
+  assert.equal(repRes.ok, true, 'replaceCrewMember deve substituir com navio cheio');
+  assert.equal(getTotalCrewCount(runShip), 5);
+  assert.ok(runShip.crew.some((m) => m.charId === 'nami'));
+
+  // Upgrade em cadeia ate Couracado (14 vagas)
+  runShip.berries = 10000;
+  const expectedCaps = [7, 9, 11, 14];
+  for (const cap of expectedCaps) {
+    const up = upgradeShip(runShip);
+    assert.equal(up.ok, true);
+    assert.equal(getShipCapacity(runShip), cap, `Navio deve ampliar para ${cap} vagas`);
+  }
+  const cust = customizeShip(runShip, { name: 'Sunny D. Test', figurehead: 'dragon' });
+  assert.equal(cust.ok, true);
+  assert.equal(runShip.ship.name, 'Sunny D. Test');
+  assert.equal(runShip.ship.figurehead, 'dragon');
+
+  // 2) Alocacao automatica em cabine + movimentacao manual + conves neutro (pinNeutralDeck)
+  const recSanjiBench = runShip.crew.find((m) => m.charId === 'sanji');
+  swapCrewMember(runShip, recSanjiBench.uid, runShip.crew[0].uid); // apenas testa estacao com novo reserva
+  const recBenchMate = recruitCharacter(runShip, 'coby', 2);
+  assert.equal(recBenchMate.ok, true);
+  assert.equal(recBenchMate.slot, 'bench');
+  const cobyUid = recBenchMate.member.uid;
+  const assignedStations = Object.values(runShip.ship.assignments || {});
+  assert.ok(assignedStations.includes(cobyUid), 'Reserva recem-chegado deve ser alocado automaticamente se houver cabine livre');
+  const bonusesWithStation = getShipStationBonuses(runShip);
+  assert.ok(bonusesWithStation.activeStations.length >= 1, 'Estacao ocupada deve gerar bonus de navio');
+
+  // Pin no Conves Neutro remove de todas as cabines e resiste ao autoAssign
+  const pinRes = assignBenchToStation(runShip, cobyUid, null);
+  assert.equal(pinRes.ok, true);
+  assert.equal(recBenchMate.member.pinNeutralDeck, true);
+  autoAssignShipStations(runShip);
+  assert.ok(!Object.values(runShip.ship.assignments).includes(cobyUid), 'Pirata no Conves Neutro nao pode ser puxado pelo autoAssign');
+
+  // Alocar manualmente na Cozinha limpa pinNeutralDeck
+  const manualKitchen = assignBenchToStation(runShip, cobyUid, 'kitchen');
+  assert.equal(manualKitchen.ok, true);
+  assert.equal(recBenchMate.member.pinNeutralDeck, false);
+  assert.equal(runShip.ship.assignments.kitchen, cobyUid);
+
+  // 3) Equipamento duplo (weaponId + armorId simultaneos)
+  const zoro = runShip.crew.find((m) => m.charId === 'zoro');
+  runShip.bag.equips.push('wado_ichimonji', 'bandana_pirata');
+  const eqW = equipItemToMember(runShip, zoro.uid, 'wado_ichimonji', 'weapon');
+  const eqA = equipItemToMember(runShip, zoro.uid, 'bandana_pirata', 'armor');
+  assert.equal(eqW.ok, true);
+  assert.equal(eqA.ok, true);
+  assert.equal(zoro.weaponId, 'wado_ichimonji');
+  assert.equal(zoro.armorId, 'bandana_pirata');
+  const zoroDualStats = computeCharacterStats(zoro, runShip.crew, runShip.bench, runShip);
+  assert.ok(zoroDualStats.atk > 0 && zoroDualStats.def > 0, 'Arma e vestimenta devem somar juntas');
+
+  // 4) Modo Mayhem: 3 iniciais aleatorios validos e candidatos livremente desde ilha 1
+  const tri = rollMayhemStarters(makeRng(9850));
+  assert.equal(tri.length, 3);
+  assert.equal(new Set(tri).size, 3);
+  tri.forEach((id) => assert.ok(CREW_POOL[id], `Starter Mayhem valido: ${id}`));
+
+  const mayhemRun = createNewRun(tri[0], makeRng(9851), { mode: 'mayhem' });
+  assert.equal(mayhemRun.mode, 'mayhem');
+  const mayhemCands = getRecruitCandidates(mayhemRun, 12, makeRng(9852));
+  assert.ok(mayhemCands.some((c) => c.mayhemOnly), 'Modo Mayhem deve liberar personagens Mayhem desde a ilha 1');
+
+  console.log('   OK: Navio, Estacoes, Conves Neutro, Equipamento Duplo e Modo Mayhem validados.');
+}
+
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
@@ -1525,4 +1689,5 @@ testMapGeneration();
 testV3Features();
 testBacklineFormation();
 testBenchHalfXpAndThirdAttack();
+testV5ShipAndModes();
 runStatisticalSimulation();

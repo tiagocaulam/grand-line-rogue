@@ -1,5 +1,13 @@
 import { createFallbackAvatar, FRUIT_IMAGES, EVENT_SCENES } from '../data/assets.js';
-import { itemSpriteSvg, mapNodeSpriteSvg, roleClassIconSvg } from './icons.js';
+import {
+  itemSpriteSvg,
+  fruitPixelSvg,
+  figureheadSvg,
+  shipPreviewSvg,
+  synergyIconSvg,
+  mapNodeSpriteSvg,
+  roleClassIconSvg
+} from './icons.js';
 import { eventDioramaSvg } from './event_scenes.js';
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS, FRUIT_LIST } from '../data/fruits.js';
@@ -62,7 +70,8 @@ export function getPortraitAttrs(src, label, type) {
 
 export function getFruitImageAttrs(fruitId, fruitName) {
   const fallback = createFallbackAvatar(fruitName || 'Akuma', 'fruit');
-  const src = FRUIT_IMAGES[fruitId] || FRUITS[fruitId]?.img || fallback;
+  const src = FRUIT_IMAGES[fruitId] || FRUITS[fruitId]?.img || '';
+  if (!src) return '';
   return `src="${esc(src)}" data-fallback="${esc(fallback)}" onerror="if(this.src!==this.dataset.fallback){this.src=this.dataset.fallback;}"`;
 }
 
@@ -70,12 +79,18 @@ export function itemIconHtml(kind, itemOrFruitId, size = 26) {
   const s = Math.max(14, Number(size || 26));
   if (kind === 'fruit') {
     const fruit = FRUITS[itemOrFruitId];
+    const src = FRUIT_IMAGES[itemOrFruitId] || fruit?.img || '';
+    if (!src) {
+      return `<span class="item-icon-badge is-pixel-icon icon-fruit" style="width:${s}px;height:${s}px">${fruitPixelSvg(itemOrFruitId, s)}</span>`;
+    }
     return `<img class="item-inline-icon is-fruit" ${getFruitImageAttrs(itemOrFruitId, fruit?.name)} width="${s}" height="${s}" alt="" />`;
   }
   const entry = kind === 'equipment' ? EQUIPMENTS[itemOrFruitId] : CONSUMABLES[itemOrFruitId];
   const iconKind = entry?.iconKind || (kind === 'equipment' ? 'sword' : 'meat');
   return `<span class="item-icon-badge is-pixel-icon icon-${esc(iconKind)}" style="width:${s}px;height:${s}px">${itemSpriteSvg(itemOrFruitId, iconKind, s)}</span>`;
 }
+
+export { figureheadSvg, shipPreviewSvg, synergyIconSvg };
 
 const VALID_ROLE_KEYS = new Set([
   'lutador',

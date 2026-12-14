@@ -202,7 +202,10 @@ export function renderBattleView(container, run, node, battle, actions) {
         data-side="${isAlly ? 'ally' : 'enemy'}"
         style="left:${slot.x}%;top:calc(${slot.y}% - var(--arena-base-h) * ${scale.toFixed(2)} - 8px);z-index:${hudZ};--unit-scale:${scale.toFixed(2)};"
       >
-        <div class="arena-hud-name-line">${esc(unit.shortName)}</div>
+        <div class="arena-hud-name-line">
+          <span>${esc(unit.shortName)}</span>
+          <span class="arena-lvl-tag">Nv.${unit.level || 1}</span>
+        </div>
         <div class="arena-hud-capsule">
           <span class="arena-class-badge" style="background:${typeMeta.bg};border-color:${typeMeta.color};" title="${esc(unit.role || unit.type)} (${esc(typeMeta.label)})">
             ${roleIconHtml(unit.role, 14, { isBoss: unit.isBoss })}

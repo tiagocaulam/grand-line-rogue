@@ -1,5 +1,6 @@
 import { optcPaths } from './assets.js';
 import { RAW_ENEMY_POOL_EXT } from './enemies_ext.js';
+import { RAW_MAYHEM_CREW } from './mayhem_crew.js';
 
 export const STARTER_IDS = ['luffy', 'zoro', 'sanji'];
 
@@ -1336,8 +1337,11 @@ const RAW_CREW_POOL = {
   }
 };
 
+export const STORY_CREW_IDS = Object.keys(RAW_CREW_POOL);
+export const MAYHEM_CREW_IDS = Object.keys(RAW_MAYHEM_CREW);
+
 export const CREW_POOL = Object.fromEntries(
-  Object.entries(RAW_CREW_POOL).map(([id, data]) => [id, withOptc(data)])
+  Object.entries({ ...RAW_CREW_POOL, ...RAW_MAYHEM_CREW }).map(([id, data]) => [id, withOptc(data)])
 );
 
 const RAW_ENEMY_POOL = {

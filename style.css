@@ -198,16 +198,32 @@ button {
 
 .rarity-comum {
   background: #27405e;
+  border: 1px solid #486b94;
   color: #dcebff;
 }
 
 .rarity-rara {
   background: #1a5c45;
+  border: 1px solid #34d399;
   color: #b8ffe4;
 }
 
+.rarity-epica {
+  background: #4b2170;
+  border: 1px solid #c084fc;
+  color: #f3e8ff;
+}
+
+.rarity-ultra-rara {
+  background: #7c2d12;
+  border: 1px solid #fb923c;
+  color: #ffedd5;
+}
+
+.rarity-lendaria,
 .rarity-lendária {
-  background: #6b4b09;
+  background: linear-gradient(135deg, #6b4b09, #92400e);
+  border: 1px solid #facc15;
   color: #ffe89e;
 }
 
@@ -523,8 +539,17 @@ button {
 }
 
 .map-sidebar .crew-battle-grid {
-  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.38fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
+}
+
+.map-sidebar .crew-back-grid,
+.map-sidebar .crew-front-grid {
+  grid-template-columns: 1fr;
+}
+
+.map-sidebar .ship-cabins-grid {
+  grid-template-columns: 1fr;
 }
 
 .map-sidebar .crew-grid-col {
@@ -2243,7 +2268,7 @@ button {
 
 .crew-battle-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   align-items: stretch;
 }
@@ -2287,11 +2312,19 @@ button {
 }
 
 .crew-front-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  flex: 1;
 }
 
 .crew-back-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  flex: 1;
 }
 
 .crew-slots-grid {
@@ -5346,7 +5379,8 @@ button {
   }
 
   .crew-battle-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
 
   .recruit-hero-stage {
@@ -5359,5 +5393,563 @@ button {
 
   .sell-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* =========================================================
+   v5: Navio, Estaleiro, Equipamento Duplo, Sinergias e Mayhem
+   ========================================================= */
+
+.top-brand-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.top-ship-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(16, 36, 62, 0.86);
+  border: 1px solid #355887;
+  color: #dbeafe;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mode-badge-mayhem {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #7f1d1d, #991b1b);
+  border: 1px solid #f87171;
+  color: #fee2e2;
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.mode-switcher {
+  display: inline-flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 auto 8px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(9, 18, 33, 0.78);
+  border: 1px solid #2b4870;
+}
+
+.mode-tab-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 7px 14px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.mode-tab-btn.is-active {
+  background: #1b365d;
+  border-color: var(--gold);
+  color: #fde68a;
+}
+
+.mode-tab-btn.is-active.is-mayhem {
+  background: linear-gradient(135deg, #7f1d1d, #991b1b);
+  border-color: #f87171;
+  color: #fee2e2;
+}
+
+.mode-switcher-desc {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.arena-hud-name-line {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.arena-lvl-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fde047;
+  font-size: 0.54rem;
+  font-weight: 800;
+  line-height: 1.25;
+  flex-shrink: 0;
+}
+
+.crew-ship-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.crew-ship-strip-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.crew-ship-fig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(9, 18, 33, 0.72);
+  border: 1px solid #355887;
+  flex-shrink: 0;
+}
+
+.crew-ship-meta {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.crew-ship-bonus-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #143627;
+  border: 1px solid #34d399;
+  color: #a7f3d0;
+  font-size: 0.68rem;
+  font-weight: 700;
+}
+
+.ship-cabins-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.ship-cabin-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px;
+  border-radius: 9px;
+  background: rgba(10, 22, 40, 0.75);
+  border: 1px solid #2b476e;
+}
+
+.ship-cabin-card.is-synergy {
+  border-color: #34d399;
+  background: rgba(16, 48, 36, 0.45);
+}
+
+.ship-cabin-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.ship-cabin-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+.ship-cabin-req {
+  font-size: 0.64rem;
+  color: var(--text-muted);
+}
+
+.ship-cabin-bonus-tag {
+  font-size: 0.63rem;
+  font-weight: 700;
+  color: #86efac;
+}
+
+.ship-cabin-empty {
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px;
+  border-radius: 8px;
+  border: 1px dashed #3c5f8f;
+  color: var(--text-muted);
+  font-size: 0.68rem;
+}
+
+.ship-deck-neutral {
+  min-height: 76px;
+}
+
+.synergy-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-bottom: 8px;
+}
+
+.synergy-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(11, 24, 44, 0.85);
+  border: 1px solid #355887;
+  color: #e2e8f0;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.synergy-icon-btn:hover {
+  border-color: var(--gold);
+}
+
+.synergy-icon-btn.is-active {
+  background: rgba(245, 197, 66, 0.14);
+  border-color: var(--gold);
+}
+
+.synergy-icon-count {
+  font-size: 0.76rem;
+  color: #fde047;
+}
+
+.synergy-tooltip-popover {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(7, 15, 29, 0.92);
+  border: 1px solid rgba(245, 197, 66, 0.5);
+}
+
+.pirate-gear-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pirate-gear-slot-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 9px;
+  background: rgba(8, 17, 32, 0.78);
+  border: 1px solid #2b476e;
+}
+
+.pirate-gear-slot-card.is-filled {
+  border-color: #3f6ca1;
+}
+
+.pirate-gear-slot-card.is-incomp {
+  border-color: #ef4444;
+  background: rgba(76, 18, 28, 0.45);
+}
+
+.pirate-gear-slot-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+
+.pirate-gear-slot-body {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.pirate-gear-slot-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pirate-gear-slot-meta strong {
+  font-size: 0.76rem;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pirate-gear-slot-meta span {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+.compat-badge.is-incompatible,
+.bag-target-pill.is-incomp {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #7f1d1d;
+  border: 1px solid #f87171;
+  color: #fecaca;
+  font-size: 0.6rem;
+  font-weight: 800;
+}
+
+.detail-station-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 8px;
+  background: rgba(8, 17, 32, 0.68);
+  border: 1px solid #2b476e;
+}
+
+.detail-station-label {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.detail-station-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.victory-shipyard-wrap {
+  margin: 14px 0;
+  text-align: left;
+}
+
+.shipyard-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.shipyard-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.shipyard-title {
+  margin: 0 0 2px;
+  font-size: 0.96rem;
+  color: #fde68a;
+}
+
+.shipyard-sub {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.shipyard-custom-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 10px;
+  align-items: start;
+}
+
+.shipyard-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.shipyard-name-row {
+  display: flex;
+  gap: 6px;
+}
+
+.shipyard-name-input {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid #355887;
+  background: #081220;
+  color: #f8fafc;
+  font-family: inherit;
+  font-size: 0.8rem;
+}
+
+.figurehead-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.figurehead-pick-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 4px;
+  border-radius: 7px;
+  border: 1px solid #2d4c77;
+  background: rgba(8, 17, 32, 0.82);
+  color: #cbd5e1;
+  font-size: 0.64rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.figurehead-pick-btn.is-active {
+  border-color: var(--gold);
+  background: rgba(245, 197, 66, 0.16);
+  color: #fde68a;
+}
+
+.shipyard-upgrade-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(11, 28, 52, 0.78);
+  border: 1px solid rgba(245, 197, 66, 0.4);
+  flex-wrap: wrap;
+}
+
+.shipyard-upgrade-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78rem;
+}
+
+.shipyard-new-stations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.shipyard-station-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #102a49;
+  border: 1px solid #3c659c;
+  font-size: 0.68rem;
+  color: #dbeafe;
+}
+
+.shipyard-max-banner {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #153b29;
+  border: 1px solid #34d399;
+  color: #bbf7d0;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.recruit-replace-panel {
+  margin-bottom: 12px;
+  padding: 10px;
+}
+
+.recruit-replace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.recruit-replace-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+}
+
+.recruit-replace-btn {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #7f1d1d;
+  background: rgba(69, 18, 26, 0.65);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+}
+
+.recruit-replace-btn:hover {
+  border-color: #f87171;
+  background: rgba(127, 29, 29, 0.75);
+}
+
+.recruit-replace-btn span {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.72rem;
+}
+
+@media (max-width: 640px) {
+  .ship-cabins-grid,
+  .pirate-gear-slots-grid,
+  .shipyard-custom-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .figurehead-picker-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .mode-switcher {
+    width: 100%;
+  }
+
+  .mode-tab-btn {
+    flex: 1;
+    padding: 6px 8px;
+    font-size: 0.78rem;
   }
 }

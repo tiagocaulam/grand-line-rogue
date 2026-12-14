@@ -1,6 +1,14 @@
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
-import { MAX_ACTIVE_CREW, getRecruitCandidates, markRecruitCandidatesSeen, computeCharacterStats, createCrewMember } from '../core/state.js';
+import {
+  MAX_ACTIVE_CREW,
+  getShipCapacity,
+  getTotalCrewCount,
+  getRecruitCandidates,
+  markRecruitCandidatesSeen,
+  computeCharacterStats,
+  createCrewMember
+} from '../core/state.js';
 import {
   esc,
   getTypeMeta,
@@ -10,6 +18,15 @@ import {
   roleIconHtml
 } from './helpers.js';
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './sprite_trim.js';
+
+function getRarityClass(rarity) {
+  const clean = String(rarity || 'Comum')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '-');
+  return `rarity-${clean}`;
+}
 
 function getRecruitLevel(run) {
   const all = [...(run.crew || []), ...(run.bench || [])];
@@ -31,12 +48,17 @@ export function renderRecruitView(container, run, node, actions) {
   const candidateIds = node.payload.candidateIds.filter((id) => CREW_POOL[id] && !ownedSet.has(id));
   const recruitLevel = node.payload.recruitLevel || getRecruitLevel(run);
   node.payload.recruitLevel = recruitLevel;
+  const totalCrew = getTotalCrewCount(run);
+  const shipCap = getShipCapacity(run);
+  const isShipFull = totalCrew >= shipCap;
+  const pendingReplaceId = node.payload.pendingReplaceId || null;
 
   const cardsHtml = candidateIds.map((charId) => {
     const tpl = CREW_POOL[charId];
     const previewMember = createCrewMember(charId, recruitLevel);
     const stats = computeCharacterStats(previewMember, run.crew, run.bench);
     const typeMeta = getTypeMeta(tpl.type);
+    const rarityLabel = tpl.rarity || 'Comum';
     const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
     const basicMove = tpl.basicMove || { name: 'Golpe Básico', dmgKind: tpl.role === 'Atirador' ? 'RANGED' : 'MELEE', power: 1.0 };
     const fruitMove = nativeFruit?.fruitMove || null;
@@ -49,6 +71,7 @@ export function renderRecruitView(container, run, node, actions) {
         <div class="recruit-hero-stage" style="--type-accent:${esc(typeMeta.color)};--type-bg:${esc(typeMeta.bg)}">
           <div class="recruit-hero-top-pills">
             <span class="recruit-lvl">Nv. ${recruitLevel}</span>
+            <span class="rarity-pill ${esc(getRarityClass(rarityLabel))}">${esc(rarityLabel)}</span>
             <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
           </div>
           <img
@@ -73,14 +96,14 @@ export function renderRecruitView(container, run, node, actions) {
 
         ${boardPassive ? `
           <div class="recruit-passive-box">
-            <span class="recruit-passive-label">Passiva no Navio (até na reserva):</span>
+            <span class="recruit-passive-label">No Navio:</span>
             <span class="recruit-passive-text">${esc(boardPassive)}</span>
           </div>
         ` : ''}
 
         <div class="recruit-move-box">
           <div class="recruit-move-head">
-            <span class="recruit-move-label">Golpe Especial</span>
+            <span class="recruit-move-label">Especial</span>
             <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · ${Math.round((special.power || 1.5) * 100)}%</span>
           </div>
           <div class="recruit-move-name">${esc(special.name)}</div>
@@ -99,13 +122,35 @@ export function renderRecruitView(container, run, node, actions) {
         </div>
 
         <button type="button" class="btn btn-gold btn-block" data-recruit-id="${esc(charId)}">
-          Recrutar
+          ${isShipFull ? 'Substituir Alguém' : 'Recrutar'}
         </button>
       </article>
     `;
   }).join('');
 
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
+  const replaceTpl = pendingReplaceId ? CREW_POOL[pendingReplaceId] : null;
+  const replaceModalHtml = replaceTpl ? `
+    <div class="recruit-replace-box pixel-panel">
+      <div class="recruit-replace-head">
+        <strong>Navio lotado (${totalCrew}/${shipCap}): quem sai para dar vaga a ${esc(replaceTpl.shortName)}?</strong>
+        <button type="button" class="btn btn-xs btn-secondary" data-cancel-replace="1">Cancelar</button>
+      </div>
+      <div class="recruit-replace-grid">
+        ${allCrew.map((m) => {
+          const mt = CREW_POOL[m.charId];
+          return `
+            <button type="button" class="recruit-replace-tile" data-replace-uid="${esc(m.uid)}">
+              <img class="crew-strip-img" ${getPortraitAttrs(mt?.images?.thumb, mt?.shortName || m.charId, mt?.type)} alt="${esc(mt?.shortName || m.charId)}" />
+              <span>${esc(mt?.shortName || m.charId)}</span>
+              <small>Nv.${m.level} · ${esc(mt?.role || '')}</small>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  ` : '';
+
   const crewStripHtml = allCrew.map((m) => {
     const tpl = CREW_POOL[m.charId];
     return `
@@ -121,16 +166,20 @@ export function renderRecruitView(container, run, node, actions) {
       <header class="decision-header">
         <h1 class="pixel-yellow-title">Um novo companheiro apareceu!</h1>
         <p class="decision-subtitle">
-          ${run.crew.length < MAX_ACTIVE_CREW
-            ? `Escolha um pirata para entrar na equipe titular (${run.crew.length}/${MAX_ACTIVE_CREW}).`
-            : `Sua linha de frente está completa (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW}). O novo aliado irá para o Convés.`}
+          ${isShipFull
+            ? `Navio cheio (${totalCrew}/${shipCap} vagas). Substitua um tripulante ou melhore o navio no próximo porto!`
+            : run.crew.length < MAX_ACTIVE_CREW
+              ? `Vaga na linha de combate (${totalCrew}/${shipCap} no navio).`
+              : `Linha de frente cheia (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW}): entrará nas cabines do navio (${totalCrew}/${shipCap}).`}
         </p>
       </header>
+
+      ${replaceModalHtml}
 
       ${candidateIds.length > 0
         ? `<div class="recruit-grid">${cardsHtml}</div>`
         : `<div class="pixel-panel empty-decision-box">
-            <p>Todos os aliados disponíveis deste mar já fazem parte do seu bando!</p>
+            <p>Todos os aliados disponíveis já fazem parte do seu bando!</p>
           </div>`
       }
 
@@ -141,7 +190,7 @@ export function renderRecruitView(container, run, node, actions) {
       </div>
 
       <section class="crew-mini-strip pixel-panel">
-        <span class="crew-strip-title">Seu Bando Atual (${allCrew.length})</span>
+        <span class="crew-strip-title">Tripulação no Navio (${totalCrew}/${shipCap})</span>
         <div class="crew-strip-items">${crewStripHtml}</div>
       </section>
     </div>
@@ -159,7 +208,29 @@ export function renderRecruitView(container, run, node, actions) {
 
   container.querySelectorAll('[data-recruit-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      actions.onRecruit(btn.dataset.recruitId, recruitLevel);
+      const charId = btn.dataset.recruitId;
+      if (isShipFull) {
+        node.payload.pendingReplaceId = charId;
+        renderRecruitView(container, run, node, actions);
+        return;
+      }
+      actions.onRecruit(charId, recruitLevel);
+    });
+  });
+
+  container.querySelector('[data-cancel-replace]')?.addEventListener('click', () => {
+    delete node.payload.pendingReplaceId;
+    renderRecruitView(container, run, node, actions);
+  });
+
+  container.querySelectorAll('[data-replace-uid]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const repUid = btn.dataset.replaceUid;
+      const newCharId = node.payload.pendingReplaceId;
+      delete node.payload.pendingReplaceId;
+      if (typeof actions.onReplace === 'function') {
+        actions.onReplace(repUid, newCharId, recruitLevel);
+      }
     });
   });
 

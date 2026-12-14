@@ -8,6 +8,11 @@ import {
   MAX_ACTIVE_CREW,
   createNewRun,
   recruitCharacter,
+  replaceCrewMember,
+  loadOrInitMayhemStarters,
+  clearMayhemStarters,
+  getShipSpec,
+  getTotalCrewCount,
   useConsumableOutOfBattle,
   advanceToNextIsland,
   saveRun,
@@ -40,6 +45,7 @@ import {
   iconSvg,
   itemIconHtml,
   roleIconHtml,
+  figureheadSvg,
   showToast,
   showConfirmModal,
   completeNodeAndSave
@@ -49,6 +55,7 @@ import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
 import { renderCrewView, renderBagView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
 import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
+import { renderShipyardPanel, bindShipyardEvents } from './ui/shipyard_view.js';
 import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
 
@@ -63,6 +70,7 @@ const appState = {
   battleController: null,
   battleSpeed: 1,
   autoSpecial: true,
+  selectedMode: 'story',
   selectedNodeId: null,
   selectedCrewUid: null,
   selectedSynergyId: null,
@@ -152,11 +160,21 @@ function renderTopBar() {
 
   const muted = isMuted();
   const isDecisionScreen = ['recruit', 'event', 'shop', 'battle', 'treasure'].includes(appState.screen);
+  const shipSpec = getShipSpec(run);
+  const shipName = run.ship?.name || shipSpec.name;
+  const shipFig = run.ship?.figurehead || 'ram';
 
   return `
     <header class="top-bar ${isDecisionScreen ? 'top-bar-minimal' : ''}">
       <div class="top-bar-inner">
-        <span class="top-brand">GRAND LINE ROGUE</span>
+        <div class="top-brand-group">
+          <span class="top-brand">GRAND LINE ROGUE</span>
+          <span class="top-ship-badge" title="${esc(`${shipName} (${shipSpec.name})`)}">
+            ${figureheadSvg(shipFig, 18)}
+            <span class="hide-xs">${esc(shipName)}</span>
+          </span>
+          ${run.mode === 'mayhem' ? `<span class="mode-badge-mayhem">MAYHEM</span>` : ''}
+        </div>
 
         <div class="top-bar-nav">
           <button type="button" class="btn btn-xs btn-icon ${muted ? 'btn-secondary' : 'btn-gold'}" data-toggle-sound="1" title="${muted ? 'Ativar Som' : 'Silenciar Som'}" aria-label="${muted ? 'Ativar Som' : 'Silenciar Som'}">
@@ -186,11 +204,14 @@ function renderHomeView(container) {
     ? `
       <section class="continue-banner pixel-panel">
         <div class="continue-info">
-          <div class="continue-kicker">Viagem em Andamento</div>
+          <div class="continue-kicker">
+            Viagem em Andamento
+            ${saved.mode === 'mayhem' ? `<span class="mode-badge-mayhem">MAYHEM</span>` : ''}
+          </div>
           <h2 class="continue-title">${esc(savedIsland.name)} (${savedIsland.order}/${ISLAND_LIST.length})</h2>
           <div class="continue-meta">
             <span>Capitão: ${esc(savedCaptain?.shortName || 'Pirata')}</span>
-            <span>Tripulantes: ${(saved.crew?.length || 0) + (saved.bench?.length || 0)}</span>
+            <span>Tripulantes: ${getTotalCrewCount(saved)}/${getShipSpec(saved).maxCrew}</span>
             <span>Recompensa: ${esc(formatBounty(saved.bounty))}</span>
           </div>
         </div>
@@ -199,11 +220,15 @@ function renderHomeView(container) {
     `
     : '';
 
-  const starterCardsHtml = STARTER_IDS.map((charId) => {
+  const isMayhem = appState.selectedMode === 'mayhem';
+  const starterPoolIds = isMayhem ? loadOrInitMayhemStarters() : STARTER_IDS;
+  const rarityClass = (rarity) => `rarity-${String(rarity || 'Comum').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '-')}`;
+
+  const starterCardsHtml = starterPoolIds.map((charId) => {
     const tpl = CREW_POOL[charId];
     const typeMeta = getTypeMeta(tpl.type);
     const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
-    const stats = computeCharacterStats({ charId, level: 1, fruitId: tpl.nativeFruitId || null, equipId: null });
+    const stats = computeCharacterStats({ charId, level: 1, fruitId: tpl.nativeFruitId || null, weaponId: null, armorId: null });
     const basicMove = tpl.basicMove || { name: 'Golpe Básico', dmgKind: 'impact', power: 1.0 };
     const fruitMove = nativeFruit?.fruitMove || null;
     const special = tpl.moveTree?.[0] || tpl.specialMove;
@@ -215,6 +240,7 @@ function renderHomeView(container) {
         <div class="recruit-hero-stage" style="--type-accent:${esc(typeMeta.color)};--type-bg:${esc(typeMeta.bg)}">
           <div class="recruit-hero-top-pills">
             <span class="recruit-lvl">Nv. 1</span>
+            ${tpl.rarity ? `<span class="rarity-pill ${rarityClass(tpl.rarity)}">${esc(tpl.rarity)}</span>` : ''}
             <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
           </div>
           <img
@@ -290,7 +316,16 @@ function renderHomeView(container) {
       ${continueBannerHtml}
 
       <section class="starter-section">
-        <h2 class="starter-heading">Escolha seu Capitão Inicial</h2>
+        <div class="mode-switcher" role="tablist" aria-label="Modo de Jogo">
+          <button type="button" class="mode-tab-btn ${!isMayhem ? 'is-active' : ''}" data-select-mode="story">História Normal</button>
+          <button type="button" class="mode-tab-btn ${isMayhem ? 'is-active is-mayhem' : ''}" data-select-mode="mayhem">Modo Mayhem</button>
+        </div>
+        <p class="mode-switcher-desc">
+          ${isMayhem
+            ? '3 capitães totalmente aleatórios (sem rerolagem) e recrutamento gratuito de todos os piratas de One Piece!'
+            : 'Jornada clássica pelas 15 ilhas com Luffy, Zoro ou Sanji.'}
+        </p>
+        <h2 class="starter-heading">${isMayhem ? 'Trio Sorteado do Modo Mayhem' : 'Escolha seu Capitão Inicial'}</h2>
         <div class="starter-grid">${starterCardsHtml}</div>
       </section>
 
@@ -326,12 +361,26 @@ function renderHomeView(container) {
     render();
   });
 
+  container.querySelectorAll('[data-select-mode]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const nextMode = btn.dataset.selectMode === 'mayhem' ? 'mayhem' : 'story';
+      if (appState.selectedMode === nextMode) return;
+      playClick();
+      appState.selectedMode = nextMode;
+      render();
+    });
+  });
+
   container.querySelectorAll('[data-start-captain]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const starterId = btn.dataset.startCaptain;
       const launch = () => {
         playClick();
-        const newRun = createNewRun(starterId);
+        const mode = appState.selectedMode === 'mayhem' ? 'mayhem' : 'story';
+        const newRun = createNewRun(starterId, Math.random, { mode });
+        if (mode === 'mayhem') {
+          clearMayhemStarters();
+        }
         saveRun(newRun);
         appState.run = newRun;
         appState.selectedNodeId = null;
@@ -421,6 +470,10 @@ function renderIslandVictoryView(container, run) {
           </div>
         </section>
 
+        <div class="victory-shipyard-wrap">
+          ${renderShipyardPanel(run, { title: 'Estaleiro do Porto (Melhorar Navio)' })}
+        </div>
+
         <div class="victory-footer-cta">
           <button type="button" class="btn btn-gold" data-next-island="1">
             Navegar para ${esc(nextIsland?.name || 'a Próxima Ilha')}!
@@ -429,6 +482,12 @@ function renderIslandVictoryView(container, run) {
       </div>
     </div>
   `;
+
+  bindShipyardEvents(container, run, (msg) => {
+    saveRun(run);
+    if (msg) showToast(msg, 'success');
+    render();
+  });
 
   container.querySelector('[data-next-island]')?.addEventListener('click', () => {
     playClick();
@@ -779,7 +838,8 @@ function renderActiveModal(modalLayer, run) {
   const prevBody = modalLayer.querySelector('.game-modal-body');
   const prevScroll = prevBody ? prevBody.scrollTop : 0;
   const isCrew = appState.activeModal === 'crew';
-  const crewCount = (run.crew || []).length;
+  const totalCrew = getTotalCrewCount(run);
+  const shipCap = getShipSpec(run).maxCrew;
   const bagCount = getBagTotalCount(run);
 
   modalLayer.innerHTML = `
@@ -792,7 +852,7 @@ function renderActiveModal(modalLayer, run) {
           <div class="game-modal-actions">
             <button type="button" class="btn btn-xs ${isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="crew">
               ${iconSvg('crew', 14)}
-              <span>Bando (${crewCount}/${MAX_ACTIVE_CREW})</span>
+              <span>Bando (${totalCrew}/${shipCap})</span>
             </button>
             <button type="button" class="btn btn-xs ${!isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="bag">
               ${iconSvg('bag', 14)}
@@ -962,6 +1022,21 @@ function render() {
           playVictory();
           completeNodeAndSave(run, node, saveRun);
           showToast(`${CREW_POOL[charId]?.shortName} entrou para o bando!`, 'success');
+          appState.selectedNodeId = null;
+          appState.activeNodeId = null;
+          appState.screen = 'map';
+          render();
+        } else {
+          showToast(res.reason, 'error');
+        }
+      },
+      onReplace: (replaceUid, charId, level) => {
+        const res = replaceCrewMember(run, replaceUid, charId, level);
+        if (res.ok) {
+          playVictory();
+          completeNodeAndSave(run, node, saveRun);
+          const removedName = CREW_POOL[res.removed?.charId]?.shortName || 'tripulante';
+          showToast(`${CREW_POOL[charId]?.shortName} substituiu ${removedName}!`, 'success');
           appState.selectedNodeId = null;
           appState.activeNodeId = null;
           appState.screen = 'map';

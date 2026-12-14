@@ -8,6 +8,7 @@ import {
   getBacklineCapability,
   computeCharacterStats,
   computeCrewSynergies,
+  getShipStationBonuses,
   getMemberActiveSpecial,
   grantXpToCrew,
   getOwnedFruitIds,
@@ -68,12 +69,13 @@ function getEffectiveSpd(unit) {
   return Math.max(1, spd);
 }
 
-function buildCombatantFromAlly(member, synergies, run = null) {
+function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = null) {
   const tpl = CREW_POOL[member.charId];
   const stats = computeCharacterStats(member, {
     crew: run?.crew,
     bench: run?.bench,
-    synergies
+    synergies,
+    shipBonuses
   });
   const fp = stats.fruit?.passive || {};
   const maxHp = stats.maxHp;
@@ -97,8 +99,10 @@ function buildCombatantFromAlly(member, synergies, run = null) {
     wil: stats.wil,
     critChance: stats.critChance,
     evasion: stats.evasion,
-    will: 15,
+    will: Math.min(100, 15 + (shipBonuses?.willStart || 0)),
     fruitId: member.fruitId || null,
+    weaponId: member.weaponId || null,
+    armorId: member.armorId || null,
     equipId: member.equipId || null,
     hasHaki: stats.hasHaki,
     hasArmamentHaki: stats.hasArmamentHaki,
@@ -525,9 +529,11 @@ export function createBattleState(run, enemySpecs, opts = {}) {
   const islandIndex = typeof opts.islandIndex === 'number' ? opts.islandIndex : (run?.islandIndex || 0);
   const activeCrew = (run?.crew || []).filter((m) => m.hp > 0);
   const synergies = computeCrewSynergies(run?.crew || [], run?.bench || []);
+  const shipBonuses = getShipStationBonuses(run);
+  const isMayhem = run?.mode === 'mayhem';
 
   const allies = activeCrew.map((member, idx) => {
-    const unit = buildCombatantFromAlly(member, synergies, run);
+    const unit = buildCombatantFromAlly(member, synergies, run, shipBonuses);
     unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
     unit.slotIndex = idx;
     return unit;
@@ -537,7 +543,15 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     const id = typeof spec === 'string' ? spec : spec.id;
     return Boolean(ENEMY_POOL[id]?.isBoss);
   });
-  const rawEnemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter));
+  const rawEnemies = specsList.map((spec) => {
+    const eUnit = buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter);
+    if (isMayhem && islandIndex >= 5) {
+      eUnit.maxHp = Math.max(1, Math.round(eUnit.maxHp * 1.06));
+      eUnit.hp = eUnit.maxHp;
+      eUnit.atk = Math.max(1, Math.round(eUnit.atk * 1.03));
+    }
+    return eUnit;
+  });
   const enemies = arrangeEnemyFormation(rawEnemies).map((unit, idx) => {
     unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
     unit.slotIndex = idx;
@@ -1269,10 +1283,11 @@ export function finalizeBattleToRun(run, battle) {
 
   const rng = getRng(battle);
   const synergies = computeCrewSynergies(run.crew, run.bench);
+  const shipBonuses = getShipStationBonuses(run);
 
-  // Medico no navio: remove queimadura e sangramento ao fim da luta
+  // Medico no navio ou Enfermaria: remove queimadura e sangramento ao fim da luta
   let doctorCuredDots = false;
-  if (synergies.doctor) {
+  if (synergies.doctor || shipBonuses.cureDots) {
     for (const allyUnit of battle.allies || []) {
       if (allyUnit.statuses && (allyUnit.statuses.burn || allyUnit.statuses.bleed)) {
         delete allyUnit.statuses.burn;
@@ -1281,13 +1296,13 @@ export function finalizeBattleToRun(run, battle) {
       }
     }
     if (doctorCuredDots) {
-      battle.log.push('Medico do Bando tratou queimaduras e sangramentos apos a vitoria.');
+      battle.log.push('Medico / Enfermaria do navio tratou queimaduras e sangramentos apos a vitoria.');
     }
   }
 
-  // Cozinheiro no navio: cura +10% HP (ou +15% com 2+ cozinheiros) apos vitoria
+  // Cozinheiro no navio + Cabine da Cozinha: cura HP apos vitoria
   let cookHealApplied = false;
-  const cookHealPct = synergies.summary.cookHealPct || 0;
+  const cookHealPct = (synergies.summary.cookHealPct || 0) + (shipBonuses.healAfterBattlePct || 0);
   if (cookHealPct > 0) {
     for (const member of [...(run.crew || []), ...(run.bench || [])]) {
       if (member.hp > 0 && member.hp < member.maxHp) {
@@ -1305,10 +1320,10 @@ export function finalizeBattleToRun(run, battle) {
 
   let equipBerryBonus = 0;
   for (const member of run.crew || []) {
-    const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
+    const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies, shipBonuses });
     equipBerryBonus += stats.berryBonus || 0;
   }
-  const navBonus = synergies.summary.berriesBonusPct || 0;
+  const navBonus = (synergies.summary.berriesBonusPct || 0) + (shipBonuses.berriesPct || 0);
   const berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus));
 
   run.berries += berriesGained;
