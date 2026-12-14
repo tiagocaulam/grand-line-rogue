@@ -2,7 +2,7 @@ import { STARTER_IDS, CREW_POOL } from './data/characters.js';
 import { FRUITS } from './data/fruits.js';
 import { ISLAND_LIST } from './data/islands.js';
 import { PIXEL_MAPS } from './data/assets.js';
-import { EQUIPMENTS, EQUIPMENT_LIST } from './data/items.js';
+import { EQUIPMENTS, EQUIPMENT_LIST, CONSUMABLES } from './data/items.js';
 import { getAccessibleNodeIds } from './core/map_gen.js';
 import {
   MAX_ACTIVE_CREW,
@@ -15,7 +15,7 @@ import {
   clearSavedRun,
   computeCharacterStats,
   awardIslandBounties,
-  awardIslandXpBonus,
+  awardIslandClearReward,
   loadBountyRank,
   recordRunToBountyRank
 } from './core/state.js';
@@ -49,6 +49,7 @@ import { renderBattleView } from './ui/battle_view.js';
 import { renderCrewView, renderBagView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
 import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
 import { exportRunSummaryImage } from './ui/run_export.js';
+import { getTrimmedSpriteUrl } from './ui/sprite_trim.js';
 
 const appRoot = document.getElementById('app');
 
@@ -321,14 +322,14 @@ function renderIslandVictoryView(container, run) {
   const nextIsland = ISLAND_LIST[run.islandIndex + 1];
 
   const bountyReport = awardIslandBounties(run, run.islandIndex);
-  const xpReport = awardIslandXpBonus(run, run.islandIndex);
-  if (!bountyReport.alreadyAwarded || !xpReport.alreadyAwarded) {
+  const itemReport = awardIslandClearReward(run, run.islandIndex);
+  if (!bountyReport.alreadyAwarded || !itemReport.alreadyAwarded) {
     saveRun(run);
   }
   const historyEntry = run.bountyHistory?.find((h) => h.islandIndex === run.islandIndex) || bountyReport;
   const awards = historyEntry?.awards || [];
-  const xpAmount = xpReport?.xpGained || (120 + run.islandIndex * 90);
-  const levelUps = (xpReport?.levelUps || []).filter((lu) => lu.newLevel > lu.oldLevel);
+  const rewardItemId = itemReport?.itemId || 'elixir_reanimacao';
+  const rewardItem = CONSUMABLES[rewardItemId] || null;
 
   const awardsHtml = awards.map((a) => {
     const tpl = CREW_POOL[a.charId];
@@ -349,21 +350,13 @@ function renderIslandVictoryView(container, run) {
     `;
   }).join('');
 
-  const levelUpsHtml = levelUps.length > 0
-    ? `
-      <div class="victory-levelups-list">
-        ${levelUps.map((lu) => `<span class="victory-lvl-pill">${esc(lu.name)} subiu para Nv.${lu.newLevel}!${lu.unlockedMoveName ? ` (${esc(lu.unlockedMoveName)})` : ''}</span>`).join('')}
-      </div>
-    `
-    : `<p class="muted-note">Todos os tripulantes acumularam experiência de combate nesta ilha.</p>`;
-
   container.innerHTML = `
     <div class="victory-screen">
       <div class="victory-card pixel-panel">
         <div class="victory-kicker">Ilha Conquistada!</div>
         <h1 class="pixel-yellow-title">${esc(conqueredIsland.name)} Libertada!</h1>
         <p class="victory-desc">
-          O chefe da ilha caiu, o bando ganhou experiência de viagem e o Governo Mundial atualizou os cartazes de procurado!
+          O chefe da ilha caiu, o bando conquistou suprimentos para a próxima etapa e o Governo Mundial atualizou os cartazes de procurado!
         </p>
 
         <section class="wanted-ceremony-box">
@@ -376,9 +369,16 @@ function renderIslandVictoryView(container, run) {
 
         <section class="island-bonus-section">
           <div class="bonus-claimed-box">
-            <span class="bonus-claimed-badge">Bônus de Ilha Conquistada</span>
-            <strong>+${xpAmount} XP para toda a tripulação!</strong>
-            ${levelUpsHtml}
+            <span class="bonus-claimed-badge">Espólio de Conquista da Ilha</span>
+            ${rewardItem ? `
+              <div class="island-reward-item-row">
+                ${itemIconHtml('consumable', rewardItem.id, 34)}
+                <div>
+                  <strong>${esc(rewardItem.name)} (+1 na Bolsa)</strong>
+                  <p class="muted-note">${esc(rewardItem.shortEffect)}</p>
+                </div>
+              </div>
+            ` : `<strong>+1 Suprimento Raro na Bolsa!</strong>`}
           </div>
         </section>
 
@@ -407,32 +407,72 @@ function renderIslandVictoryView(container, run) {
   });
 }
 
+function computePerspectiveCrewSlots(allCrew) {
+  const list = allCrew || [];
+  const total = list.length;
+  if (total === 0) return [];
+  const frontPresets = [
+    { x: 50, bottom: 4, scale: 1.24, z: 40, isCap: true, isBack: false },
+    { x: 28, bottom: 8, scale: 1.08, z: 32, isCap: false, isBack: false },
+    { x: 72, bottom: 8, scale: 1.08, z: 32, isCap: false, isBack: false },
+    { x: 13, bottom: 11, scale: 0.98, z: 26, isCap: false, isBack: false },
+    { x: 87, bottom: 11, scale: 0.98, z: 26, isCap: false, isBack: false }
+  ];
+  const backPresets = [
+    { x: 39, bottom: 20, scale: 0.88, z: 18 },
+    { x: 61, bottom: 20, scale: 0.88, z: 18 },
+    { x: 20, bottom: 22, scale: 0.84, z: 15 },
+    { x: 80, bottom: 22, scale: 0.84, z: 15 },
+    { x: 50, bottom: 24, scale: 0.82, z: 12 },
+    { x: 31, bottom: 24, scale: 0.80, z: 10 },
+    { x: 69, bottom: 24, scale: 0.80, z: 10 }
+  ];
+  const frontLimit = total >= 6 ? 5 : Math.min(3, total);
+  const placements = [];
+  list.forEach((m, idx) => {
+    if (idx < frontLimit) {
+      placements.push({ m, ...frontPresets[idx] });
+    } else {
+      const bIdx = idx - frontLimit;
+      const bp = backPresets[bIdx] || {
+        x: 16 + ((bIdx * 17) % 68),
+        bottom: 24,
+        scale: 0.78,
+        z: 8
+      };
+      placements.push({ m, ...bp, isCap: false, isBack: true });
+    }
+  });
+  return placements.sort((a, b) => a.z - b.z);
+}
+
+function hydrateGroupStageSprites(container) {
+  container.querySelectorAll('.group-stage-sprite').forEach((imgEl) => {
+    const raw = imgEl.getAttribute('src');
+    if (!raw) return;
+    getTrimmedSpriteUrl(raw).then((trimmed) => {
+      if (trimmed && trimmed !== raw && imgEl.isConnected) {
+        imgEl.src = trimmed;
+      }
+    });
+  });
+}
+
 function renderCrewGroupStageHtml(allCrew) {
   if (!allCrew || allCrew.length === 0) return '';
-  const captain = allCrew[0];
-  const others = allCrew.slice(1);
-  const leftCount = Math.floor(others.length / 2);
-  const leftSide = others.slice(0, leftCount).reverse();
-  const rightSide = others.slice(leftCount);
-  const ordered = [
-    ...leftSide.map((m, i) => ({ m, depth: leftSide.length - i, isCap: false })),
-    { m: captain, depth: 0, isCap: true },
-    ...rightSide.map((m, i) => ({ m, depth: i + 1, isCap: false }))
-  ];
+  const placements = computePerspectiveCrewSlots(allCrew);
 
-  const spritesHtml = ordered.map(({ m, depth, isCap }) => {
+  const spritesHtml = placements.map(({ m, x, bottom, scale, z, isCap, isBack }) => {
     const tpl = CREW_POOL[m.charId];
-    const zIndex = 20 - depth;
-    const scale = isCap ? 1.06 : Math.max(0.78, 0.96 - depth * 0.05);
     return `
-      <div class="group-stage-slot ${isCap ? 'is-captain' : ''}" style="z-index:${zIndex};transform:scale(${scale});" title="${esc(tpl?.name || m.charId)}">
+      <div class="group-stage-slot ${isCap ? 'is-captain' : ''} ${isBack ? 'is-backrow' : ''}" style="left:${x}%;bottom:${bottom}%;z-index:${z};--slot-scale:${scale};" title="${esc(tpl?.name || m.charId)}">
         <img class="group-stage-sprite" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
       </div>
     `;
   }).join('');
 
   return `
-    <section class="crew-group-stage pixel-panel" style="background-image: linear-gradient(rgba(8,18,32,0.22), rgba(8,18,32,0.82)), url('${esc(PIXEL_MAPS.oceanBg)}');">
+    <section class="crew-group-stage pixel-panel" style="background-image: linear-gradient(rgba(8,18,32,0.18), rgba(8,18,32,0.78)), url('${esc(PIXEL_MAPS.oceanBg)}');">
       <div class="group-stage-badge">Bando Completo: ${allCrew.length} ${allCrew.length === 1 ? 'Pirata' : 'Piratas'}</div>
       <div class="group-stage-row">${spritesHtml}</div>
     </section>
@@ -542,6 +582,7 @@ function renderCampaignVictoryView(container, run) {
   `;
 
   bindExportRunButton(container, run);
+  hydrateGroupStageSprites(container);
 
   container.querySelector('[data-campaign-restart]')?.addEventListener('click', () => {
     playClick();
@@ -595,6 +636,7 @@ function renderRunDefeatView(container, run) {
   `;
 
   bindExportRunButton(container, run);
+  hydrateGroupStageSprites(container);
 
   container.querySelector('[data-defeat-home]')?.addEventListener('click', () => {
     playClick();

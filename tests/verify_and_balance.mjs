@@ -35,6 +35,7 @@ import {
   useConsumableOutOfBattle,
   grantXpToCrew,
   awardIslandBounties,
+  awardIslandClearReward,
   awardIslandXpBonus,
   getOwnedFruitIds,
   addFruitToBagUnique,
@@ -131,7 +132,7 @@ function testDataIntegrity() {
     assert.ok(char.baseStats && char.growth, `Stats/growth ausentes em CREW_POOL.${id}`);
     assert.ok(char.basicMove && char.specialMove, `Golpes ausentes em CREW_POOL.${id}`);
     assert.ok(typeof char.boardPassive === 'string' && char.boardPassive.trim().length > 0, `boardPassive ausente em CREW_POOL.${id}`);
-    assert.ok(Array.isArray(char.moveTree) && char.moveTree.length === 4, `moveTree deve ter 4 tiers em CREW_POOL.${id}`);
+    assert.ok(Array.isArray(char.moveTree) && char.moveTree.length === 5, `moveTree deve ter 5 tiers em CREW_POOL.${id}`);
     char.moveTree.forEach((mv, idx) => {
       assert.equal(mv.tier, idx, `moveTree[${idx}].tier invalido em CREW_POOL.${id}`);
       assert.ok(mv.name && mv.dmgKind && typeof mv.power === 'number' && mv.target, `moveTree[${idx}] incompleto em CREW_POOL.${id}`);
@@ -156,7 +157,8 @@ function testDataIntegrity() {
   assert.ok(FRUIT_LIST.length >= 12, 'Esperado pelo menos 12 Akuma no Mi');
   for (const [id, fruit] of Object.entries(FRUITS)) {
     assert.equal(fruit.id, id);
-    assert.ok(fruit.passive && fruit.specialMove, `Dados incompletos em FRUITS.${id}`);
+    assert.ok(fruit.passive && fruit.specialMove && fruit.fruitMove, `Dados incompletos em FRUITS.${id}`);
+    assert.ok(fruit.fruitMove.name && fruit.fruitMove.power > 0 && fruit.fruitMove.power < 1.0, `fruitMove invalido em FRUITS.${id}`);
   }
   assert.equal(Object.keys(EQUIPMENTS).length, 17, 'EQUIPMENTS deve conter exatamente 17 equipamentos');
   assert.equal(EQUIPMENTS.manual_haki, undefined, 'Haki do Armamento nao pode ser equipamento');
@@ -226,7 +228,7 @@ function testDataIntegrity() {
     }
   }
 
-  console.log('   OK: 24 personagens (boardPassive + 4 tiers), 17 equipamentos, consumiveis e referencias validados.');
+  console.log('   OK: 24 personagens (boardPassive + 5 tiers), 17 equipamentos, consumiveis, 15 frutas (fruitMove) e referencias validados.');
 }
 
 function testOneFruitRule() {
@@ -528,7 +530,7 @@ function testV2BenchPassives() {
 }
 
 function testV2DojoAndHaki() {
-  console.log('8. Testando Dojo (Evolucao de Golpes 0..3 & Treino de Haki)...');
+  console.log('8. Testando Dojo (Evolucao de Golpes 0..4 & Treino de Haki)...');
 
   const run = createNewRun('zoro', makeRng(901));
   run.berries = 2000;
@@ -536,7 +538,7 @@ function testV2DojoAndHaki() {
   assert.equal(zoro.moveTier, 0);
   assert.equal(getMemberActiveSpecial(zoro).name, CREW_POOL.zoro.moveTree[0].name);
 
-  for (let expectedTier = 1; expectedTier <= 3; expectedTier += 1) {
+  for (let expectedTier = 1; expectedTier <= 4; expectedTier += 1) {
     const upRes = upgradeMemberMove(run, zoro.uid);
     assert.equal(upRes.ok, true, `upgradeMemberMove deveria evoluir para tier ${expectedTier}`);
     assert.equal(zoro.moveTier, expectedTier);
@@ -545,15 +547,15 @@ function testV2DojoAndHaki() {
     assert.equal(activeSp.tier, expectedTier);
   }
   const overUpgrade = upgradeMemberMove(run, zoro.uid);
-  assert.equal(overUpgrade.ok, false, 'Nao deve evoluir alem do tier 3');
+  assert.equal(overUpgrade.ok, false, 'Nao deve evoluir alem do tier 4');
 
-  // Validar que moveTree[3] entra em combate e e executado com will=100
+  // Validar que moveTree[4] entra em combate e e executado com will=100
   const bMove = createBattleState(run, [{ id: 'morgan', level: 4 }], { rng: () => 0.99 });
-  assert.equal(bMove.allies[0].specialMove.name, CREW_POOL.zoro.moveTree[3].name);
+  assert.equal(bMove.allies[0].specialMove.name, CREW_POOL.zoro.moveTree[4].name);
   bMove.allies[0].will = 100;
   bMove.turnQueue = [bMove.allies[0].uid];
   const stepMove = stepBattle(bMove, { type: 'special' });
-  assert.equal(stepMove.moveName, CREW_POOL.zoro.moveTree[3].name, 'Combate deve usar moveTree[moveTier] no especial');
+  assert.equal(stepMove.moveName, CREW_POOL.zoro.moveTree[4].name, 'Combate deve usar moveTree[moveTier] no especial');
 
   // Validar learnHaki('armament') perfurando Mera Mera Logia
   const runHaki = createNewRun('zoro', makeRng(902));
@@ -570,7 +572,7 @@ function testV2DojoAndHaki() {
   assert.equal(hitLogia.logiaImmune, false, 'Haki do Armamento treinado no Dojo deve perfurar Logia');
   assert.ok(hitLogia.damage > 0, 'Haki do Armamento deve causar dano real na Mera Mera');
 
-  console.log(`   OK: moveTree[0..3] (${CREW_POOL.zoro.moveTree[3].name}) e Haki Dojo perfurando Logia validados.`);
+  console.log(`   OK: moveTree[0..4] (${CREW_POOL.zoro.moveTree[4].name}) e Haki Dojo perfurando Logia validados.`);
 }
 
 function testUiHelpers() {
@@ -611,15 +613,18 @@ function testUiHelpers() {
     assert.ok(html.includes('<svg') && html.includes('viewBox="0 0 24 24"'), `Sprite de mapa invalido para ${nodeKind}`);
   }
 
-  const seenEventSvgs = new Set();
+  const seenEventImgs = new Set();
   for (const ev of EVENTS) {
     const html = eventSceneHtml(ev.id, ev.title);
-    assert.ok(html.includes('<svg') && html.includes('event-scene-svg'), `Diorama de evento invalido para ${ev.id}`);
-    seenEventSvgs.add(html);
+    assert.ok(
+      html.includes('<img') && html.includes('event-scene-img') && html.includes('assets/events/event_'),
+      `Ilustracao de evento invalida para ${ev.id}`
+    );
+    seenEventImgs.add(html);
   }
-  assert.equal(seenEventSvgs.size, EVENTS.length, 'Cada evento ? deve ter um diorama unico');
+  assert.equal(seenEventImgs.size, EVENTS.length, 'Cada evento ? deve ter uma arte exclusiva');
 
-  console.log(`   OK: itemIconHtml, roleIconHtml, mapSpriteSvg e ${EVENTS.length} dioramas exclusivos validados.`);
+  console.log(`   OK: itemIconHtml, roleIconHtml, mapSpriteSvg e ${EVENTS.length} artes de eventos exclusivas validadas.`);
 }
 
 function testMapGeneration() {
@@ -1112,7 +1117,7 @@ function simulateSingleRun(starterId, seed) {
     if (nextNode.type === 'boss') {
       clearedIsland[islandIdx] = true;
       awardIslandBounties(run, islandIdx);
-      awardIslandXpBonus(run, islandIdx);
+      awardIslandClearReward(run, islandIdx);
       const adv = advanceToNextIsland(run, rng);
       if (adv.victory) {
         break;
@@ -1321,12 +1326,13 @@ function testV3Features() {
   assert.ok(bAuto2.autoTriggersFired.includes('Bala de Canhão'), 'Bala de Canhao deve disparar automaticamente em lutas >= 3 inimigos');
   assert.ok(bAuto2.allies[0].damageDealt > 0, 'Deve contabilizar dano individual no pirata');
 
-  // 8) awardIslandXpBonus nao duplica
-  const xp1 = awardIslandXpBonus(run, 0);
-  assert.equal(xp1.alreadyAwarded, false);
-  assert.ok(xp1.xpGained > 0);
-  const xp2 = awardIslandXpBonus(run, 0);
-  assert.equal(xp2.alreadyAwarded, true);
+  // 8) awardIslandClearReward nao da XP duplo e entrega item unico sem duplicar
+  const rew1 = awardIslandClearReward(run, 0);
+  assert.equal(rew1.alreadyAwarded, false);
+  assert.equal(rew1.xpGained, 0, 'Vitoria de ilha nao deve conceder XP duplo');
+  assert.ok(rew1.itemId && (run.bag.consumables[rew1.itemId] || 0) >= 1, 'Vitoria de ilha deve conceder item');
+  const rew2 = awardIslandClearReward(run, 0);
+  assert.equal(rew2.alreadyAwarded, true);
 
   console.log('   OK: Recursos V3/V4 validados com sucesso.');
 }
@@ -1434,6 +1440,78 @@ function testBacklineFormation() {
   console.log('   OK: Formacao 3 Frente / 2 Retaguarda validada.');
 }
 
+function testBenchHalfXpAndThirdAttack() {
+  console.log('10d. Testando 50% XP na reserva, 3o ataque de Akuma no Mi e AoE de chefes...');
+
+  // 1) Reserva no navio recebe exatamente 50% de XP
+  const runXp = createNewRun('luffy', makeRng(9700));
+  recruitCharacter(runXp, 'zoro', 1);
+  recruitCharacter(runXp, 'sanji', 1);
+  recruitCharacter(runXp, 'usopp', 1);
+  recruitCharacter(runXp, 'nami', 1);
+  recruitCharacter(runXp, 'coby', 1); // 6o membro vai para bench
+  assert.equal(runXp.bench.length, 1);
+  const xpEvents = grantXpToCrew(runXp, 40, { skipBench: false });
+  const frontEv = xpEvents.find((e) => !e.isBench);
+  const benchEv = xpEvents.find((e) => e.isBench);
+  assert.ok(frontEv && benchEv, 'Deve retornar eventos de XP para frente e reserva');
+  assert.equal(frontEv.xpGained, 40);
+  assert.equal(benchEv.xpGained, 20, 'Reserva deve receber 50% do XP');
+
+  // 2) Personagem na linha de frente com fruta alterna entre Ataque Basico e fruitMove; 3o ataque multi-alvo atinge 2 inimigos
+  const runFruit = createNewRun('luffy', makeRng(9710)); // luffy tem gomu_gomu
+  recruitCharacter(runFruit, 'zoro', 2);
+  const zoroMember = runFruit.crew.find((m) => m.charId === 'zoro');
+  runFruit.bag.fruits.push('hana_hana'); // hana_hana: target 'two', ranged: true
+  const eatHana = eatDevilFruit(runFruit, zoroMember.uid, 'hana_hana');
+  assert.equal(eatHana.ok, true, 'Zoro deve poder comer hana_hana');
+  const bFruit = createBattleState(
+    runFruit,
+    [
+      { id: 'marine_fist', level: 5 },
+      { id: 'marine_sword', level: 5 },
+      { id: 'marine_gun', level: 5 }
+    ],
+    { tier: 'common', islandIndex: 2, rng: makeRng(9711) }
+  );
+  const zoroUnit = bFruit.allies.find((a) => a.charId === 'zoro');
+  const luffyUnit = bFruit.allies.find((a) => a.charId === 'luffy');
+  assert.ok(luffyUnit.fruitMove && zoroUnit.fruitMove, 'Unidades com fruta devem carregar fruitMove');
+
+  // Turno 1 de luffy (basico), Turno 2 de luffy (fruitMove)
+  luffyUnit.will = 0;
+  bFruit.turnQueue = [luffyUnit.uid];
+  const turn1 = stepBattle(bFruit);
+  assert.equal(turn1.moveName, luffyUnit.basicMove.name, '1o turno nao-especial usa golpe basico');
+
+  luffyUnit.will = 0;
+  bFruit.turnQueue = [luffyUnit.uid];
+  const turn2 = stepBattle(bFruit);
+  assert.equal(turn2.moveName, luffyUnit.fruitMove.name, '2o turno nao-especial alterna para ataque da Akuma no Mi');
+
+  // Garante pelo menos 2 inimigos vivos para validar multi-alvo de hana_hana
+  bFruit.enemies.forEach((e) => { e.hp = e.maxHp; });
+  zoroUnit.will = 0;
+  zoroUnit.basicTurnCount = 1; // proximo turno dispara fruitMove
+  bFruit.turnQueue = [zoroUnit.uid];
+  const zoroFruitTurn = stepBattle(bFruit);
+  assert.equal(zoroFruitTurn.moveName, zoroUnit.fruitMove.name);
+  assert.equal(zoroFruitTurn.hits.length, 2, 'hana_hana fruitMove deve atingir 2 inimigos');
+
+  // 3) Boss nao-frutado possui areaMove e pode atacar em area
+  assert.ok(ENEMY_POOL.arlong.areaMove && ENEMY_POOL.arlong.areaMove.target === 'all', 'Arlong deve possuir areaMove');
+  const bBoss = createBattleState(runFruit, ['arlong'], { tier: 'boss', islandIndex: 4, rng: makeRng(9715) });
+  const arlongBoss = bBoss.enemies[0];
+  arlongBoss.will = 0;
+  arlongBoss.basicTurnCount = 1;
+  bBoss.turnQueue = [arlongBoss.uid];
+  const bossStep = stepBattle(bBoss);
+  assert.equal(bossStep.moveName, ENEMY_POOL.arlong.areaMove.name, 'Boss deve executar seu golpe em area');
+  assert.ok(bossStep.hits.length >= 2, 'Ataque em area do boss deve atingir multiplos aliados');
+
+  console.log('   OK: 50% XP reserva, fruitMove alternado + AoE e areaMove de chefe validados.');
+}
+
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
@@ -1446,4 +1524,5 @@ testUiHelpers();
 testMapGeneration();
 testV3Features();
 testBacklineFormation();
+testBenchHalfXpAndThirdAttack();
 runStatisticalSimulation();

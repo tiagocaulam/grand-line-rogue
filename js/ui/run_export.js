@@ -50,7 +50,51 @@ function drawCoverImage(ctx, img, x, y, w, h) {
   ctx.drawImage(img, dx, dy, dw, dh);
 }
 
+function trimImageToCanvas(img) {
+  if (!img || typeof document === 'undefined') return img;
+  try {
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) return img;
+    const tmp = document.createElement('canvas');
+    tmp.width = natW;
+    tmp.height = natH;
+    const tctx = tmp.getContext('2d', { willReadFrequently: true });
+    if (!tctx) return img;
+    tctx.drawImage(img, 0, 0, natW, natH);
+    const data = tctx.getImageData(0, 0, natW, natH).data;
+    let minX = natW;
+    let minY = natH;
+    let maxX = -1;
+    let maxY = -1;
+    for (let y = 0; y < natH; y += 1) {
+      const off = y * natW * 4;
+      for (let x = 0; x < natW; x += 1) {
+        if (data[off + x * 4 + 3] > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX <= minX || maxY <= minY) return img;
+    const outW = maxX - minX + 1;
+    const outH = maxY - minY + 1;
+    const out = document.createElement('canvas');
+    out.width = outW;
+    out.height = outH;
+    const octx = out.getContext('2d');
+    if (!octx) return img;
+    octx.drawImage(tmp, minX, minY, outW, outH, 0, 0, outW, outH);
+    return out;
+  } catch {
+    return img;
+  }
+}
+
 function drawContainBottom(ctx, img, x, y, w, h) {
+  if (!img) return;
   const iw = img.naturalWidth || img.width || 1;
   const ih = img.naturalHeight || img.height || 1;
   const scale = Math.min(w / iw, h / ih);
@@ -85,9 +129,9 @@ export async function exportRunSummaryImage(run) {
     allCrew.map(async (m) => {
       const tpl = CREW_POOL[m.charId];
       const fullImg = await loadImageCors(tpl?.images?.full);
-      if (fullImg) return { member: m, tpl, img: fullImg };
+      if (fullImg) return { member: m, tpl, img: trimImageToCanvas(fullImg) };
       const thumbImg = await loadImageCors(tpl?.images?.thumb);
-      return { member: m, tpl, img: thumbImg };
+      return { member: m, tpl, img: thumbImg ? trimImageToCanvas(thumbImg) : null };
     })
   );
 
@@ -105,7 +149,7 @@ export async function exportRunSummaryImage(run) {
 
   const headerH = 112;
   const stageY = headerH + 14;
-  const stageH = 268;
+  const stageH = 340;
   const statsY = stageY + stageH + 16;
   const statsH = 98;
   const postersY = statsY + statsH + 18;
@@ -171,37 +215,67 @@ export async function exportRunSummaryImage(run) {
   ctx.fillStyle = shade;
   ctx.fillRect(padX, stageY, W - padX * 2, stageH);
 
-  // Organiza integrantes com capitão ao centro à frente e aliados escalonados nas laterais
+  // Formacao em perspectiva 2.5D: fundo mais alto/menor, capitao grande a frente no centro
   const count = memberAssets.length;
   const slots = [];
   if (count > 0) {
     const cap = memberAssets[0];
     const others = memberAssets.slice(1);
-    const leftCount = Math.floor(others.length / 2);
-    const leftSide = others.slice(0, leftCount);
-    const rightSide = others.slice(leftCount);
-
     const centerX = W / 2;
-    const stepX = count <= 3 ? 175 : count <= 5 ? 142 : count <= 7 ? 112 : 84;
-    // Fundos primeiro (laterais mais distantes -> mais perto do centro -> capitão por último na frente)
-    const maxDist = Math.max(leftSide.length, rightSide.length);
-    for (let d = maxDist; d >= 1; d -= 1) {
-      if (leftSide[d - 1]) {
-        slots.push({ asset: leftSide[d - 1], cx: centerX - d * stepX, dist: d, isCap: false });
+    const perPair = 2;
+    const totalRings = Math.max(1, Math.ceil(others.length / perPair));
+
+    for (let ring = totalRings - 1; ring >= 0; ring -= 1) {
+      const leftIdx = ring * 2;
+      const rightIdx = ring * 2 + 1;
+      const depthNorm = (ring + 1) / Math.max(2, totalRings + 0.35);
+      const scaleFactor = Math.max(0.68, 0.92 - ring * 0.085);
+      const bottomOffset = Math.round(14 + (ring + 1) * 26);
+      const spreadX = Math.min(390, 145 + ring * 82) * (1 - depthNorm * 0.14);
+
+      if (others[leftIdx]) {
+        slots.push({
+          asset: others[leftIdx],
+          cx: centerX - spreadX,
+          scaleFactor,
+          bottomOffset,
+          isCap: false
+        });
       }
-      if (rightSide[d - 1]) {
-        slots.push({ asset: rightSide[d - 1], cx: centerX + d * stepX, dist: d, isCap: false });
+      if (others[rightIdx]) {
+        slots.push({
+          asset: others[rightIdx],
+          cx: centerX + spreadX,
+          scaleFactor,
+          bottomOffset,
+          isCap: false
+        });
       }
     }
-    slots.push({ asset: cap, cx: centerX, dist: 0, isCap: true });
+
+    slots.push({
+      asset: cap,
+      cx: centerX,
+      scaleFactor: 1.0,
+      bottomOffset: 8,
+      isCap: true
+    });
   }
 
   for (const slot of slots) {
-    const scaleFactor = slot.isCap ? 1.0 : Math.max(0.74, 0.94 - slot.dist * 0.06);
-    const spriteH = Math.round((stageH - 18) * scaleFactor);
-    const spriteW = Math.round(spriteH * 0.96);
+    const spriteH = Math.round((stageH - 22) * slot.scaleFactor);
+    const spriteW = Math.round(spriteH * 0.94);
     const drawX = Math.round(slot.cx - spriteW / 2);
-    const drawY = stageY + stageH - spriteH - 6;
+    const drawY = stageY + stageH - spriteH - slot.bottomOffset;
+    const footY = drawY + spriteH;
+
+    // Sombra suave no piso do conves para profundidade
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 8, 18, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(slot.cx, footY - 2, Math.round(spriteW * 0.28), Math.round(9 * slot.scaleFactor), 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 
     if (slot.asset.img) {
       drawContainBottom(ctx, slot.asset.img, drawX, drawY, spriteW, spriteH);

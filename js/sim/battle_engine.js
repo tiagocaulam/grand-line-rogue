@@ -120,6 +120,9 @@ function buildCombatantFromAlly(member, synergies, run = null) {
     nullifyEnemyFruit: Boolean(fp.nullifyEnemyFruit),
     damageTakenMult: fp.damageTakenMult || 1.0,
     revivedOnce: false,
+    fruitMove: stats.fruit?.fruitMove ? { ...stats.fruit.fruitMove } : null,
+    areaMove: tpl?.areaMove ? { ...tpl.areaMove } : null,
+    basicTurnCount: 0,
     basicMove: tpl?.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
     specialMove: getMemberActiveSpecial(member),
     images: tpl?.images || null,
@@ -205,6 +208,9 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     nullifyEnemyFruit: Boolean(fp.nullifyEnemyFruit),
     damageTakenMult: fp.damageTakenMult || 1.0,
     revivedOnce: false,
+    fruitMove: stats.fruit?.fruitMove ? { ...stats.fruit.fruitMove } : null,
+    areaMove: tpl.areaMove ? { ...tpl.areaMove } : null,
+    basicTurnCount: 0,
     basicMove: tpl.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
     specialMove: tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' },
     images: tpl.images || null,
@@ -1009,9 +1015,25 @@ export function stepBattle(battle, actionOverride = null) {
     }
   }
 
-  const move = wantsSpecial ? actor.specialMove : actor.basicMove;
+  let move;
+  if (wantsSpecial) {
+    move = actor.specialMove;
+  } else {
+    const basicIsRanged = RANGED_DMG_KINDS.has(actor.basicMove?.dmgKind) || actor.role === 'Atirador';
+    const secondaryMove = actor.fruitMove || actor.areaMove || null;
+    if (actor.row === 'back' && backCap?.kind === 'attack' && !basicIsRanged && actor.fruitMove?.ranged) {
+      move = actor.fruitMove;
+    } else if (secondaryMove && actor.basicTurnCount % 2 === 1) {
+      move = secondaryMove;
+    } else {
+      move = actor.basicMove;
+    }
+    actor.basicTurnCount = (actor.basicTurnCount || 0) + 1;
+  }
   moveName = move.name;
-  dmgKind = wantsSpecial ? (move.dmgKind || dmgKind) : (actor.dmgKind || move.dmgKind || 'impact');
+  dmgKind = wantsSpecial
+    ? (move.dmgKind || dmgKind)
+    : (move !== actor.basicMove ? (move.dmgKind || dmgKind) : (actor.dmgKind || move.dmgKind || 'impact'));
 
   if (wantsSpecial) {
     actor.will = 0;
@@ -1069,6 +1091,27 @@ export function stepBattle(battle, actionOverride = null) {
     }
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total)!`);
+  } else if (move.target === 'two') {
+    const isRangedMove =
+      Boolean(move.ranged) ||
+      RANGED_DMG_KINDS.has(dmgKind) ||
+      getBacklineCapability(actor).kind === 'attack';
+    const frontFoes = aliveFoes.filter((u) => u.row === 'front');
+    const pool = (!isRangedMove && frontFoes.length > 0) ? frontFoes : aliveFoes;
+    const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
+    const first =
+      explicitTarget && explicitTarget.hp > 0 && explicitTarget.side !== actor.side && pool.some((u) => u.uid === explicitTarget.uid)
+        ? explicitTarget
+        : chooseAutoTarget(actor, pool, rng);
+    const second = pool.find((u) => u.uid !== first?.uid) || aliveFoes.find((u) => u.uid !== first?.uid) || null;
+    targets = [first, second].filter(Boolean);
+    const aoeFactor = targets.length > 1 ? 0.90 : 1.0;
+    for (const target of targets) {
+      const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
+      hits.push(hit);
+    }
+    const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
+    battle.log.push(`${actor.shortName} usou ${moveName} em ${targets.length} alvo(s) (${totalDmg} dano total)!`);
   } else {
     const isRangedStrike =
       RANGED_DMG_KINDS.has(dmgKind) ||
@@ -1255,7 +1298,7 @@ export function finalizeBattleToRun(run, battle) {
     }
   }
 
-  const rawXp = battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0);
+  const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * 1.22);
   // Economia mais enxuta (-35% ouro direto) para valorizar a venda na Taverna
   const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.65);
   const bountyGained = 0;

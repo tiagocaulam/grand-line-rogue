@@ -13,12 +13,13 @@ export const BACK_LINE_SIZE = 2;
 export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark']);
 
 export const MOVE_LEVEL_MILESTONES = [
-  { level: 8, tier: 1 },
-  { level: 15, tier: 2 },
-  { level: 22, tier: 3 }
+  { level: 7, tier: 1 },
+  { level: 13, tier: 2 },
+  { level: 20, tier: 3 },
+  { level: 28, tier: 4 }
 ];
 
-const MOVE_TIER_COSTS = [180, 340, 560];
+const MOVE_TIER_COSTS = [180, 340, 560, 820];
 const HAKI_COSTS = {
   armament: 300,
   observation: 300
@@ -863,13 +864,18 @@ export function getBacklineCapability(memberOrUnit) {
   if (
     role === 'atirador' ||
     RANGED_DMG_KINDS.has(basicKind) ||
-    Boolean(fruit?.rangedBackline) ||
+    Boolean(fruit?.rangedBackline || fruit?.fruitMove?.ranged) ||
     RANGED_DMG_KINDS.has(equip?.dmgKind)
   ) {
+    const usesFruitRange = Boolean(fruit?.rangedBackline || fruit?.fruitMove?.ranged) && role !== 'atirador' && !RANGED_DMG_KINDS.has(basicKind);
     return {
       kind: 'attack',
-      label: 'ATACA',
-      detail: fruit?.rangedBackline ? 'Ataca da retaguarda (Akuma no Mi)' : 'Ataca da retaguarda (Alcance)'
+      label: usesFruitRange ? 'ATAQUE FRUTA' : 'ATACA',
+      detail: usesFruitRange && fruit?.fruitMove?.name
+        ? `Ataca da retaguarda usando ${fruit.fruitMove.name}`
+        : usesFruitRange
+          ? 'Ataca da retaguarda (Akuma no Mi)'
+          : 'Ataca da retaguarda (Alcance)'
     };
   }
   if (role === 'navegador') {
@@ -1136,24 +1142,46 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
   return { ok: true, healed, doctorBonus: synergies.doctor, upgradedMove, learnedHaki };
 }
 
-export function awardIslandXpBonus(run, islandIndex = run?.islandIndex || 0) {
-  if (!run) return { type: 'island_xp', xpGained: 0, levelUps: [], alreadyAwarded: true };
+const ISLAND_CLEAR_ITEMS = [
+  'elixir_reanimacao',
+  'pergaminho_tecnica',
+  'saque_binks',
+  'pergaminho_tecnica',
+  'manual_armamento',
+  'pergaminho_tecnica',
+  'manual_observacao',
+  'pergaminho_tecnica',
+  'elixir_reanimacao',
+  'pergaminho_tecnica'
+];
+
+export function awardIslandClearReward(run, islandIndex = run?.islandIndex || 0) {
+  if (!run) return { type: 'island_item', itemId: 'elixir_reanimacao', xpGained: 0, levelUps: [], alreadyAwarded: true };
   if (!run.islandBonusClaimed || typeof run.islandBonusClaimed !== 'object') {
     run.islandBonusClaimed = {};
   }
   const key = String(islandIndex);
-  if (run.islandBonusClaimed[key]?.type === 'island_xp') {
+  if (run.islandBonusClaimed[key]?.type === 'island_item') {
     return { ...run.islandBonusClaimed[key], alreadyAwarded: true };
   }
-  const bonusXp = 120 + islandIndex * 90;
-  const levelUps = grantXpToCrew(run, bonusXp);
+  if (!run.bag) run.bag = { fruits: [], equips: [], consumables: {} };
+  if (!run.bag.consumables || typeof run.bag.consumables !== 'object') {
+    run.bag.consumables = {};
+  }
+  const itemId = ISLAND_CLEAR_ITEMS[islandIndex % ISLAND_CLEAR_ITEMS.length] || 'elixir_reanimacao';
+  run.bag.consumables[itemId] = (run.bag.consumables[itemId] || 0) + 1;
   const record = {
-    type: 'island_xp',
-    xpGained: bonusXp,
-    levelUps
+    type: 'island_item',
+    itemId,
+    xpGained: 0,
+    levelUps: []
   };
   run.islandBonusClaimed[key] = record;
   return { ...record, alreadyAwarded: false };
+}
+
+export function awardIslandXpBonus(run, islandIndex = run?.islandIndex || 0) {
+  return awardIslandClearReward(run, islandIndex);
 }
 
 export function grantXpToCrew(run, totalXp) {
@@ -1163,7 +1191,7 @@ export function grantXpToCrew(run, totalXp) {
 
   const synergies = computeCrewSynergies(run.crew, run.bench);
 
-  const applyToMember = (member, xpAmount) => {
+  const applyToMember = (member, xpAmount, isBench = false) => {
     if (xpAmount <= 0) return;
     const tpl = CREW_POOL[member.charId];
     const oldLevel = member.level;
@@ -1205,16 +1233,17 @@ export function grantXpToCrew(run, totalXp) {
       oldLevel,
       newLevel: member.level,
       xpGained: xpAmount,
+      isBench,
       unlockedMoveName
     });
   };
 
   for (const member of run.crew || []) {
-    applyToMember(member, baseXp);
+    applyToMember(member, baseXp, false);
   }
-  const benchXp = Math.round(baseXp * 0.5);
+  const benchXp = baseXp > 0 ? Math.max(1, Math.floor(baseXp * 0.5)) : 0;
   for (const member of run.bench || []) {
-    applyToMember(member, benchXp);
+    applyToMember(member, benchXp, true);
   }
 
   return events;

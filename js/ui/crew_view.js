@@ -160,27 +160,34 @@ export function renderCrewView(container, run, state, actions) {
         </p>
 
         <section class="crew-section">
-          <div class="section-heading-row">
-            <h2 class="section-title">Linha de Frente (${frontCrew.length}/${FRONT_LINE_SIZE})</h2>
-          </div>
-          <p class="crew-zone-sub">Protege a retaguarda contra golpes corpo-a-corpo; todas as classes atacam.</p>
-          <div class="crew-slots-grid crew-front-grid" data-drop-zone="front">
-            ${frontTilesHtml}${emptyFrontSlotsHtml}
+          <div class="crew-battle-grid">
+            <div class="crew-grid-col is-back" data-drop-zone="back">
+              <div class="crew-grid-col-head">
+                <h2 class="crew-grid-col-title">Retaguarda (${backCrew.length}/${BACK_LINE_SIZE})</h2>
+                <span class="crew-grid-col-hint">Alcance · Cura · Buff</span>
+              </div>
+              <div class="crew-slots-grid crew-back-grid" data-drop-zone="back">
+                ${backTilesHtml}${emptyBackSlotsHtml}
+              </div>
+            </div>
+
+            <div class="crew-grid-col is-front" data-drop-zone="front">
+              <div class="crew-grid-col-head">
+                <h2 class="crew-grid-col-title">Linha de Frente (${frontCrew.length}/${FRONT_LINE_SIZE})</h2>
+                <span class="crew-grid-col-hint">Vanguarda · Todos atacam</span>
+              </div>
+              <div class="crew-slots-grid crew-front-grid" data-drop-zone="front">
+                ${frontTilesHtml}${emptyFrontSlotsHtml}
+              </div>
+            </div>
           </div>
         </section>
 
         <section class="crew-section">
           <div class="section-heading-row">
-            <h2 class="section-title">Retaguarda (${backCrew.length}/${BACK_LINE_SIZE})</h2>
+            <h2 class="section-title">Convés / Reserva (${(run.bench || []).length})</h2>
+            <span class="muted-note">50% XP</span>
           </div>
-          <p class="crew-zone-sub">Atiradores e Akuma no Mi de alcance atacam; Médicos curam; Navegador/Cozinheiro dão suporte.</p>
-          <div class="crew-slots-grid crew-back-grid" data-drop-zone="back">
-            ${backTilesHtml}${emptyBackSlotsHtml}
-          </div>
-        </section>
-
-        <section class="crew-section">
-          <h2 class="section-title">Convés / Reserva (${(run.bench || []).length})</h2>
           <div class="crew-slots-grid crew-bench-grid" data-drop-zone="bench">
             ${benchTilesHtml}
           </div>
@@ -935,7 +942,13 @@ export function renderCrewDetailModal(container, run, state, actions) {
   const typeMeta = getTypeMeta(tpl?.type || 'STR');
   const fruit = member.fruitId ? FRUITS[member.fruitId] : null;
   const equip = member.equipId ? EQUIPMENTS[member.equipId] : null;
+  const basicMove = tpl?.basicMove || { name: 'Golpe Básico', dmgKind: tpl?.role === 'Atirador' ? 'RANGED' : 'MELEE', power: 1.0 };
+  const fruitMove = fruit?.fruitMove || null;
   const activeSpecial = getMemberActiveSpecial(member);
+  const fruitTargetLabel = fruitMove
+    ? (fruitMove.target === 'all' ? ', Área' : fruitMove.target === 'two' ? ', 2 alvos' : '')
+    : '';
+  const fruitReachLabel = fruitMove?.ranged ? ', Alcance' : '';
   const hasArm = Boolean(member.haki?.armament);
   const hasObs = Boolean(member.haki?.observation);
   const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : '฿ 0';
@@ -982,12 +995,32 @@ export function renderCrewDetailModal(container, run, state, actions) {
           <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
         </div>
 
-        <div class="crew-special-box">
-          <div class="crew-special-head">
-            <span>Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))}${activeSpecial.aoe ? ', Área' : ''})</span>
-            <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
+        <div class="crew-moves-list">
+          <div class="crew-move-box is-basic">
+            <div class="crew-special-head">
+              <span>1. Básico (${esc(getDmgKindLabel(basicMove.dmgKind))})</span>
+              <span>Poder ${Math.round((basicMove.power || 1.0) * 100)}%</span>
+            </div>
+            <div class="crew-special-name">${esc(basicMove.name)}</div>
           </div>
-          <div class="crew-special-name">${esc(activeSpecial.name)}</div>
+
+          ${fruitMove ? `
+            <div class="crew-move-box is-fruit">
+              <div class="crew-special-head">
+                <span>2. Fruta (${esc(getDmgKindLabel(fruitMove.dmgKind))}${fruitTargetLabel}${fruitReachLabel})</span>
+                <span>Poder ${Math.round((fruitMove.power || 0.72) * 100)}%</span>
+              </div>
+              <div class="crew-special-name">${esc(fruitMove.name)}${fruitMove.status ? ` · Efeito: ${esc(fruitMove.status.id)}` : ''}</div>
+            </div>
+          ` : ''}
+
+          <div class="crew-move-box is-special">
+            <div class="crew-special-head">
+              <span>${fruitMove ? '3.' : '2.'} Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))}${activeSpecial.aoe ? ', Área' : activeSpecial.target === 'two_allies' ? ', 2 aliados' : ''})</span>
+              <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
+            </div>
+            <div class="crew-special-name">${esc(activeSpecial.name)}</div>
+          </div>
         </div>
 
         ${(hasArm || hasObs) ? `

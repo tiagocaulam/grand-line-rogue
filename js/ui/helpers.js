@@ -1,4 +1,4 @@
-import { createFallbackAvatar, FRUIT_IMAGES } from '../data/assets.js';
+import { createFallbackAvatar, FRUIT_IMAGES, EVENT_SCENES } from '../data/assets.js';
 import { itemSpriteSvg, mapNodeSpriteSvg, roleClassIconSvg } from './icons.js';
 import { eventDioramaSvg } from './event_scenes.js';
 import { CREW_POOL } from '../data/characters.js';
@@ -267,7 +267,11 @@ export function attackSpriteSvg(dmgKind, actorType = 'STR', actorRole = '', size
   </svg>`;
 }
 
-export function eventSceneHtml(eventId) {
+export function eventSceneHtml(eventId, title = '') {
+  const src = EVENT_SCENES[eventId];
+  if (src) {
+    return `<img class="event-scene-img" src="${esc(src)}" alt="${esc(title)}" loading="eager" />`;
+  }
   return eventDioramaSvg(eventId);
 }
 

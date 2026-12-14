@@ -652,7 +652,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       const up = ev.newLevel > ev.oldLevel;
       return `
         <div class="result-xp-row ${up ? 'is-level-up' : ''}">
-          <span>${esc(ev.name)}</span>
+          <span>${esc(ev.name)}${ev.isBench ? ' (Convés · 50% XP)' : ''}</span>
           <span>+${ev.xpGained} XP</span>
           <span class="result-lvl-tag">${up ? `SUBIU PARA NV. ${ev.newLevel}!` : `Nv. ${ev.newLevel}`}</span>
           ${ev.unlockedMoveName ? `<span class="result-move-tag">Nova técnica: ${esc(ev.unlockedMoveName)}!</span>` : ''}

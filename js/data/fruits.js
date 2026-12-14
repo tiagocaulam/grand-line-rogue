@@ -19,6 +19,13 @@ export const FRUITS = {
       hpMult: 1.12,
       atkMult: 1.08
     },
+    fruitMove: {
+      name: 'Gomu Gomu no Whip',
+      dmgKind: 'impact',
+      power: 0.72,
+      target: 'two',
+      ranged: true
+    },
     specialMove: {
       name: 'Gomu Gomu no Bazooka',
       power: 1.65,
@@ -41,6 +48,15 @@ export const FRUITS = {
     passive: {
       slashResist: 0.75,
       evasion: 0.12
+    },
+    fruitMove: {
+      name: 'Bara Bara Car',
+      dmgKind: 'impact',
+      power: 0.66,
+      target: 'all',
+      ranged: true,
+      statusEffect: 'slow',
+      statusChance: 0.25
     },
     specialMove: {
       name: 'Bara Bara Festival',
@@ -65,6 +81,15 @@ export const FRUITS = {
       impactResist: 0.25,
       defMult: 1.10
     },
+    fruitMove: {
+      name: 'Deslize Esmagador',
+      dmgKind: 'impact',
+      power: 0.82,
+      target: 'single',
+      ranged: false,
+      statusEffect: 'slow',
+      statusChance: 0.40
+    },
     specialMove: {
       name: 'Sube Sube Spur',
       power: 1.35,
@@ -87,6 +112,15 @@ export const FRUITS = {
     passive: {
       atkMult: 1.15,
       spdMult: 1.08
+    },
+    fruitMove: {
+      name: 'Pressão 1.000 Quilos',
+      dmgKind: 'impact',
+      power: 0.84,
+      target: 'single',
+      ranged: false,
+      statusEffect: 'stun',
+      statusChance: 0.28
     },
     specialMove: {
       name: '10.000 Kilo Guillotine',
@@ -111,6 +145,15 @@ export const FRUITS = {
       splashPct: 0.30,
       atkMult: 1.14,
       impactResist: 0.20
+    },
+    fruitMove: {
+      name: 'Kikku Bomb',
+      dmgKind: 'explosive',
+      power: 0.68,
+      target: 'all',
+      ranged: true,
+      statusEffect: 'burn',
+      statusChance: 0.30
     },
     specialMove: {
       name: 'Nose Fancy Cannon',
@@ -138,6 +181,15 @@ export const FRUITS = {
       wilMult: 1.16,
       spdMult: 1.10
     },
+    fruitMove: {
+      name: 'Tres Fleur',
+      dmgKind: 'impact',
+      power: 0.74,
+      target: 'two',
+      ranged: true,
+      statusEffect: 'slow',
+      statusChance: 0.35
+    },
     specialMove: {
       name: 'Mil Fleur: Gigantesco Mano',
       power: 1.35,
@@ -162,6 +214,15 @@ export const FRUITS = {
     passive: {
       startShieldPct: 0.25,
       defMult: 1.18
+    },
+    fruitMove: {
+      name: 'Candle Lock',
+      dmgKind: 'pierce',
+      power: 0.78,
+      target: 'single',
+      ranged: true,
+      statusEffect: 'slow',
+      statusChance: 0.50
     },
     specialMove: {
       name: 'Doru Doru Arts: Mori',
@@ -188,6 +249,15 @@ export const FRUITS = {
       defMult: 1.12,
       dmgKindOverride: 'slash'
     },
+    fruitMove: {
+      name: 'Spiral Hollow',
+      dmgKind: 'slash',
+      power: 0.78,
+      target: 'two',
+      ranged: false,
+      statusEffect: 'bleed',
+      statusChance: 0.40
+    },
     specialMove: {
       name: 'Spar Claw',
       power: 1.60,
@@ -212,6 +282,15 @@ export const FRUITS = {
       thornsPct: 0.25,
       defMult: 1.12,
       atkMult: 1.08
+    },
+    fruitMove: {
+      name: 'Sea Urchin Stinger',
+      dmgKind: 'pierce',
+      power: 0.72,
+      target: 'all',
+      ranged: false,
+      statusEffect: 'bleed',
+      statusChance: 0.30
     },
     specialMove: {
       name: 'Stinger Hedgehog',
@@ -238,6 +317,15 @@ export const FRUITS = {
       wilMult: 1.20,
       spdMult: 1.10
     },
+    fruitMove: {
+      name: 'Cold Soul Slash',
+      dmgKind: 'slash',
+      power: 0.80,
+      target: 'single',
+      ranged: false,
+      statusEffect: 'chill',
+      statusChance: 0.45
+    },
     specialMove: {
       name: 'Hanauta Sancho: Yahazu Giri',
       power: 1.50,
@@ -263,6 +351,15 @@ export const FRUITS = {
       logiaDodge: 0.45,
       atkMult: 1.25,
       dmgKindOverride: 'fire'
+    },
+    fruitMove: {
+      name: 'Higan (Pistola de Fogo)',
+      dmgKind: 'fire',
+      power: 0.74,
+      target: 'two',
+      ranged: true,
+      statusEffect: 'burn',
+      statusChance: 0.45
     },
     specialMove: {
       name: 'Hiken (Punho de Fogo)',
@@ -291,6 +388,15 @@ export const FRUITS = {
       atkMult: 1.32,
       wilMult: 1.25
     },
+    fruitMove: {
+      name: 'Black Hole',
+      dmgKind: 'dark',
+      power: 0.68,
+      target: 'all',
+      ranged: true,
+      statusEffect: 'slow',
+      statusChance: 0.40
+    },
     specialMove: {
       name: 'Kurouzu (Vórtice Negro)',
       power: 1.85,
@@ -317,6 +423,15 @@ export const FRUITS = {
       hpMult: 1.15,
       regenPct: 0.08
     },
+    fruitMove: {
+      name: 'Arm Point: Roseo',
+      dmgKind: 'impact',
+      power: 0.85,
+      target: 'single',
+      ranged: false,
+      statusEffect: 'stun',
+      statusChance: 0.22
+    },
     specialMove: {
       name: 'Kokutei Roseo',
       power: 1.55,
@@ -341,6 +456,15 @@ export const FRUITS = {
       atkMult: 1.28,
       defMult: 1.30,
       impactResist: 0.35
+    },
+    fruitMove: {
+      name: 'Kaifu (Lâminas de Vento)',
+      dmgKind: 'slash',
+      power: 0.70,
+      target: 'all',
+      ranged: true,
+      statusEffect: 'bleed',
+      statusChance: 0.35
     },
     specialMove: {
       name: 'Bolo Breath',
@@ -367,6 +491,15 @@ export const FRUITS = {
       logiaDodge: 0.35,
       defMult: 1.15,
       evasion: 0.10
+    },
+    fruitMove: {
+      name: 'White Snake',
+      dmgKind: 'impact',
+      power: 0.74,
+      target: 'two',
+      ranged: true,
+      statusEffect: 'slow',
+      statusChance: 0.45
     },
     specialMove: {
       name: 'White Blow',

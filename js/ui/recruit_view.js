@@ -6,27 +6,16 @@ import {
   getTypeMeta,
   getDmgKindLabel,
   getPortraitAttrs,
-  iconSvg
+  iconSvg,
+  roleIconHtml
 } from './helpers.js';
+import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './sprite_trim.js';
 
 function getRecruitLevel(run) {
   const all = [...(run.crew || []), ...(run.bench || [])];
   if (all.length === 0) return 1;
   const avg = all.reduce((sum, m) => sum + (m.level || 1), 0) / all.length;
   return Math.max(1, Math.round(avg));
-}
-
-function buildStatBar(label, val, maxRef) {
-  const pct = Math.max(8, Math.min(100, Math.round((val / maxRef) * 100)));
-  return `
-    <div class="stat-bar-row">
-      <span class="stat-bar-label">${esc(label)}</span>
-      <div class="stat-bar-track">
-        <div class="stat-bar-fill" style="width:${pct}%"></div>
-      </div>
-      <span class="stat-bar-val">${val}</span>
-    </div>
-  `;
 }
 
 export function renderRecruitView(container, run, node, actions) {
@@ -49,62 +38,64 @@ export function renderRecruitView(container, run, node, actions) {
     const stats = computeCharacterStats(previewMember, run.crew, run.bench);
     const typeMeta = getTypeMeta(tpl.type);
     const nativeFruit = tpl.nativeFruitId ? FRUITS[tpl.nativeFruitId] : null;
+    const basicMove = tpl.basicMove || { name: 'Golpe Básico', dmgKind: tpl.role === 'Atirador' ? 'RANGED' : 'MELEE', power: 1.0 };
+    const fruitMove = nativeFruit?.fruitMove || null;
     const special = tpl.moveTree?.[0] || tpl.specialMove;
     const boardPassive = tpl.boardPassive || '';
+    const heroSpriteUrl = getUnitBattleSpriteUrl(tpl);
 
     return `
       <article class="recruit-card pixel-panel">
-        <div class="recruit-card-top">
-          <div class="recruit-portrait-wrap">
-            <img class="recruit-portrait" ${getPortraitAttrs(tpl.images?.full || tpl.images?.thumb, tpl.shortName, tpl.type)} alt="${esc(tpl.name)}" />
+        <div class="recruit-hero-stage" style="--type-accent:${esc(typeMeta.color)};--type-bg:${esc(typeMeta.bg)}">
+          <div class="recruit-hero-top-pills">
+            <span class="recruit-lvl">Nv. ${recruitLevel}</span>
+            <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
           </div>
-          <div class="recruit-identity">
-            <h2 class="recruit-name">${esc(tpl.name)}</h2>
-            <div class="recruit-meta-row">
-              <span class="recruit-lvl">Nv. ${recruitLevel}</span>
-              <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
-              <span class="role-pill">${esc(tpl.role)}</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="recruit-hp-block">
-          <div class="recruit-hp-head">
-            <span>HP Máximo</span>
-            <span>${stats.maxHp}/${stats.maxHp}</span>
-          </div>
-          <div class="hp-bar-track">
-            <div class="hp-bar-fill hp-high" style="width:100%"></div>
+          <img
+            class="recruit-hero-sprite"
+            data-recruit-sprite="${esc(heroSpriteUrl)}"
+            ${getPortraitAttrs(heroSpriteUrl, tpl.shortName, tpl.type)}
+            alt="${esc(tpl.name)}"
+          />
+          <div class="recruit-hero-role-badge">
+            ${roleIconHtml(tpl.role, 16)}
+            <span>${esc(tpl.role)}</span>
           </div>
         </div>
 
-        <div class="recruit-stats-list">
-          ${buildStatBar('ATQ', stats.atk, 42)}
-          ${buildStatBar('VEL', stats.spd, 35)}
-          ${buildStatBar('HP', stats.maxHp, 160)}
-          ${buildStatBar('DEF', stats.def, 32)}
-          ${buildStatBar('VON', stats.wil, 36)}
-        </div>
-
-        <div class="recruit-move-box">
-          <div class="recruit-move-head">
-            <span class="recruit-move-label">Técnica Inicial</span>
-            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}</span>
+        <div class="recruit-identity-header">
+          <h2 class="recruit-name">${esc(tpl.name)}</h2>
+          <div class="recruit-fruit-tag ${nativeFruit ? 'has-fruit' : 'free-slot'}">
+            ${iconSvg('fruit', 14)}
+            <span>${nativeFruit ? `Nativa: ${esc(nativeFruit.name)}` : 'Slot Akuma no Mi Livre'}</span>
           </div>
-          <div class="recruit-move-name">${esc(special.name)}</div>
-          <div class="recruit-move-power">Poder ${Math.round((special.power || 1.5) * 100)}%</div>
         </div>
 
         ${boardPassive ? `
           <div class="recruit-passive-box">
-            <span class="recruit-passive-label">No Navio (até na reserva):</span>
+            <span class="recruit-passive-label">Passiva no Navio (até na reserva):</span>
             <span class="recruit-passive-text">${esc(boardPassive)}</span>
           </div>
         ` : ''}
 
-        <div class="recruit-fruit-tag ${nativeFruit ? 'has-fruit' : 'free-slot'}">
-          ${iconSvg('fruit', 15)}
-          <span>${nativeFruit ? `Nativa: ${esc(nativeFruit.name)}` : 'Slot Akuma no Mi Livre'}</span>
+        <div class="recruit-move-box">
+          <div class="recruit-move-head">
+            <span class="recruit-move-label">Golpe Especial</span>
+            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · ${Math.round((special.power || 1.5) * 100)}%</span>
+          </div>
+          <div class="recruit-move-name">${esc(special.name)}</div>
+          <div class="recruit-move-sub">
+            <span>Básico: <strong>${esc(basicMove.name)}</strong> (${esc(getDmgKindLabel(basicMove.dmgKind))})</span>
+            ${fruitMove ? `<span>Fruta: <strong>${esc(fruitMove.name)}</strong> (${fruitMove.target === 'all' ? 'Área' : fruitMove.target === 'two' ? '2 alvos' : 'Alcance'})</span>` : ''}
+          </div>
+        </div>
+
+        <div class="recruit-stats-compact" aria-label="Atributos secundários">
+          <div class="recruit-stat-chip"><span>HP</span><strong>${stats.maxHp}</strong></div>
+          <div class="recruit-stat-chip"><span>ATQ</span><strong>${stats.atk}</strong></div>
+          <div class="recruit-stat-chip"><span>DEF</span><strong>${stats.def}</strong></div>
+          <div class="recruit-stat-chip"><span>VEL</span><strong>${stats.spd}</strong></div>
+          <div class="recruit-stat-chip"><span>VON</span><strong>${stats.wil}</strong></div>
         </div>
 
         <button type="button" class="btn btn-gold btn-block" data-recruit-id="${esc(charId)}">
@@ -155,6 +146,16 @@ export function renderRecruitView(container, run, node, actions) {
       </section>
     </div>
   `;
+
+  container.querySelectorAll('[data-recruit-sprite]').forEach((imgEl) => {
+    const rawUrl = imgEl.getAttribute('data-recruit-sprite');
+    if (!rawUrl) return;
+    getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
+      if (trimmedUrl && imgEl.isConnected) {
+        imgEl.src = trimmedUrl;
+      }
+    });
+  });
 
   container.querySelectorAll('[data-recruit-id]').forEach((btn) => {
     btn.addEventListener('click', () => {

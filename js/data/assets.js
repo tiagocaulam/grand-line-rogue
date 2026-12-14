@@ -53,6 +53,21 @@ export const FRUIT_IMAGES = {
   moku_moku: 'assets/icons/moku_moku.png'
 };
 
+export const EVENT_SCENES = {
+  bau_recife: 'assets/events/event_bau_recife.jpg',
+  tesouro_nami: 'assets/events/event_tesouro_nami.jpg',
+  carne_taverna: 'assets/events/event_carne_taverna.jpg',
+  fruta_deriva: 'assets/events/event_fruta_deriva.jpg',
+  emboscada_nezumi: 'assets/events/event_emboscada_nezumi.jpg',
+  treino_espadas: 'assets/events/event_treino_espadas.jpg',
+  mercador_kairoseki: 'assets/events/event_mercador_kairoseki.jpg',
+  cobica_buggy: 'assets/events/event_cobica_buggy.jpg',
+  mapa_grand_line: 'assets/events/event_mapa_grand_line.jpg',
+  saque_binks_fogueira: 'assets/events/event_saque_binks_fogueira.jpg',
+  desafio_tiro_alvo: 'assets/events/event_desafio_tiro_alvo.jpg',
+  santuario_espadachim: 'assets/events/event_santuario_espadachim.jpg'
+};
+
 const TYPE_PALETTES = {
   STR: { bg1: '#5c1414', bg2: '#b83227', accent: '#ffd166', tag: 'STR' },
   DEX: { bg1: '#114426', bg2: '#238a4c', accent: '#b7f4c2', tag: 'DEX' },
