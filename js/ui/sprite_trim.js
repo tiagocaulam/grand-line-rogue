@@ -26,7 +26,7 @@ export function getTrimmedSpriteUrl(url) {
           return;
         }
 
-        const maxDim = 320;
+        const maxDim = 800;
         const scale = Math.min(1, maxDim / Math.max(natW, natH));
         const w = Math.max(1, Math.round(natW * scale));
         const h = Math.max(1, Math.round(natH * scale));

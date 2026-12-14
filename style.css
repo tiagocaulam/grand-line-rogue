@@ -1648,7 +1648,7 @@ button {
   background-size: cover;
   background-position: center bottom;
   background-repeat: no-repeat;
-  image-rendering: pixelated;
+  image-rendering: auto;
   --arena-base-h: clamp(86px, 12.5vw, 132px);
 }
 
@@ -1776,12 +1776,7 @@ button {
   object-fit: contain;
   pointer-events: none;
   image-rendering: auto;
-  filter:
-    drop-shadow(1px 0 0 rgba(10, 16, 28, 0.92))
-    drop-shadow(-1px 0 0 rgba(10, 16, 28, 0.92))
-    drop-shadow(0 1px 0 rgba(10, 16, 28, 0.92))
-    drop-shadow(0 -1px 0 rgba(10, 16, 28, 0.85))
-    drop-shadow(0 4px 6px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.5));
 }
 
 .arena-unit-sprite.is-flipped {
