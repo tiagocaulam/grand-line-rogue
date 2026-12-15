@@ -61,8 +61,15 @@ export function renderShipyardPanel(run, options = {}) {
         <div class="shipyard-visual">
           <div class="shipyard-ocean-stage">
             <div class="ship-wave ship-wave-back" aria-hidden="true"></div>
-            <div class="ship-float-wrap">
-              ${shipPreviewSvg(curSpec.hullTier, ship.figurehead, compact ? 132 : 164)}
+            <div class="ship-float-wrap ship-tier-${curSpec.hullTier}">
+              <img
+                class="ship-preview-img"
+                src="assets/pixel/ship_tier_${curSpec.hullTier}.png"
+                alt="${esc(curSpec.name)}"
+              />
+              <span class="ship-prow-figurehead" title="${esc(`Carranca: ${ship.figurehead}`)}">
+                ${figureheadSvg(ship.figurehead, compact ? 22 : 26)}
+              </span>
             </div>
             <div class="ship-wave ship-wave-front" aria-hidden="true"></div>
           </div>
