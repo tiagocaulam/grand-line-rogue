@@ -80,7 +80,7 @@ export const ISLANDS = {
       ['django', 'blackcat_halberd', 'blackcat_saber', 'blackcat_gun']
     ],
     bossEncounter: ['kuro', 'blackcat_saber', 'blackcat_halberd', 'blackcat_gun'],
-    recruitPoolIds: ['usopp', 'chopper', 'zeff', 'gin', 'alvida_smooth', 'patty', 'carne', 'django_ally', 'mohji_ally', 'cabaji_ally'],
+    recruitPoolIds: ['usopp', 'chopper', 'kaya', 'zeff', 'gin', 'alvida_smooth', 'patty', 'carne', 'django_ally', 'mohji_ally', 'cabaji_ally'],
     shopTier: 3
   },
   baratie: {
@@ -105,7 +105,7 @@ export const ISLANDS = {
       ['gin_enemy', 'krieg_slasher', 'krieg_shooter', 'krieg_striker']
     ],
     bossEncounter: ['don_krieg', 'krieg_fighter', 'krieg_slasher', 'krieg_shooter'],
-    recruitPoolIds: ['sanji', 'zeff', 'patty', 'carne', 'gin', 'pearl_ally', 'usopp', 'chopper', 'tashigi', 'smoker_ally', 'django_ally', 'yosaku', 'johnny'],
+    recruitPoolIds: ['sanji', 'zeff', 'patty', 'carne', 'gin', 'pearl_ally', 'usopp', 'chopper', 'kaya', 'kureha', 'tashigi', 'smoker_ally', 'django_ally', 'yosaku', 'johnny'],
     shopTier: 4
   },
   arlong_park: {
@@ -132,7 +132,7 @@ export const ISLANDS = {
       ['hatchan', 'fishman_sword', 'fishman_karate']
     ],
     bossEncounter: ['arlong', 'fishman_karate', 'fishman_sword', 'fishman_spear', 'fishman_pistol'],
-    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'yosaku', 'johnny'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'kaya', 'kureha', 'zeff', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'cabaji_ally', 'yosaku', 'johnny'],
     shopTier: 5
   },
   loguetown: {
@@ -231,7 +231,7 @@ export const ISLANDS = {
       ['chessmarimo', 'drum_soldier_pistol', 'drum_soldier_cannon']
     ],
     bossEncounter: ['wapol', 'chess', 'drum_soldier_saber', 'drum_soldier_halberd', 'drum_soldier_pistol'],
-    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'patty', 'carne'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'kureha', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'patty', 'carne'],
     shopTier: 9
   },
   alabasta: {
@@ -256,7 +256,7 @@ export const ISLANDS = {
       ['bw_bazooka', 'bw_pistol_alabasta', 'bw_knuckle_alabasta', 'bw_polearm']
     ],
     bossEncounter: ['crocodile', 'miss_all_sunday', 'bw_knuckle_alabasta', 'bw_saber_alabasta', 'bw_pistol_alabasta'],
-    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'cabaji_ally', 'mohji_ally'],
+    recruitPoolIds: ['nami', 'sanji', 'usopp', 'chopper', 'kureha', 'gin', 'tashigi', 'smoker_ally', 'pearl_ally', 'django_ally', 'zeff', 'cabaji_ally', 'mohji_ally'],
     shopTier: 10
   },
   jaya: {

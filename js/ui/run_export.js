@@ -60,7 +60,28 @@ export const CHAR_HEIGHT_SCALE = {
   kizaru_ally: 1.22,
   akainu_ally: 1.23,
   kaido_ally: 1.36,
-  yamato_ally: 1.15
+  yamato_ally: 1.15,
+  // Wave 2 heights
+  kaya: 0.92,
+  kureha: 0.96,
+  bepo: 1.12,
+  mansherry: 0.62,
+  ivankov: 1.22,
+  doc_q: 1.06,
+  hody: 1.18,
+  dragon: 1.12,
+  blackbeard: 1.24,
+  big_mom: 1.38,
+  katakuri: 1.28,
+  sengoku: 1.20,
+  fujitora: 1.16,
+  oden: 1.20,
+  kuma: 1.34,
+  magellan: 1.26,
+  caesar: 1.10,
+  cavendish: 1.02,
+  jozu: 1.24,
+  killer: 1.04
 };
 
 export function getCharHeightScale(charId) {

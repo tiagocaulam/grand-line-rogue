@@ -88,7 +88,7 @@ const LIST = [
   e('bw_billions_pistol', 'Agente Billions Atirador', 'Billions Atirador', 245, 'PSY', 8, 'common', ['Tiro na Neblina', 'pierce'], ['Rajada das Samambaias', 'pierce', 1.46, 'all'], 'Daqui de cima vejo todos vocês!'),
   e('miss_goldenweek', 'Miss Goldenweek', 'Goldenweek', 206, 'PSY', 8, 'elite', ['Pincelada Colorida', 'impact'], ['Colors Trap: Verde Calmante', 'impact', 1.4, 'all', 'sleep', 0.4], 'Hora do chá... e da armadilha de cores.'),
   e('dorry_enemy', 'Dorry, o Ogro Azul (Enfurecido)', 'Dorry', 291, 'STR', 8, 'elite', ['Machado Gigante', 'slash'], ['Golpe do Guerreiro Elbaf', 'slash', 1.68, 'all', 'bleed', 0.35], 'Gegyagyagya! Esta luta de cem anos é sagrada!', 0, { battleScale: 1.48 }),
-  e('mr3', 'Mr. 3, o Homem-Cera', 'Mr. 3', 203, 'INT', 8, 'boss', ['Candle Lock', 'impact', 1.15], ['Candle Champion', 'impact', 1.78, 'all', 'slow', 0.55], 'Hahaha! Meu bolo de cera vai transformar vocês em estátuas!', 24000000, { nativeFruitId: 'doru_doru' }),
+  e('mr3', 'Mr. 3, o Homem-Cera', 'Mr. 3', 203, 'INT', 8, 'boss', ['Candle Lock', 'impact', 1.15], ['Candle Champion', 'impact', 1.78, 'all', 'slow', 0.55], 'Hahaha! Meu bolo de cera vai transformar vocês em estátuas!', 24000000, { nativeFruitId: 'doru_doru', statMult: 1.14 }),
 
   // Ilha 9: Ilha de Drum
   e('drum_soldier_saber', 'Soldado Espadachim de Wapol', 'Soldado Sabre', 180, 'DEX', 9, 'common', ['Corte na Neve', 'slash'], ['Avalanche de Lâminas', 'slash', 1.58, 'single', 'bleed'], 'O Rei Wapol voltou para retomar o trono!'),
@@ -108,7 +108,7 @@ const LIST = [
   e('bw_polearm', 'Lanceiro da Baroque Works', 'Lanceiro BW', 239, 'QCK', 10, 'common', ['Estocada de Lança', 'pierce'], ['Redemoinho de Lanças', 'slash', 1.46, 'all'], 'Pelo Chefe!'),
   e('mr2', 'Mr. 2 Bon Clay', 'Bon Clay', 208, 'QCK', 10, 'elite', ['Swan Kick', 'impact'], ['Mane Mane Montage', 'impact', 1.7, 'single', 'stun', 0.35], 'Okama Kenpo! A amizade e a luta andam juntas!'),
   e('miss_all_sunday', 'Miss All Sunday', 'Miss All Sunday', 209, 'INT', 10, 'elite', ['Mãos Floridas', 'impact'], ['Clutch', 'impact', 1.58, 'all', 'stun', 0.3], 'Que tolice... vocês não sabem contra quem lutam.', 79000000, { nativeFruitId: 'hana_hana' }),
-  e('crocodile', 'Sir Crocodile, Mr. 0', 'Crocodile', 383, 'INT', 10, 'boss', ['Sables', 'slash', 1.18], ['Desert Spada: Ground Death', 'slash', 1.90, 'all', 'bleed', 0.55], 'Este país será a minha Utopia. Sonhos são para os fracos.', 81000000, { battleScale: 1.28, areaMove: { name: 'Tempestade Sables', dmgKind: 'slash', power: 0.86, target: 'all', statusEffect: 'slow', statusChance: 0.40 } }),
+  e('crocodile', 'Sir Crocodile, Mr. 0', 'Crocodile', 383, 'INT', 10, 'boss', ['Sables', 'slash', 1.18], ['Desert Spada: Ground Death', 'slash', 1.90, 'all', 'bleed', 0.55], 'Este país será a minha Utopia. Sonhos são para os fracos.', 81000000, { battleScale: 1.28, statMult: 1.18, areaMove: { name: 'Tempestade Sables', dmgKind: 'slash', power: 0.86, target: 'all', statusEffect: 'slow', statusChance: 0.40 } }),
 
   // Ilha 11: Jaya
   e('jaya_brawler', 'Pirata Brigão de Mock Town', 'Brigão Jaya', 618, 'STR', 11, 'common', ['Soco de Taberna', 'impact'], ['Quebra-Garrafas', 'impact', 1.54, 'single', 'stun', 0.25], 'Sonhos? Piratas de verdade só querem ouro!'),
@@ -118,7 +118,7 @@ const LIST = [
   e('masira', 'Masira, o Rei do Resgate', 'Masira', 426, 'STR', 11, 'elite', ['Soco do Macaco Marinho', 'impact'], ['Sopro de Salvamento', 'impact', 1.72, 'single', 'stun', 0.35], 'Uki-ki! Ninguém toca nos tesouros do fundo do mar!', 23000000, { battleScale: 1.24 }),
   e('shoujou', 'Shoujou, o Rei do Sonar', 'Shoujou', 427, 'DEX', 11, 'elite', ['Grito Ultrassônico', 'impact'], ['Rugido Destruidor Havoc', 'impact', 1.58, 'all', 'slow', 0.35], 'Gahahaha! O meu sonar destrói até o casco do navio!', 36000000, { battleScale: 1.26 }),
   e('sarquiss', 'Sarquiss, a Grande Faca', 'Sarquiss', 432, 'QCK', 11, 'elite', ['Kukri Veloz', 'slash'], ['Golpe da Faca Gigante', 'slash', 1.78, 'single', 'bleed', 0.45], 'Parem de rir! A fama da Nova Era pertence a nós!', 38000000),
-  e('bellamy', 'Bellamy, a Hiena', 'Bellamy', 431, 'DEX', 11, 'boss', ['Spring Hopper', 'impact', 1.28], ['Spring Death Knock', 'impact', 2.12, 'all', 'stun', 0.55], 'A era dos sonhos acabou! Só a força importa!', 55000000, { statMult: 1.26, areaMove: { name: 'Spring Snipe', dmgKind: 'impact', power: 0.96, target: 'all', statusEffect: 'slow', statusChance: 0.45 } }),
+  e('bellamy', 'Bellamy, a Hiena', 'Bellamy', 431, 'DEX', 11, 'boss', ['Spring Hopper', 'impact', 1.28], ['Spring Death Knock', 'impact', 2.12, 'all', 'stun', 0.55], 'A era dos sonhos acabou! Só a força importa!', 55000000, { statMult: 1.32, areaMove: { name: 'Spring Snipe', dmgKind: 'impact', power: 0.96, target: 'all', statusEffect: 'slow', statusChance: 0.45 } }),
 
   // Ilha 12: Skypiea
   e('skypiea_guard_red', 'Soldado Divino Rubro', 'Guarda Rubro', 472, 'STR', 12, 'common', ['Lança Flamejante Dial', 'fire'], ['Impacto Escaldante', 'fire', 1.56, 'single', 'burn', 0.30], 'Por ordem do Deus Enel, invasores devem cair!'),
@@ -129,7 +129,7 @@ const LIST = [
   e('gedatsu', 'Gedatsu, Sacerdote do Pântano', 'Gedatsu', 465, 'QCK', 12, 'elite', ['Jet Punch', 'impact'], ['Nuvem do Pântano', 'impact', 1.74, 'single', 'stun', 0.40], 'Ops, esqueci de respirar de novo! Toma o Jet Punch!'),
   e('shura', 'Shura, Sacerdote dos Fios', 'Shura', 464, 'INT', 12, 'elite', ['Lança de Calor', 'fire'], ['Provação dos Fios Ardentes', 'fire', 1.76, 'single', 'burn', 0.45], 'Vocês já caíram na teia invisível da minha provação!'),
   e('ohm', 'Ohm, Sacerdote do Ferro', 'Ohm', 541, 'STR', 12, 'elite', ['Espada de Nuvem Férrea', 'slash'], ['Eisen Whip: Provação do Ferro', 'slash', 1.68, 'all', 'bleed', 0.40], 'Os humanos lutam em vão. A sobrevivência cabe aos fortes.'),
-  e('enel', 'Deus Enel (Kami Eneru)', 'Enel', 546, 'PSY', 12, 'boss', ['Vari: 30 Milhões de Volts', 'electric', 1.18], ['Raigo: El Thor', 'electric', 1.94, 'all', 'stun', 0.50], 'Yahaha! Eu sou o próprio trovão. Um deus não cai para mortais!', 100000000, { areaMove: { name: 'Sango: Descarga Celestial', dmgKind: 'electric', power: 0.84, target: 'all', statusEffect: 'stun', statusChance: 0.30 } }),
+  e('enel', 'Deus Enel (Kami Eneru)', 'Enel', 546, 'PSY', 12, 'boss', ['Vari: 30 Milhões de Volts', 'electric', 1.18], ['Raigo: El Thor', 'electric', 1.94, 'all', 'stun', 0.50], 'Yahaha! Eu sou o próprio trovão. Um deus não cai para mortais!', 100000000, { statMult: 1.18, areaMove: { name: 'Sango: Descarga Celestial', dmgKind: 'electric', power: 0.84, target: 'all', statusEffect: 'stun', statusChance: 0.30 } }),
 
   // Ilha 13: Water 7
   e('w7_axeman', 'Demolidor da Família Franky', 'Machado Franky', 615, 'STR', 13, 'common', ['Machado de Estaleiro', 'slash'], ['Quebra-Casco de Ferro', 'slash', 1.60, 'single', 'bleed'], 'Water 7 tem os melhores carpinteiros... e os piores rivais!'),

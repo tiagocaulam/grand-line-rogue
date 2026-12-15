@@ -13,7 +13,10 @@ import {
   getOwnedFruitIds,
   addFruitToBagUnique,
   getSellPrice,
-  sellBagItem
+  sellBagItem,
+  ensureShipState,
+  getShipRepairCost,
+  repairShipHull
 } from '../core/state.js';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
@@ -118,6 +121,13 @@ export function renderShopView(container, run, node, state, actions) {
         ? 'Desconto de Cozinheiro/Médico aplicado: metade do preço!'
         : 'Cozinheiro ou Médico no bando ativo reduzem o custo do banquete.';
 
+    const ship = ensureShipState(run);
+    const hullHp = Math.round(ship?.hp ?? 100);
+    const hullMax = Math.round(ship?.maxHp ?? 100);
+    const needsHullRepair = hullHp < hullMax;
+    const repairCost = getShipRepairCost(run);
+    const canRepairHull = needsHullRepair && run.berries >= repairCost;
+
     return `
       <div class="tavern-grid">
         <article class="shop-service-card pixel-panel">
@@ -156,6 +166,22 @@ export function renderShopView(container, run, node, state, actions) {
                     : `Pedir Banquete (${formatBerries(banquetPrice)})`}
           </button>
         </article>
+
+        ${needsHullRepair ? `
+          <article class="shop-service-card pixel-panel">
+            <div class="service-icon">${iconSvg('shield', 32)}</div>
+            <h3>Carpintaria do Cais</h3>
+            <p>Casco atual: <strong>${hullHp}/${hullMax} HP</strong>. Repara o navio para evitar naufrágio e perdas no mar.</p>
+            <button
+              type="button"
+              class="btn btn-gold btn-block"
+              data-tavern-repair-hull="1"
+              ${canRepairHull ? '' : 'disabled'}
+            >
+              ${canRepairHull ? `Reparar Casco (${formatBerries(repairCost)})` : `Berries insuficientes (${formatBerries(repairCost)})`}
+            </button>
+          </article>
+        ` : ''}
       </div>
     `;
   }
@@ -381,6 +407,18 @@ export function renderShopView(container, run, node, state, actions) {
     actions.onSave();
     showToast(`Tripulação descansou (+${healed} HP restaurados)!`, 'success');
     actions.onRefresh();
+  });
+
+  container.querySelector('[data-tavern-repair-hull]')?.addEventListener('click', () => {
+    const res = repairShipHull(run);
+    if (res.ok) {
+      playCoin();
+      actions.onSave();
+      showToast(`Casco reparado para ${res.hp}/${res.maxHp} HP!`, 'success');
+      actions.onRefresh();
+    } else {
+      showToast(res.reason, 'error');
+    }
   });
 
   container.querySelector('[data-tavern-banquet]')?.addEventListener('click', () => {

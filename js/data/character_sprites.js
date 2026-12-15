@@ -147,6 +147,16 @@ const NAMED_RECIPES = {
     shoes: '#451a03', weapon: 'pearl_shield'
   },
   pearl: { alias: 'pearl_ally' },
+  kaya: {
+    skin: '#f8d4bc', hair: '#facc15', hairStyle: 'long_blonde',
+    outfit: '#f8fafc', coat: '#bae6fd', pants: '#e0f2fe',
+    shoes: '#92400e', weapon: 'staff'
+  },
+  kureha: {
+    skin: '#f0c4a8', hair: '#cbd5e1', hairStyle: 'ponytail_long',
+    outfit: '#7e22ce', coat: '#be185d', pants: '#3b0764',
+    shoes: '#1c1917', face: 'shades_red', weapon: 'staff_gold'
+  },
 
   // --- Mayhem Iconic Crew & Matching Story Bosses ---
   nico_robin: {
@@ -1071,7 +1081,28 @@ export const PNG_SPRITE_MAP = {
   shura: 'shura',
   gedatsu: 'gedatsu',
   ryuma: 'ryuma',
-  absalom: 'absalom'
+  absalom: 'absalom',
+  // Wave 2: MUGEN/JUS + Generated JUS-style sprites
+  kaya: 'kaya',
+  kureha: 'kureha',
+  bepo: 'bepo',
+  mansherry: 'mansherry',
+  ivankov: 'ivankov',
+  doc_q: 'doc_q',
+  hody: 'hody',
+  dragon: 'dragon',
+  blackbeard: 'blackbeard',
+  big_mom: 'big_mom',
+  katakuri: 'katakuri',
+  sengoku: 'sengoku',
+  fujitora: 'fujitora',
+  oden: 'oden',
+  kuma: 'kuma',
+  magellan: 'magellan',
+  caesar: 'caesar',
+  cavendish: 'cavendish',
+  jozu: 'jozu',
+  killer: 'killer'
 };
 
 export function getCharacterSpriteImages(entry) {

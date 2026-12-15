@@ -686,6 +686,17 @@ export function renderBattleView(container, run, node, battle, actions) {
       : '';
 
     const cookPctVal = Math.round(((result?.cookHealPct ?? computeCrewSynergies(run.crew, run.bench).summary.cookHealPct) || 0.10) * 100);
+    const shipRep = result?.shipReport || null;
+    const shipStatusHtml = shipRep
+      ? (shipRep.shipBroken
+          ? `<div class="ship-breach-alert">
+              <strong>Casco do Navio Quebrou! (-${shipRep.hullDamage} HP · Reparo emergencial para ${shipRep.hullHp}/${shipRep.hullMaxHp} HP)</strong>
+              ${shipRep.losses?.length
+                ? `<ul>${shipRep.losses.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>`
+                : `<p>O casco sofreu ruptura crítica durante o combate!</p>`}
+            </div>`
+          : `<p class="ship-hull-note">Casco do Navio: -${shipRep.hullDamage} HP (Defesa bloqueou ${Math.round((shipRep.mitigationPct || 0) * 100)}%) · ${shipRep.hullHp}/${shipRep.hullMaxHp} HP</p>`)
+      : '';
     const isBoss = node?.type === 'boss';
     const nextBtnLabel = !isVictory
       ? 'Ver Resumo da Viagem'
@@ -715,6 +726,7 @@ export function renderBattleView(container, run, node, battle, actions) {
 
           ${result.cookHealApplied ? `<p class="cook-heal-note">Cozinheiro de Bordo restaurou +${cookPctVal}% de HP da equipe!</p>` : ''}
           ${result.doctorCuredDots ? `<p class="doctor-cure-note">Médico do Bando tratou queimaduras e sangramentos da equipe!</p>` : ''}
+          ${shipStatusHtml}
           ${dropsHtml}
           <div class="result-xp-list">${levelUpHtml}</div>
         ` : `

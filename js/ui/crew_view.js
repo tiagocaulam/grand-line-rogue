@@ -20,6 +20,8 @@ import {
   getShipSpec,
   getShipCapacity,
   getTotalCrewCount,
+  ensureShipState,
+  computeShipDefense,
   getShipStationBonuses,
   assignBenchToStation,
   swapCrewMember,
@@ -128,9 +130,15 @@ export function renderCrewView(container, run, state, actions) {
     const emptyFrontSlotsHtml = Array.from({ length: emptyFrontCount }, () => renderEmptySquare('front', '+ Frente')).join('');
 
     const shipSpec = getShipSpec(run);
+    const shipState = ensureShipState(run);
     const shipCapacity = getShipCapacity(run);
     const totalCrewCount = getTotalCrewCount(run);
     const shipBonuses = getShipStationBonuses(run);
+    const shipDef = computeShipDefense(run);
+    const hullHp = Math.max(0, Math.round(shipState?.hp ?? shipSpec.maxHullHp ?? 100));
+    const hullMax = Math.max(1, Math.round(shipState?.maxHp ?? shipSpec.maxHullHp ?? 100));
+    const hullPct = Math.round((hullHp / hullMax) * 100);
+    const defPct = Math.round((shipDef.mitigationPct || 0) * 100);
     const unlockedStations = shipSpec.stations || [];
     const assignments = run.ship?.assignments || {};
     const assignedUidSet = new Set(unlockedStations.map((stId) => assignments[stId]).filter(Boolean));
@@ -139,6 +147,10 @@ export function renderCrewView(container, run, state, actions) {
     const benchTilesHtml = unassignedBench.length > 0
       ? unassignedBench.map((m) => renderMemberTile(m, 'bench')).join('')
       : `<div class="crew-drop-placeholder" data-drop-zone="bench" data-station-drop="neutral">Solte aqui para deixar no Convés (sem estação)</div>`;
+
+    if (state.selectedCabinBuffId && !unlockedStations.includes(state.selectedCabinBuffId)) {
+      state.selectedCabinBuffId = null;
+    }
 
     const cabinsHtml = unlockedStations.map((stId) => {
       const st = SHIP_STATIONS[stId];
@@ -149,11 +161,22 @@ export function renderCrewView(container, run, state, actions) {
       const memberRole = normR(CREW_POOL[assigned?.charId]?.role);
       const isActiveRole = Boolean(assigned && (st.preferredRoles || []).some((pr) => normR(pr) === memberRole));
       const roleHint = (st.preferredRoles || []).join('/');
+      const buffStateCls = isActiveRole ? 'is-full' : assigned ? 'is-partial' : 'is-empty';
+      const isBuffSelected = state.selectedCabinBuffId === stId;
       return `
         <div class="ship-cabin-card ${assigned ? 'has-member' : ''} ${isActiveRole ? 'is-synergy' : ''}" data-drop-zone="bench" data-station-drop="${esc(stId)}">
           <div class="ship-cabin-head">
             <span class="ship-cabin-name">${synergyIconSvg(st.iconKind, 15)}<span>${esc(st.name)}</span></span>
-            ${isActiveRole ? `<span class="ship-cabin-bonus-tag">${esc(st.shortBonus)}</span>` : `<span class="ship-cabin-req">${esc(roleHint)}</span>`}
+            <button
+              type="button"
+              class="cabin-buff-icon-btn ${buffStateCls} ${isBuffSelected ? 'is-active' : ''}"
+              data-cabin-buff-id="${esc(stId)}"
+              title="Ver buff da cabine ${esc(st.name)}"
+              aria-label="Ver buff da cabine ${esc(st.name)}"
+            >
+              ${synergyIconSvg(st.iconKind, 13)}
+              <span>${isActiveRole ? '100%' : assigned ? '45%' : '?'}</span>
+            </button>
           </div>
           <div class="ship-cabin-slot">
             ${assigned
@@ -164,6 +187,31 @@ export function renderCrewView(container, run, state, actions) {
         </div>
       `;
     }).join('');
+
+    let cabinBuffTooltipHtml = '';
+    if (state.selectedCabinBuffId && SHIP_STATIONS[state.selectedCabinBuffId]) {
+      const st = SHIP_STATIONS[state.selectedCabinBuffId];
+      const assignedUid = assignments[st.id] || null;
+      const assigned = assignedUid ? (run.bench || []).find((m) => m.uid === assignedUid) : null;
+      const assignedTpl = assigned ? CREW_POOL[assigned.charId] : null;
+      const normR = (r) => String(r || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const memberRole = normR(assignedTpl?.role);
+      const isFull = Boolean(assigned && (st.preferredRoles || []).some((pr) => normR(pr) === memberRole));
+      const statusText = isFull
+        ? `Ativo 100% (${assignedTpl?.shortName || assigned.charId} · ${assignedTpl?.role})`
+        : assigned
+          ? `Parcial 45% (${assignedTpl?.shortName || assigned.charId} · ideal: ${(st.preferredRoles || []).join('/')})`
+          : `Cabine vazia (ideal: ${(st.preferredRoles || []).join('/')})`;
+      cabinBuffTooltipHtml = `
+        <div class="cabin-buff-tooltip synergy-tooltip-popover">
+          <div class="synergy-head-row">
+            <strong class="synergy-name">${esc(st.name)} — ${esc(st.shortBonus)}</strong>
+            <span class="synergy-bench-badge">${esc(statusText)}</span>
+          </div>
+          <p class="synergy-desc">${esc(st.description || st.shortBonus)}</p>
+        </div>
+      `;
+    }
 
     const selectedSyn = synergies.find((s) => s.id === state.selectedSynergyId) || null;
     if (state.selectedSynergyId && !selectedSyn) {
@@ -199,19 +247,43 @@ export function renderCrewView(container, run, state, actions) {
       <div class="crew-roster-layout">
         <div class="crew-ship-strip">
           <div class="crew-ship-strip-left">
-            <span class="crew-ship-fig">${figureheadSvg(run.ship?.figurehead || 'ram', 26)}</span>
+            <span class="crew-ship-fig">${figureheadSvg(run.ship?.figurehead || 'ram', 28)}</span>
             <div class="crew-ship-text">
               <strong>${esc(run.ship?.name || shipSpec.name)}</strong>
-              <span class="crew-ship-meta">${esc(shipSpec.name)} · ${totalCrewCount}/${shipCapacity} vagas</span>
+              <span class="crew-ship-meta">${esc(shipSpec.name)} · ${totalCrewCount}/${shipCapacity} vagas · Casco ${hullHp}/${hullMax}</span>
+              <div class="ship-hull-bar" title="Integridade do casco: ${hullHp}/${hullMax} HP">
+                <div class="ship-hull-fill ${getHpClass(hullHp / hullMax)}" style="width:${hullPct}%"></div>
+              </div>
             </div>
           </div>
           <div class="crew-ship-strip-right">
-            ${shipBonuses.activeStations.length > 0
-              ? `<span class="crew-ship-bonus-chip">${shipBonuses.activeStations.length} estac.</span>`
-              : `<span class="muted-note">Melhora no porto</span>`
-            }
+            <button
+              type="button"
+              class="ship-defense-pill ${state.shipDefenseTipOpen ? 'is-active' : ''}"
+              data-toggle-ship-defense-tip="1"
+              title="Ver detalhes da Defesa do Navio"
+            >
+              ${iconSvg('shield', 13)}
+              <span>${defPct}%</span>
+            </button>
           </div>
         </div>
+
+        ${state.shipDefenseTipOpen ? `
+          <div class="synergy-tooltip-popover ship-defense-tooltip">
+            <div class="synergy-head-row">
+              <strong class="synergy-name">Defesa do Navio: ${esc(shipDef.statusLabel)} (-${defPct}% dano ao casco)</strong>
+              <span class="synergy-bench-badge">Poder ${shipDef.defensePower}</span>
+            </div>
+            <p class="synergy-desc">
+              Todos no navio (Cabines + Convés) defendem o casco após cada batalha.
+              ${shipDef.defenders.length > 0
+                ? `Defensores: ${shipDef.defenders.map((d) => `${esc(d.name)} (${d.power})`).join(', ')}.`
+                : 'Sem piratas no navio: o casco recebe dano quase total!'}
+              Se o casco quebrar (0 HP), você perde Berries, itens e pode perder um companheiro do navio.
+            </p>
+          </div>
+        ` : ''}
 
         <p class="crew-roster-hint">
           ${swapSourceUid ? 'Toque em outro pirata para trocar.' : 'Arraste os quadrados entre Retaguarda (2) e Frente (3) ou toque para equipar.'}
@@ -239,18 +311,19 @@ export function renderCrewView(container, run, state, actions) {
           <section class="crew-section">
             <div class="section-heading-row">
               <h2 class="section-title">Cabines (${unlockedStations.length})</h2>
-              <span class="muted-note">2x2 · bônus ativo</span>
+              <span class="muted-note">Toque no ícone de buff</span>
             </div>
             <div class="ship-cabins-grid">
               ${cabinsHtml}
             </div>
+            ${cabinBuffTooltipHtml}
           </section>
         ` : ''}
 
         <section class="crew-section">
           <div class="section-heading-row">
             <h2 class="section-title">Convés (${(run.bench || []).length})</h2>
-            <span class="muted-note">50% XP</span>
+            <span class="muted-note">50% XP · Defendem o Navio</span>
           </div>
           <div class="crew-slots-grid crew-bench-grid ship-deck-neutral" data-drop-zone="bench" data-station-drop="neutral">
             ${benchTilesHtml}
@@ -756,6 +829,22 @@ export function renderCrewView(container, run, state, actions) {
       state.selectedSynergyId = state.selectedSynergyId === synId ? null : synId;
       actions.onRefresh();
     });
+  });
+
+  container.querySelectorAll('[data-cabin-buff-id]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      playClick();
+      const stId = btn.dataset.cabinBuffId;
+      state.selectedCabinBuffId = state.selectedCabinBuffId === stId ? null : stId;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelector('[data-toggle-ship-defense-tip]')?.addEventListener('click', () => {
+    playClick();
+    state.shipDefenseTipOpen = !state.shipDefenseTipOpen;
+    actions.onRefresh();
   });
 
   container.querySelector('[data-close-crew-profile]')?.addEventListener('click', () => {

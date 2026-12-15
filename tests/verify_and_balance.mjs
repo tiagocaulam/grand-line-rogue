@@ -29,6 +29,10 @@ import {
   autoAssignShipStations,
   assignBenchToStation,
   getShipStationBonuses,
+  ensureShipState,
+  computeShipDefense,
+  getShipRepairCost,
+  repairShipHull,
   upgradeShip,
   customizeShip,
   replaceCrewMember,
@@ -142,11 +146,11 @@ function testDataIntegrity() {
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'style.css')), 'style.css ausente');
   assert.ok(fs.existsSync(path.join(ROOT_DIR, 'js', 'main.js')), 'js/main.js ausente');
 
-  // STARTER_IDS e CREW_POOL (24 historia + 32 mayhem = 56 personagens)
+  // STARTER_IDS e CREW_POOL (26 historia + 50 mayhem = 76 personagens)
   assert.deepEqual(STARTER_IDS, ['luffy', 'zoro', 'sanji']);
-  assert.equal(STORY_CREW_IDS.length, 24, 'STORY_CREW_IDS deve conter exatamente 24 personagens');
-  assert.equal(MAYHEM_CREW_IDS.length, 32, 'MAYHEM_CREW_IDS deve conter exatamente 32 personagens');
-  assert.equal(Object.keys(CREW_POOL).length, 56, 'CREW_POOL deve conter 56 personagens');
+  assert.equal(STORY_CREW_IDS.length, 26, 'STORY_CREW_IDS deve conter exatamente 26 personagens');
+  assert.equal(MAYHEM_CREW_IDS.length, 50, 'MAYHEM_CREW_IDS deve conter exatamente 50 personagens');
+  assert.equal(Object.keys(CREW_POOL).length, 76, 'CREW_POOL deve conter 76 personagens');
   assert.equal(SHIP_TIERS.length, 5, 'SHIP_TIERS deve conter 5 tiers');
   assert.equal(Object.keys(SHIP_STATIONS).length, 6, 'SHIP_STATIONS deve conter 6 estacoes');
   assert.equal(Object.keys(FIGUREHEADS).length, 8, 'FIGUREHEADS deve conter 8 carrancas');
@@ -262,7 +266,7 @@ function testDataIntegrity() {
     }
   }
 
-  console.log('   OK: 24 personagens (boardPassive + 5 tiers), 17 equipamentos, consumiveis, 15 frutas (fruitMove) e referencias validados.');
+  console.log(`   OK: ${STORY_CREW_IDS.length} personagens (boardPassive + 5 tiers), 17 equipamentos, consumiveis, 15 frutas (fruitMove) e referencias validados.`);
 }
 
 function testOneFruitRule() {
@@ -931,7 +935,7 @@ function resolveRecruitNodeBot(run, node, rng) {
       let sc = c.baseStats.hp * 0.4 + c.baseStats.atk * 2 + c.baseStats.spd;
       if (c.isStrawHat) sc += 15;
       if (!existingRoles.has(c.role)) {
-        if (c.role === 'Médico' || c.role === 'Medico' || c.role === 'Cozinheiro' || c.role === 'Navegador') sc += 24;
+        if (c.role === 'Médico' || c.role === 'Medico' || c.role === 'Cozinheiro' || c.role === 'Navegador' || c.role === 'Timoneiro') sc += 24;
         else sc += 12;
       }
       if (c.role === 'Espadachim' && existingRoles.has('Espadachim')) sc += 15;
@@ -969,6 +973,11 @@ function resolveShopNodeBot(run, node, island, rng) {
   if (afterRestAvg < 0.78 && run.berries >= banquetPrice) {
     run.berries -= banquetPrice;
     healAll(1.0);
+  }
+
+  const shipSt = ensureShipState(run);
+  if (shipSt && shipSt.hp < shipSt.maxHp * 0.65 && run.berries >= getShipRepairCost(run) + 40) {
+    repairShipHull(run);
   }
 
   // Comprar equipamentos priorizando afinidade de classe
@@ -1178,6 +1187,11 @@ function simulateSingleRun(starterId, seed, mode = 'story') {
       const nextShip = SHIP_TIERS[(run.ship?.tier || 0) + 1];
       if (nextShip && run.berries >= nextShip.price + 80) {
         upgradeShip(run);
+      } else {
+        const shipPort = ensureShipState(run);
+        if (shipPort && shipPort.hp < shipPort.maxHp * 0.55 && run.berries >= getShipRepairCost(run) + 60) {
+          repairShipHull(run);
+        }
       }
       const adv = advanceToNextIsland(run, rng);
       if (adv.victory) {
@@ -1678,6 +1692,114 @@ function testV5ShipAndModes() {
   assert.equal(mayhemRun.mode, 'mayhem');
   const mayhemCands = getRecruitCandidates(mayhemRun, 12, makeRng(9852));
   assert.ok(mayhemCands.some((c) => c.mayhemOnly), 'Modo Mayhem deve liberar personagens Mayhem desde a ilha 1');
+
+  // 5) Jinbe Timoneiro, novos Medicos (Kaya & Dra. Kureha), teto de cura do Chopper e Defesa/Quebra do Navio
+  assert.equal(CREW_POOL.jinbe.role, 'Timoneiro');
+  assert.equal(CREW_POOL.kaya.role, 'Médico');
+  assert.equal(CREW_POOL.kureha.role, 'Médico');
+  assert.ok(STORY_CREW_IDS.includes('kaya') && STORY_CREW_IDS.includes('kureha'));
+
+  const defTestRun = createNewRun('luffy', makeRng(9860));
+  defTestRun.berries = 2500;
+  upgradeShip(defTestRun); // tier 1 (7)
+  upgradeShip(defTestRun); // tier 2 (9, abre helm)
+  recruitCharacter(defTestRun, 'zoro', 3);
+  recruitCharacter(defTestRun, 'sanji', 3);
+  recruitCharacter(defTestRun, 'usopp', 3);
+  recruitCharacter(defTestRun, 'kaya', 3);
+  const defEmpty = computeShipDefense(defTestRun);
+  assert.equal(defEmpty.defenderCount, 0);
+
+  const recJinbe = recruitCharacter(defTestRun, 'jinbe', 5);
+  assert.equal(recJinbe.ok, true);
+  assert.equal(recJinbe.slot, 'bench');
+  assignBenchToStation(defTestRun, recJinbe.member.uid, 'helm');
+  const synHelm = computeCrewSynergies(defTestRun.crew, defTestRun.bench);
+  assert.equal(synHelm.helmsman, true, 'Jinbe deve ativar sinergia helmsman');
+  assert.equal(isEquipAffinityMatch('jinbe', 'manoplas_ferro'), true, 'Jinbe Timoneiro mantem afinidade com equipamentos de Lutador');
+  const defWithJinbe = computeShipDefense(defTestRun);
+  assert.ok(defWithJinbe.mitigationPct > defEmpty.mitigationPct, 'Timoneiro no Leme deve elevar mitigacao do casco');
+
+  defTestRun.bag.equips.push('capa_marinha');
+  equipItemToMember(defTestRun, recJinbe.member.uid, 'capa_marinha', 'armor');
+  const defEquipped = computeShipDefense(defTestRun);
+  assert.ok(defEquipped.defensePower > defWithJinbe.defensePower, 'Fortalecer defensores no navio deve aumentar defesa do casco');
+
+  // Quebra do casco e reparo
+  const shipSt = ensureShipState(defTestRun);
+  shipSt.hp = 2;
+  defTestRun.berries = 400;
+  defTestRun.bag.consumables.carne_osso = 2;
+  const bHull = createBattleState(defTestRun, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(9861), tier: 'elite' });
+  runAutoBattle(bHull, 'smart', 30);
+  const finHull = finalizeBattleToRun(defTestRun, bHull);
+  assert.equal(finHull.shipReport.shipBroken, true, 'Casco chegando a 0 deve disparar shipBroken');
+  assert.ok(finHull.shipReport.losses.length >= 1, 'Quebra de casco deve gerar perdas');
+  assert.ok(shipSt.hp > 0 && shipSt.hp < shipSt.maxHp, 'Apos quebrar, casco fica parcialmente reparado para reparo posterior');
+  const repCost = getShipRepairCost(defTestRun);
+  assert.ok(repCost > 0);
+  const repHull = repairShipHull(defTestRun);
+  assert.equal(repHull.ok, true);
+  assert.equal(shipSt.hp, shipSt.maxHp);
+
+  // Teto de cura do Chopper + fadiga (sem imortalidade)
+  const healRun = createNewRun('luffy', makeRng(9870));
+  recruitCharacter(healRun, 'chopper', 10);
+  healRun.crew[0].hp = Math.round(healRun.crew[0].maxHp * 0.15);
+  const bHeal = createBattleState(healRun, [{ id: 'arlong', level: 12 }], { rng: makeRng(9871) });
+  const luffyUnit = bHeal.allies[0];
+  const chopperUnit = bHeal.allies[1];
+  luffyUnit.hp = Math.max(1, Math.round(luffyUnit.maxHp * 0.10));
+  chopperUnit.will = 100;
+  const hpBefore1 = luffyUnit.hp;
+  stepBattle(bHeal, { actorUid: chopperUnit.uid, type: 'special' });
+  const healed1 = luffyUnit.hp - hpBefore1;
+  assert.ok(healed1 <= Math.ceil(luffyUnit.maxHp * 0.33) + 1, `Cura por uso deve respeitar teto de 33% maxHp (curou ${healed1}/${luffyUnit.maxHp})`);
+
+  // 6) Wave 2: Bepo, novos Medicos (Ivankov, Mansherry, Doc Q), Yonkous, Almirantes e Visitantes Grand Line
+  const wave2Checks = [
+    ['bepo', 'Navegador', 'Rara', null],
+    ['mansherry', 'Médico', 'Épica', 'chiyu_chiyu'],
+    ['ivankov', 'Médico', 'Ultra Rara', 'horu_horu'],
+    ['doc_q', 'Médico', 'Rara', 'shiku_shiku'],
+    ['hody', 'Timoneiro', 'Rara', null],
+    ['dragon', 'Timoneiro', 'Lendária', null],
+    ['blackbeard', 'Lutador', 'Lendária', 'yami_yami'],
+    ['big_mom', 'Lutador', 'Lendária', 'soru_soru'],
+    ['katakuri', 'Lutador', 'Ultra Rara', 'mochi_mochi'],
+    ['sengoku', 'Lutador', 'Lendária', 'hito_hito_daibutsu'],
+    ['fujitora', 'Espadachim', 'Lendária', 'zushi_zushi'],
+    ['oden', 'Espadachim', 'Lendária', null],
+    ['kuma', 'Lutador', 'Ultra Rara', 'nikyu_nikyu'],
+    ['magellan', 'Atirador', 'Ultra Rara', 'doku_doku'],
+    ['caesar', 'Atirador', 'Épica', 'gasu_gasu'],
+    ['cavendish', 'Espadachim', 'Épica', null],
+    ['jozu', 'Lutador', 'Épica', 'kira_kira'],
+    ['killer', 'Espadachim', 'Épica', null]
+  ];
+  for (const [id, role, rarity, fruitId] of wave2Checks) {
+    const ch = CREW_POOL[id];
+    assert.ok(ch, `Wave 2 ausente em CREW_POOL: ${id}`);
+    assert.equal(ch.role, role, `${id}.role deve ser ${role}`);
+    assert.equal(ch.rarity, rarity, `${id}.rarity deve ser ${rarity}`);
+    if (fruitId) {
+      assert.equal(ch.nativeFruitId, fruitId, `${id}.nativeFruitId deve ser ${fruitId}`);
+    }
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'assets', 'sprites', `${id}.png`)), `Sprite ausente: ${id}.png`);
+  }
+
+  // Visitantes da Grand Line no Modo Historia (Ilha 7+)
+  const glRun = createNewRun('luffy', makeRng(9880));
+  glRun.islandIndex = 7;
+  let foundVisitor = false;
+  for (let i = 0; i < 40; i += 1) {
+    const cands = getRecruitCandidates(glRun, 3, makeRng(9900 + i));
+    if (cands.some((c) => c.mayhemOnly)) {
+      foundVisitor = true;
+      break;
+    }
+  }
+  assert.ok(foundVisitor, 'Modo Historia na Grand Line (ilha 7+) deve permitir encontrar visitantes como Mihawk/Yonkous/Law/Bepo');
 
   console.log('   OK: Navio, Estacoes, Conves Neutro, Equipamento Duplo e Modo Mayhem validados.');
 }

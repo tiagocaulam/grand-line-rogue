@@ -1,6 +1,6 @@
 import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
-import { CONSUMABLES, EQUIPMENT_LIST } from '../data/items.js';
+import { CONSUMABLES, EQUIPMENT_LIST, EQUIPMENTS } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import {
   FRONT_LINE_SIZE,
@@ -9,6 +9,9 @@ import {
   computeCharacterStats,
   computeCrewSynergies,
   getShipStationBonuses,
+  ensureShipState,
+  computeShipDefense,
+  autoAssignShipStations,
   getMemberActiveSpecial,
   grantXpToCrew,
   getOwnedFruitIds,
@@ -1065,9 +1068,11 @@ export function stepBattle(battle, actionOverride = null) {
     ? (move.power || 1.5) * (1 + (actor.skillPowerBonus || 0))
     : (move.power || 1.0);
 
-  // Caso especial: tecnica de cura em aliados (ex: Chopper)
+  // Caso especial: tecnica de cura em aliados (ex: Chopper / Kaya / Dra. Kureha)
   if (move.dmgKind === 'heal' || move.target === 'all_allies' || move.target === 'two_allies') {
-    const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.35 : 1.0);
+    battle.healCastCount = (battle.healCastCount || 0) + 1;
+    const fatigue = Math.max(0.54, 1 - (battle.healCastCount - 1) * 0.10);
+    const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.32 : 1.0);
     const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
     if (move.target === 'two_allies') {
       targets = [...aliveFriends]
@@ -1078,8 +1083,10 @@ export function stepBattle(battle, actionOverride = null) {
     }
     for (const ally of targets) {
       const prev = ally.hp;
-      const rawHeal = Math.max(8, Math.round(actor.wil * (move.power || 1.3) * 1.52 * healMult));
-      ally.hp = Math.min(ally.maxHp, ally.hp + rawHeal);
+      const rawHeal = Math.max(6, Math.round(actor.wil * (move.power || 1.15) * 1.16 * healMult * fatigue));
+      const capHeal = Math.max(8, Math.round(ally.maxHp * 0.33));
+      const finalHeal = Math.min(capHeal, rawHeal);
+      ally.hp = Math.min(ally.maxHp, ally.hp + finalHeal);
       hits.push({
         targetUid: ally.uid,
         damage: 0,
@@ -1405,6 +1412,9 @@ export function finalizeBattleToRun(run, battle) {
 
   const levelUps = grantXpToCrew(run, rawXp);
 
+  // Dano ao casco do navio / defesa pela tripulacao no navio / quebra de casco
+  const shipReport = resolveShipDefenseAfterBattle(run, battle, rng);
+
   const result = {
     victory: true,
     berriesGained,
@@ -1413,9 +1423,92 @@ export function finalizeBattleToRun(run, battle) {
     levelUps,
     drops,
     cookHealApplied,
-    doctorCuredDots
+    doctorCuredDots,
+    shipReport
   };
   battle.finalized = true;
   battle.finalizeResult = result;
   return result;
+}
+
+function resolveShipDefenseAfterBattle(run, battle, rng) {
+  const ship = ensureShipState(run);
+  if (!ship) return null;
+
+  const islandIdx = Number(battle.islandIndex ?? run.islandIndex ?? 0);
+  const hasBench = (run.bench || []).length > 0;
+  let baseDmg = 0;
+
+  if ((ship.tier || 0) === 0 && !hasBench) {
+    baseDmg = battle.tier === 'boss' ? 10 : battle.tier === 'elite' ? 6 : 3;
+  } else {
+    baseDmg = battle.tier === 'boss'
+      ? Math.round(18 + islandIdx * 1.5)
+      : battle.tier === 'elite'
+        ? Math.round(12 + islandIdx * 1.1)
+        : Math.round(6 + islandIdx * 0.65);
+  }
+
+  const def = computeShipDefense(run);
+  const hullDamage = Math.max(1, Math.round(baseDmg * (1 - (def.mitigationPct || 0))));
+  ship.hp = Math.max(0, (ship.hp || 0) - hullDamage);
+
+  let shipBroken = false;
+  const losses = [];
+
+  if (ship.hp <= 0) {
+    shipBroken = true;
+    ship.hp = Math.max(1, Math.round((ship.maxHp || 100) * 0.45));
+
+    // 1) Perda de Berries
+    if ((run.berries || 0) > 0) {
+      const lostBerries = Math.min(run.berries, Math.max(25, Math.round(run.berries * 0.22)));
+      run.berries = Math.max(0, run.berries - lostBerries);
+      if (lostBerries > 0) {
+        losses.push({ kind: 'berries', amount: lostBerries, text: `-${lostBerries} Berries perdidos no mar` });
+      }
+    }
+
+    // 2) Perda de item da bolsa (consumivel ou equipamento sobressalente)
+    const consKeys = Object.keys(run.bag?.consumables || {}).filter((k) => (run.bag.consumables[k] || 0) > 0);
+    const equipList = Array.isArray(run.bag?.equips) ? run.bag.equips : [];
+    if (consKeys.length > 0 && (equipList.length === 0 || rng() < 0.65)) {
+      const key = consKeys[Math.floor(rng() * consKeys.length)];
+      run.bag.consumables[key] -= 1;
+      if (run.bag.consumables[key] <= 0) delete run.bag.consumables[key];
+      const name = CONSUMABLES[key]?.name || key;
+      losses.push({ kind: 'item', id: key, text: `Item perdido: ${name}` });
+    } else if (equipList.length > 0) {
+      const eqIdx = Math.floor(rng() * equipList.length);
+      const [eqId] = equipList.splice(eqIdx, 1);
+      const name = EQUIPMENTS[eqId]?.name || eqId;
+      losses.push({ kind: 'item', id: eqId, text: `Equipamento perdido: ${name}` });
+    }
+
+    // 3) Risco de baixa de companheiro no navio (apenas reservas, nunca o capitao/titulares)
+    const benchCandidates = (run.bench || []).filter((m) => m.charId !== run.starterId);
+    const crewDeathRoll = battle.tier === 'boss' || battle.tier === 'elite' || rng() < 0.35;
+    if (benchCandidates.length > 0 && crewDeathRoll) {
+      const victim = benchCandidates[Math.floor(rng() * benchCandidates.length)];
+      const victimIdx = run.bench.findIndex((m) => m.uid === victim.uid);
+      if (victimIdx !== -1) {
+        run.bench.splice(victimIdx, 1);
+        autoAssignShipStations(run);
+        const tpl = CREW_POOL[victim.charId];
+        const vName = tpl?.shortName || tpl?.name || victim.charId;
+        losses.push({ kind: 'crew', uid: victim.uid, name: vName, text: `Companheiro perdido no naufrágio: ${vName}` });
+      }
+    }
+  }
+
+  return {
+    hullDamage,
+    baseDamage: baseDmg,
+    mitigationPct: def.mitigationPct || 0,
+    defenderCount: def.defenderCount || 0,
+    hullHp: ship.hp,
+    hullMaxHp: ship.maxHp,
+    shipBroken,
+    losses
+  };
 }

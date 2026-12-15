@@ -5,15 +5,17 @@ export const SHIP_STATIONS = {
     iconKind: 'kitchen',
     preferredRoles: ['Cozinheiro'],
     shortBonus: '+14% HP pós-luta (Dobro c/ Cozinheiro)',
+    description: 'Prepara refeições após cada vitória para recuperar o HP do bando (100% de eficácia com Cozinheiro; 45% com outras classes).',
     bonus: { healAfterBattlePct: 0.14 }
   },
   crow_nest: {
     id: 'crow_nest',
     name: 'Canhões',
     iconKind: 'crow_nest',
-    preferredRoles: ['Atirador'],
-    shortBonus: '+10% ATQ e +8% Crítico em duelos',
-    bonus: { atkPct: 0.10, critBonus: 0.08 }
+    preferredRoles: ['Atirador', 'Lutador'],
+    shortBonus: '+10% ATQ, +8% Crítico e +10% Defesa do Navio',
+    description: 'Artilharia pesada e vigia no cesto da gávea. Aumenta ATQ, Crítico em duelo e reforça a defesa naval do casco.',
+    bonus: { atkPct: 0.10, critBonus: 0.08, shipDefPct: 0.10 }
   },
   infirmary: {
     id: 'infirmary',
@@ -21,31 +23,35 @@ export const SHIP_STATIONS = {
     iconKind: 'infirmary',
     preferredRoles: ['Médico'],
     shortBonus: '+12% HP máx. e limpa efeitos pós-luta',
+    description: 'Eleva o HP máximo dos titulares e remove queimaduras e sangramentos ao término de cada batalha.',
     bonus: { hpPct: 0.12, cureDots: true }
   },
   helm: {
     id: 'helm',
     name: 'Leme',
     iconKind: 'helm',
-    preferredRoles: ['Navegador'],
-    shortBonus: '+10% VEL, +6% Esquiva e +20% Berries',
-    bonus: { spdPct: 0.10, evasionBonus: 0.06, berriesPct: 0.20 }
+    preferredRoles: ['Timoneiro', 'Navegador'],
+    shortBonus: '+10% VEL, +6% Esquiva, +20% Berries e +20% Defesa do Navio',
+    description: 'Sala de comando do curso marítimo. Timoneiros e Navegadores manobram o navio para evitar danos ao casco e acelerar o bando.',
+    bonus: { spdPct: 0.10, evasionBonus: 0.06, berriesPct: 0.20, shipDefPct: 0.20 }
   },
   dojo_deck: {
     id: 'dojo_deck',
-    name: 'Conves de Treino',
+    name: 'Convés de Treino',
     iconKind: 'dojo_deck',
-    preferredRoles: ['Espadachim', 'Lutador'],
-    shortBonus: '+8% ATQ e +18 Vontade inicial',
-    bonus: { atkPct: 0.08, willStart: 18 }
+    preferredRoles: ['Lutador', 'Espadachim', 'Capitão'],
+    shortBonus: '+10% ATQ, +20 Vontade inicial e +15% Defesa do Navio',
+    description: 'Área de treino e patrulha armada no convés. Amplia ATQ, Vontade inicial em duelo e mantém guardas prontos para defender o casco.',
+    bonus: { atkPct: 0.10, willStart: 20, shipDefPct: 0.15 }
   },
   armory: {
     id: 'armory',
     name: 'Arsenal',
     iconKind: 'armory',
-    preferredRoles: ['Espadachim', 'Atirador', 'Lutador'],
-    shortBonus: '+12% Poder em Especiais e +6% DEF',
-    bonus: { skillPowerBonus: 0.12, defPct: 0.06 }
+    preferredRoles: ['Lutador', 'Espadachim', 'Atirador'],
+    shortBonus: '+12% Poder em Especiais, +8% DEF e +15% Defesa do Navio',
+    description: 'Paiol blindado de armas e munição. Potencializa golpes especiais, eleva DEF dos piratas e fortalece a proteção do navio.',
+    bonus: { skillPowerBonus: 0.12, defPct: 0.08, shipDefPct: 0.15 }
   }
 };
 
@@ -57,6 +63,7 @@ export const SHIP_TIERS = [
     id: 'bote_inicial',
     name: 'Caravela Pequena',
     hullTier: 1,
+    maxHullHp: 100,
     price: 0,
     maxCrew: 5,
     stations: [],
@@ -67,6 +74,7 @@ export const SHIP_TIERS = [
     id: 'escuna_mares',
     name: 'Escuna dos Mares',
     hullTier: 2,
+    maxHullHp: 140,
     price: 420,
     maxCrew: 7,
     stations: ['kitchen', 'crow_nest'],
@@ -77,6 +85,7 @@ export const SHIP_TIERS = [
     id: 'brigantim_grand_line',
     name: 'Brigantim da Grand Line',
     hullTier: 3,
+    maxHullHp: 185,
     price: 900,
     maxCrew: 9,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm'],
@@ -87,6 +96,7 @@ export const SHIP_TIERS = [
     id: 'galeao_real',
     name: 'Galeão Real',
     hullTier: 4,
+    maxHullHp: 240,
     price: 1650,
     maxCrew: 11,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck'],
@@ -97,6 +107,7 @@ export const SHIP_TIERS = [
     id: 'couracado_lendario',
     name: 'Couraçado Lendário',
     hullTier: 5,
+    maxHullHp: 310,
     price: 2700,
     maxCrew: 14,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck', 'armory'],

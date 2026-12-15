@@ -395,7 +395,18 @@ const FRUIT_PALETTES = {
   neko_neko_leopard: ['#f59e0b', '#78350f', '#fde68a'],
   jiki_jiki: ['#94a3b8', '#334155', '#f87171'],
   bari_bari: ['#4ade80', '#15803d', '#dcfce7'],
-  inu_inu_okuchi: ['#38bdf8', '#1e3a8a', '#f0f9ff']
+  inu_inu_okuchi: ['#38bdf8', '#1e3a8a', '#f0f9ff'],
+  nikyu_nikyu: ['#f9a8d4', '#be185d', '#fce7f3'],
+  horu_horu: ['#f472b6', '#7e22ce', '#fae8ff'],
+  doku_doku: ['#a855f7', '#581c87', '#f3e8ff'],
+  shiku_shiku: ['#84cc16', '#365314', '#ecfccb'],
+  chiyu_chiyu: ['#facc15', '#ca8a04', '#fef9c3'],
+  hito_hito_daibutsu: ['#fde047', '#b45309', '#ffffff'],
+  zushi_zushi: ['#818cf8', '#312e81', '#e0e7ff'],
+  gasu_gasu: ['#c084fc', '#6b21a8', '#e0f2fe'],
+  kira_kira: ['#bae6fd', '#0284c7', '#ffffff'],
+  soru_soru: ['#fb7185', '#9f1239', '#fef08a'],
+  mochi_mochi: ['#f8fafc', '#cbd5e1', '#fbcfe8']
 };
 
 export function fruitPixelSvg(fruitId, size = 28) {
@@ -414,116 +425,165 @@ export function fruitPixelSvg(fruitId, size = 28) {
   `, size, 'fruit-pixel-svg');
 }
 
-// === CARRANCAS DE NAVIO (ANIMAIS 32x32 PIXEL ART) ===
+// === CARRANCAS DE NAVIO (ESCULTURAS DE PROA 32x32 DETALHADAS SEM CONTORNO EXTERNO) ===
 const FIGUREHEAD_PIXELS = {
   ram: `
-    <rect x="2" y="7" width="8" height="11" fill="#451a03"/>
-    <rect x="3" y="8" width="6" height="9" fill="#92400e"/>
-    <rect x="4" y="10" width="4" height="5" fill="#f59e0b"/>
-    <rect x="22" y="7" width="8" height="11" fill="#451a03"/>
-    <rect x="23" y="8" width="6" height="9" fill="#92400e"/>
-    <rect x="24" y="10" width="4" height="5" fill="#f59e0b"/>
-    <rect x="8" y="7" width="16" height="18" fill="#1e293b"/>
-    <rect x="9" y="8" width="14" height="16" fill="#e2e8f0"/>
-    <rect x="10" y="9" width="12" height="12" fill="#ffffff"/>
-    <rect x="11" y="13" width="3" height="3" fill="#0f172a"/>
-    <rect x="18" y="13" width="3" height="3" fill="#0f172a"/>
-    <rect x="12" y="18" width="8" height="5" fill="#fecaca"/>
-    <rect x="14" y="20" width="4" height="2" fill="#7f1d1d"/>
+    <rect x="1" y="13" width="5" height="12" fill="#78350f"/>
+    <rect x="2" y="14" width="4" height="10" fill="#b45309"/>
+    <rect x="4" y="15" width="3" height="8" fill="#d97706"/>
+    <rect x="6" y="7" width="6" height="4" fill="#92400e"/>
+    <rect x="4" y="9" width="5" height="5" fill="#d97706"/>
+    <rect x="5" y="10" width="3" height="3" fill="#fbbf24"/>
+    <rect x="10" y="5" width="7" height="4" fill="#b45309"/>
+    <rect x="11" y="6" width="5" height="2" fill="#f59e0b"/>
+    <rect x="8" y="10" width="13" height="13" fill="#cbd5e1"/>
+    <rect x="10" y="9" width="12" height="12" fill="#f1f5f9"/>
+    <rect x="12" y="10" width="11" height="9" fill="#ffffff"/>
+    <rect x="14" y="8" width="6" height="4" fill="#92400e"/>
+    <rect x="16" y="6" width="5" height="3" fill="#f59e0b"/>
+    <rect x="19" y="8" width="3" height="3" fill="#fde68a"/>
+    <rect x="16" y="13" width="3" height="3" fill="#0f172a"/>
+    <rect x="17" y="13" width="1" height="1" fill="#ffffff"/>
+    <rect x="21" y="14" width="6" height="6" fill="#e2e8f0"/>
+    <rect x="23" y="15" width="5" height="5" fill="#fecaca"/>
+    <rect x="26" y="16" width="2" height="2" fill="#9f1239"/>
+    <rect x="22" y="19" width="5" height="2" fill="#cbd5e1"/>
+    <rect x="10" y="21" width="10" height="4" fill="#e2e8f0"/>
+    <rect x="12" y="23" width="6" height="2" fill="#94a3b8"/>
   `,
   lion: `
-    <rect x="3" y="3" width="26" height="26" fill="#451a03"/>
-    <rect x="4" y="4" width="24" height="24" fill="#c2410c"/>
-    <rect x="6" y="6" width="20" height="20" fill="#f97316"/>
-    <rect x="8" y="8" width="16" height="16" fill="#eab308"/>
-    <rect x="10" y="10" width="12" height="12" fill="#fef08a"/>
-    <rect x="11" y="12" width="3" height="3" fill="#0f172a"/>
-    <rect x="18" y="12" width="3" height="3" fill="#0f172a"/>
-    <rect x="14" y="16" width="4" height="2" fill="#9a3412"/>
-    <rect x="11" y="19" width="10" height="4" fill="#0f172a"/>
-    <rect x="12" y="19" width="2" height="2" fill="#ffffff"/>
-    <rect x="18" y="19" width="2" height="2" fill="#ffffff"/>
+    <rect x="1" y="13" width="5" height="12" fill="#78350f"/>
+    <rect x="2" y="14" width="4" height="10" fill="#b45309"/>
+    <rect x="6" y="6" width="12" height="20" fill="#9a3412"/>
+    <rect x="8" y="4" width="11" height="23" fill="#c2410c"/>
+    <rect x="5" y="9" width="4" height="14" fill="#7c2d12"/>
+    <rect x="10" y="5" width="9" height="19" fill="#ea580c"/>
+    <rect x="12" y="7" width="8" height="15" fill="#f97316"/>
+    <rect x="14" y="6" width="4" height="3" fill="#fbbf24"/>
+    <rect x="14" y="9" width="10" height="13" fill="#eab308"/>
+    <rect x="16" y="10" width="9" height="10" fill="#fde047"/>
+    <rect x="17" y="12" width="3" height="2" fill="#0f172a"/>
+    <rect x="18" y="12" width="1" height="1" fill="#fef08a"/>
+    <rect x="23" y="13" width="5" height="5" fill="#fef08a"/>
+    <rect x="25" y="14" width="3" height="2" fill="#7c2d12"/>
+    <rect x="21" y="18" width="7" height="3" fill="#7f1d1d"/>
+    <rect x="22" y="18" width="2" height="2" fill="#ffffff"/>
+    <rect x="25" y="18" width="2" height="2" fill="#ffffff"/>
+    <rect x="20" y="21" width="6" height="2" fill="#eab308"/>
   `,
   shark: `
-    <rect x="12" y="2" width="8" height="8" fill="#0f172a"/>
-    <rect x="13" y="3" width="6" height="7" fill="#1d4ed8"/>
-    <rect x="6" y="8" width="20" height="19" fill="#0f172a"/>
-    <rect x="7" y="9" width="18" height="17" fill="#2563eb"/>
-    <rect x="9" y="11" width="14" height="9" fill="#60a5fa"/>
-    <rect x="10" y="13" width="3" height="3" fill="#fef08a"/>
-    <rect x="19" y="13" width="3" height="3" fill="#fef08a"/>
-    <rect x="9" y="19" width="14" height="6" fill="#0f172a"/>
-    <rect x="10" y="19" width="2" height="3" fill="#ffffff"/>
-    <rect x="14" y="19" width="2" height="4" fill="#ffffff"/>
-    <rect x="18" y="19" width="2" height="3" fill="#ffffff"/>
-    <rect x="12" y="23" width="2" height="2" fill="#e2e8f0"/>
-    <rect x="16" y="23" width="2" height="2" fill="#e2e8f0"/>
+    <rect x="1" y="14" width="5" height="11" fill="#475569"/>
+    <rect x="2" y="15" width="4" height="9" fill="#64748b"/>
+    <rect x="10" y="3" width="6" height="8" fill="#1e3a8a"/>
+    <rect x="12" y="4" width="5" height="7" fill="#1d4ed8"/>
+    <rect x="14" y="6" width="3" height="5" fill="#3b82f6"/>
+    <rect x="6" y="10" width="15" height="14" fill="#1e40af"/>
+    <rect x="8" y="11" width="17" height="9" fill="#2563eb"/>
+    <rect x="11" y="12" width="17" height="5" fill="#60a5fa"/>
+    <rect x="24" y="13" width="6" height="4" fill="#3b82f6"/>
+    <rect x="19" y="13" width="3" height="2" fill="#fef08a"/>
+    <rect x="20" y="13" width="1" height="2" fill="#0f172a"/>
+    <rect x="12" y="18" width="15" height="4" fill="#0f172a"/>
+    <rect x="14" y="18" width="2" height="2" fill="#ffffff"/>
+    <rect x="18" y="18" width="2" height="3" fill="#ffffff"/>
+    <rect x="22" y="18" width="2" height="2" fill="#ffffff"/>
+    <rect x="16" y="21" width="2" height="1" fill="#e2e8f0"/>
+    <rect x="20" y="21" width="2" height="1" fill="#e2e8f0"/>
+    <rect x="10" y="22" width="13" height="3" fill="#cbd5e1"/>
+    <rect x="12" y="23" width="10" height="2" fill="#f8fafc"/>
   `,
   dragon: `
-    <rect x="5" y="2" width="5" height="8" fill="#451a03"/>
-    <rect x="6" y="3" width="3" height="6" fill="#facc15"/>
-    <rect x="22" y="2" width="5" height="8" fill="#451a03"/>
-    <rect x="23" y="3" width="3" height="6" fill="#facc15"/>
-    <rect x="7" y="7" width="18" height="20" fill="#052e16"/>
-    <rect x="8" y="8" width="16" height="18" fill="#15803d"/>
-    <rect x="10" y="10" width="12" height="13" fill="#22c55e"/>
-    <rect x="11" y="12" width="3" height="3" fill="#ef4444"/>
-    <rect x="18" y="12" width="3" height="3" fill="#ef4444"/>
-    <rect x="10" y="18" width="12" height="6" fill="#14532d"/>
-    <rect x="12" y="20" width="2" height="3" fill="#ffffff"/>
-    <rect x="18" y="20" width="2" height="3" fill="#ffffff"/>
-    <rect x="14" y="23" width="4" height="2" fill="#f97316"/>
+    <rect x="1" y="14" width="5" height="11" fill="#78350f"/>
+    <rect x="2" y="15" width="4" height="9" fill="#b45309"/>
+    <rect x="6" y="3" width="4" height="8" fill="#b45309"/>
+    <rect x="7" y="4" width="3" height="6" fill="#facc15"/>
+    <rect x="11" y="4" width="4" height="7" fill="#d97706"/>
+    <rect x="12" y="5" width="3" height="5" fill="#fde047"/>
+    <rect x="6" y="10" width="12" height="14" fill="#14532d"/>
+    <rect x="8" y="9" width="13" height="12" fill="#15803d"/>
+    <rect x="11" y="11" width="11" height="8" fill="#22c55e"/>
+    <rect x="19" y="11" width="9" height="6" fill="#16a34a"/>
+    <rect x="24" y="10" width="4" height="4" fill="#22c55e"/>
+    <rect x="17" y="12" width="3" height="2" fill="#ef4444"/>
+    <rect x="18" y="12" width="1" height="1" fill="#fef08a"/>
+    <rect x="18" y="17" width="10" height="4" fill="#450a0a"/>
+    <rect x="20" y="17" width="2" height="2" fill="#ffffff"/>
+    <rect x="25" y="17" width="2" height="2" fill="#ffffff"/>
+    <rect x="27" y="18" width="3" height="2" fill="#f97316"/>
+    <rect x="16" y="21" width="10" height="3" fill="#15803d"/>
+    <rect x="10" y="22" width="7" height="3" fill="#eab308"/>
   `,
   wolf: `
-    <rect x="6" y="3" width="6" height="8" fill="#0f172a"/>
-    <rect x="7" y="4" width="4" height="6" fill="#475569"/>
-    <rect x="20" y="3" width="6" height="8" fill="#0f172a"/>
-    <rect x="21" y="4" width="4" height="6" fill="#475569"/>
-    <rect x="7" y="8" width="18" height="19" fill="#0f172a"/>
-    <rect x="8" y="9" width="16" height="17" fill="#64748b"/>
-    <rect x="10" y="11" width="12" height="12" fill="#cbd5e1"/>
-    <rect x="11" y="13" width="3" height="3" fill="#38bdf8"/>
-    <rect x="18" y="13" width="3" height="3" fill="#38bdf8"/>
-    <rect x="12" y="18" width="8" height="6" fill="#f8fafc"/>
-    <rect x="14" y="18" width="4" height="2" fill="#0f172a"/>
-    <rect x="13" y="22" width="2" height="2" fill="#ef4444"/>
-    <rect x="17" y="22" width="2" height="2" fill="#ef4444"/>
+    <rect x="1" y="14" width="5" height="11" fill="#334155"/>
+    <rect x="2" y="15" width="4" height="9" fill="#64748b"/>
+    <rect x="9" y="3" width="4" height="8" fill="#334155"/>
+    <rect x="10" y="4" width="2" height="6" fill="#94a3b8"/>
+    <rect x="14" y="4" width="4" height="7" fill="#475569"/>
+    <rect x="15" y="5" width="2" height="5" fill="#cbd5e1"/>
+    <rect x="6" y="10" width="13" height="14" fill="#475569"/>
+    <rect x="8" y="10" width="13" height="11" fill="#64748b"/>
+    <rect x="10" y="11" width="10" height="8" fill="#94a3b8"/>
+    <rect x="19" y="13" width="9" height="5" fill="#cbd5e1"/>
+    <rect x="26" y="13" width="3" height="2" fill="#0f172a"/>
+    <rect x="17" y="13" width="3" height="2" fill="#38bdf8"/>
+    <rect x="18" y="13" width="1" height="1" fill="#ffffff"/>
+    <rect x="19" y="18" width="8" height="3" fill="#1e293b"/>
+    <rect x="21" y="18" width="2" height="2" fill="#ffffff"/>
+    <rect x="25" y="18" width="2" height="2" fill="#ffffff"/>
+    <rect x="12" y="21" width="12" height="3" fill="#e2e8f0"/>
   `,
   crow: `
-    <rect x="7" y="5" width="18" height="19" fill="#020617"/>
-    <rect x="8" y="6" width="16" height="17" fill="#0f172a"/>
-    <rect x="10" y="8" width="12" height="11" fill="#334155"/>
-    <rect x="10" y="11" width="3" height="3" fill="#facc15"/>
-    <rect x="19" y="11" width="3" height="3" fill="#facc15"/>
-    <rect x="12" y="15" width="8" height="11" fill="#78350f"/>
-    <rect x="13" y="16" width="6" height="9" fill="#d97706"/>
-    <rect x="14" y="17" width="4" height="6" fill="#f59e0b"/>
+    <rect x="1" y="14" width="5" height="11" fill="#334155"/>
+    <rect x="2" y="15" width="4" height="9" fill="#475569"/>
+    <rect x="6" y="8" width="13" height="15" fill="#0f172a"/>
+    <rect x="8" y="7" width="12" height="13" fill="#1e293b"/>
+    <rect x="11" y="8" width="8" height="8" fill="#334155"/>
+    <rect x="7" y="17" width="6" height="6" fill="#1e293b"/>
+    <rect x="16" y="11" width="3" height="3" fill="#facc15"/>
+    <rect x="17" y="12" width="1" height="1" fill="#0f172a"/>
+    <rect x="19" y="12" width="8" height="4" fill="#b45309"/>
+    <rect x="20" y="12" width="9" height="3" fill="#f59e0b"/>
+    <rect x="27" y="14" width="3" height="3" fill="#d97706"/>
+    <rect x="19" y="16" width="6" height="2" fill="#78350f"/>
+    <rect x="10" y="21" width="8" height="3" fill="#475569"/>
   `,
   bear: `
-    <rect x="5" y="4" width="7" height="7" fill="#451a03"/>
-    <rect x="6" y="5" width="5" height="5" fill="#92400e"/>
-    <rect x="20" y="4" width="7" height="7" fill="#451a03"/>
-    <rect x="21" y="5" width="5" height="5" fill="#92400e"/>
-    <rect x="7" y="7" width="18" height="20" fill="#451a03"/>
-    <rect x="8" y="8" width="16" height="18" fill="#78350f"/>
-    <rect x="10" y="10" width="12" height="14" fill="#b45309"/>
-    <rect x="11" y="12" width="3" height="3" fill="#0f172a"/>
-    <rect x="18" y="12" width="3" height="3" fill="#0f172a"/>
-    <rect x="12" y="16" width="8" height="7" fill="#fde68a"/>
-    <rect x="14" y="17" width="4" height="2" fill="#0f172a"/>
-    <rect x="13" y="21" width="6" height="1" fill="#78350f"/>
+    <rect x="1" y="14" width="5" height="11" fill="#451a03"/>
+    <rect x="2" y="15" width="4" height="9" fill="#78350f"/>
+    <rect x="9" y="5" width="5" height="5" fill="#451a03"/>
+    <rect x="10" y="6" width="3" height="3" fill="#b45309"/>
+    <rect x="16" y="6" width="4" height="5" fill="#451a03"/>
+    <rect x="17" y="7" width="2" height="3" fill="#b45309"/>
+    <rect x="6" y="9" width="15" height="16" fill="#78350f"/>
+    <rect x="8" y="9" width="14" height="14" fill="#92400e"/>
+    <rect x="10" y="10" width="11" height="10" fill="#b45309"/>
+    <rect x="17" y="13" width="3" height="2" fill="#0f172a"/>
+    <rect x="18" y="13" width="1" height="1" fill="#ffffff"/>
+    <rect x="20" y="14" width="7" height="6" fill="#fde68a"/>
+    <rect x="25" y="14" width="3" height="3" fill="#0f172a"/>
+    <rect x="21" y="19" width="6" height="2" fill="#7f1d1d"/>
+    <rect x="22" y="19" width="2" height="1" fill="#ffffff"/>
+    <rect x="12" y="22" width="9" height="3" fill="#78350f"/>
   `,
   octopus: `
-    <rect x="7" y="4" width="18" height="17" fill="#500724"/>
-    <rect x="8" y="5" width="16" height="15" fill="#9d174d"/>
-    <rect x="10" y="7" width="12" height="11" fill="#ec4899"/>
-    <rect x="11" y="9" width="4" height="2" fill="#fbcfe8"/>
-    <rect x="11" y="13" width="3" height="3" fill="#fef08a"/>
-    <rect x="18" y="13" width="3" height="3" fill="#fef08a"/>
-    <rect x="5" y="20" width="5" height="8" fill="#831843"/>
-    <rect x="11" y="20" width="4" height="8" fill="#db2777"/>
-    <rect x="17" y="20" width="4" height="8" fill="#db2777"/>
-    <rect x="22" y="20" width="5" height="8" fill="#831843"/>
+    <rect x="1" y="14" width="5" height="11" fill="#500724"/>
+    <rect x="2" y="15" width="4" height="9" fill="#831843"/>
+    <rect x="8" y="4" width="13" height="14" fill="#9d174d"/>
+    <rect x="10" y="5" width="12" height="12" fill="#db2777"/>
+    <rect x="12" y="6" width="9" height="8" fill="#ec4899"/>
+    <rect x="13" y="7" width="4" height="3" fill="#fbcfe8"/>
+    <rect x="17" y="12" width="3" height="3" fill="#fef08a"/>
+    <rect x="18" y="13" width="1" height="1" fill="#0f172a"/>
+    <rect x="21" y="12" width="3" height="3" fill="#fef08a"/>
+    <rect x="22" y="13" width="1" height="1" fill="#0f172a"/>
+    <rect x="6" y="18" width="5" height="8" fill="#831843"/>
+    <rect x="11" y="17" width="4" height="10" fill="#db2777"/>
+    <rect x="16" y="17" width="4" height="10" fill="#ec4899"/>
+    <rect x="21" y="17" width="5" height="9" fill="#db2777"/>
+    <rect x="25" y="19" width="4" height="6" fill="#9d174d"/>
+    <rect x="12" y="21" width="2" height="2" fill="#fbcfe8"/>
+    <rect x="17" y="22" width="2" height="2" fill="#fbcfe8"/>
+    <rect x="22" y="20" width="2" height="2" fill="#fbcfe8"/>
   `
 };
 
@@ -545,6 +605,13 @@ const SYNERGY_PIXELS = {
     <rect x="6" y="6" width="12" height="12" fill="#0ea5e9"/>
     <rect x="11" y="7" width="2" height="10" fill="#ef4444"/>
     <rect x="7" y="11" width="10" height="2" fill="#facc15"/>
+  `,
+  helmsman: `
+    <rect x="11" y="3" width="2" height="18" fill="#d97706"/>
+    <rect x="3" y="11" width="18" height="2" fill="#d97706"/>
+    <rect x="6" y="6" width="12" height="12" fill="#92400e"/>
+    <rect x="8" y="8" width="8" height="8" fill="#0284c7"/>
+    <rect x="10" y="10" width="4" height="4" fill="#fde047"/>
   `,
   doctor: `
     <rect x="9" y="3" width="6" height="18" fill="#ffffff"/>
@@ -826,6 +893,13 @@ const ROLE_ICONS = {
     <rect x="1" y="7" width="14" height="2" fill="#fef08a"/>
     <rect x="5" y="5" width="6" height="6" fill="#facc15"/>
     <rect x="7" y="7" width="2" height="2" fill="#ffffff"/>
+  `,
+  timoneiro: `
+    <rect x="7" y="1" width="2" height="14" fill="#f59e0b"/>
+    <rect x="1" y="7" width="14" height="2" fill="#f59e0b"/>
+    <rect x="4" y="4" width="8" height="8" fill="#92400e"/>
+    <rect x="5" y="5" width="6" height="6" fill="#0ea5e9"/>
+    <rect x="7" y="7" width="2" height="2" fill="#fde047"/>
   `,
   cozinheiro: `
     <rect x="4" y="2" width="8" height="2" fill="#ffffff"/>

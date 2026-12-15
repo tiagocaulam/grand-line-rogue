@@ -15,11 +15,11 @@ export const BACK_LINE_SIZE = 2;
 export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark']);
 
 export const MAYHEM_RARITY_WEIGHTS = {
-  Comum: 46,
-  Rara: 28,
-  'Épica': 15,
-  'Ultra Rara': 8,
-  'Lendária': 3
+  Comum: 28,
+  Rara: 26,
+  'Épica': 22,
+  'Ultra Rara': 14,
+  'Lendária': 10
 };
 
 export const MOVE_LEVEL_MILESTONES = [
@@ -58,7 +58,7 @@ function isFighterTemplate(tpl) {
   if (!tpl) return false;
   const r = normRole(tpl.role);
   const c = normRole(tpl.className);
-  return r === 'lutador' || c === 'lutador' || r === 'capitao' || tpl.id === 'luffy';
+  return r === 'lutador' || c === 'lutador' || r === 'capitao' || r === 'timoneiro' || tpl.id === 'luffy' || tpl.id === 'sanji';
 }
 
 function findMemberEntry(run, memberUid) {
@@ -144,16 +144,32 @@ export function canRecruitIntoShip(run) {
   return getTotalCrewCount(run) < getShipCapacity(run);
 }
 
-export function autoAssignShipStations(run) {
-  if (!run) return {};
+export function ensureShipState(run) {
+  if (!run) return null;
   if (!run.ship || typeof run.ship !== 'object') {
     run.ship = { tier: 0, name: 'Caravela do Bando', figurehead: 'ram', assignments: {} };
   }
   const spec = getShipSpec(run.ship.tier || 0);
-  const unlocked = spec.stations || [];
+  const targetMaxHp = Math.max(40, Number(spec.maxHullHp || 100));
+  if (typeof run.ship.maxHp !== 'number' || run.ship.maxHp <= 0) {
+    run.ship.maxHp = targetMaxHp;
+  }
+  if (typeof run.ship.hp !== 'number' || Number.isNaN(run.ship.hp)) {
+    run.ship.hp = run.ship.maxHp;
+  } else {
+    run.ship.hp = clamp(Math.round(run.ship.hp), 0, run.ship.maxHp);
+  }
   if (!run.ship.assignments || typeof run.ship.assignments !== 'object') {
     run.ship.assignments = {};
   }
+  return run.ship;
+}
+
+export function autoAssignShipStations(run) {
+  if (!run) return {};
+  ensureShipState(run);
+  const spec = getShipSpec(run.ship.tier || 0);
+  const unlocked = spec.stations || [];
 
   const benchList = Array.isArray(run.bench) ? run.bench : [];
   const benchUids = new Set(benchList.map((m) => m.uid));
@@ -241,6 +257,7 @@ export function getShipStationBonuses(run) {
     berriesPct: 0,
     willStart: 0,
     skillPowerBonus: 0,
+    shipDefPct: 0,
     cureDots: false,
     activeStations: []
   };
@@ -269,15 +286,118 @@ export function getShipStationBonuses(run) {
     if (b.berriesPct) out.berriesPct += b.berriesPct * mult;
     if (b.willStart) out.willStart += Math.round(b.willStart * mult);
     if (b.skillPowerBonus) out.skillPowerBonus += b.skillPowerBonus * mult;
+    if (b.shipDefPct) out.shipDefPct += b.shipDefPct * mult;
     if (b.cureDots && matched) out.cureDots = true;
-    out.activeStations.push({ stationId: stId, memberUid: uid, matched });
+    out.activeStations.push({
+      stationId: stId,
+      memberUid: uid,
+      memberName: tpl?.shortName || tpl?.name || member.charId,
+      memberRole: tpl?.role || 'Pirata',
+      memberLevel: member.level || 1,
+      matched,
+      mult,
+      shortBonus: st.shortBonus || '',
+      description: st.description || ''
+    });
   }
   return out;
 }
 
+const SHIP_DEF_ROLE_MULT = {
+  timoneiro: 1.45,
+  lutador: 1.30,
+  espadachim: 1.30,
+  capitao: 1.30,
+  atirador: 1.20
+};
+
+export function computeShipDefense(run) {
+  if (!run) {
+    return {
+      defensePower: 0,
+      threatExpected: 40,
+      mitigationPct: 0,
+      defenderCount: 0,
+      defenders: [],
+      statusLabel: 'Desprotegido'
+    };
+  }
+  ensureShipState(run);
+  const benchList = Array.isArray(run.bench) ? run.bench : [];
+  const synergies = computeCrewSynergies(run.crew || [], benchList);
+  const shipBonuses = getShipStationBonuses(run);
+  const defenders = [];
+  let rawDefensePower = 0;
+
+  for (const member of benchList) {
+    const tpl = getTemplate(member.charId);
+    const stats = computeCharacterStats(member, { crew: run.crew || [], bench: benchList, synergies, shipBonuses });
+    const roleKey = normRole(tpl?.role);
+    const roleMult = SHIP_DEF_ROLE_MULT[roleKey] || 1.0;
+    const basePower = stats.atk * 1.4 + stats.def * 1.2 + stats.maxHp * 0.18;
+    const power = Math.round(basePower * roleMult);
+    rawDefensePower += power;
+    defenders.push({
+      uid: member.uid,
+      name: tpl?.shortName || tpl?.name || member.charId,
+      role: tpl?.role || 'Pirata',
+      level: member.level || 1,
+      power
+    });
+  }
+
+  defenders.sort((a, b) => b.power - a.power);
+  const stationDefPct = Number(shipBonuses.shipDefPct || 0);
+  const helmsmanBonus = Number(synergies.summary?.shipHullMitigationBonus || 0);
+  const defensePower = Math.round(rawDefensePower * (1 + stationDefPct));
+  const threatExpected = 40 + (run.islandIndex || 0) * 18;
+  const baseMitigation = defensePower > 0 ? (defensePower / (defensePower + threatExpected)) * 0.78 : 0;
+  const mitigationPct = clamp(baseMitigation + stationDefPct * 0.35 + helmsmanBonus * 0.60, 0, 0.75);
+
+  let statusLabel = 'Desprotegido';
+  if (mitigationPct >= 0.55) statusLabel = 'Fortaleza Naval';
+  else if (mitigationPct >= 0.32) statusLabel = 'Protegido';
+  else if (mitigationPct >= 0.14) statusLabel = 'Vulnerável';
+
+  return {
+    defensePower,
+    threatExpected,
+    mitigationPct,
+    defenderCount: defenders.length,
+    defenders,
+    statusLabel
+  };
+}
+
+export function getShipRepairCost(run) {
+  if (!run) return 0;
+  const ship = ensureShipState(run);
+  const missingHp = Math.max(0, (ship.maxHp || 100) - (ship.hp || 0));
+  if (missingHp <= 0) return 0;
+  const synergies = computeCrewSynergies(run.crew || [], run.bench || []);
+  const mult = synergies.helmsman ? 0.55 : 0.85;
+  return Math.max(10, Math.round(missingHp * mult));
+}
+
+export function repairShipHull(run) {
+  if (!run) return { ok: false, reason: 'Run inválida.' };
+  const ship = ensureShipState(run);
+  const missing = Math.max(0, (ship.maxHp || 100) - (ship.hp || 0));
+  if (missing <= 0) {
+    return { ok: false, reason: 'O casco do navio já está em 100%.' };
+  }
+  const cost = getShipRepairCost(run);
+  if ((run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (precisa de ${cost} ฿).` };
+  }
+  run.berries -= cost;
+  ship.hp = ship.maxHp;
+  return { ok: true, restored: missing, cost, hp: ship.hp, maxHp: ship.maxHp };
+}
+
 export function upgradeShip(run) {
   if (!run) return { ok: false, reason: 'Run inválida.' };
-  if (!run.ship) autoAssignShipStations(run);
+  ensureShipState(run);
   const curTier = run.ship.tier || 0;
   const nextSpec = SHIP_TIERS[curTier + 1];
   if (!nextSpec) {
@@ -288,6 +408,8 @@ export function upgradeShip(run) {
   }
   run.berries -= nextSpec.price;
   run.ship.tier = nextSpec.tier;
+  run.ship.maxHp = nextSpec.maxHullHp || 100;
+  run.ship.hp = run.ship.maxHp;
   autoAssignShipStations(run);
   return { ok: true, ship: nextSpec, cost: nextSpec.price };
 }
@@ -317,6 +439,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
 
   const counts = {
     navigator: { active: 0, bench: 0 },
+    helmsman: { active: 0, bench: 0 },
     cook: { active: 0, bench: 0 },
     doctor: { active: 0, bench: 0 },
     sniper: { active: 0, bench: 0 },
@@ -330,6 +453,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     if (!tpl) return;
     const role = normRole(tpl.role);
     if (role === 'navegador') counts.navigator[zone] += 1;
+    if (role === 'timoneiro') counts.helmsman[zone] += 1;
     if (role === 'cozinheiro') counts.cook[zone] += 1;
     if (role === 'medico') counts.doctor[zone] += 1;
     if (role === 'atirador') counts.sniper[zone] += 1;
@@ -342,6 +466,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
   for (const m of benchListMembers) countCrewMember(m, 'bench');
 
   const navCount = counts.navigator.active + counts.navigator.bench;
+  const helmsmanCount = counts.helmsman.active + counts.helmsman.bench;
   const cookCount = counts.cook.active + counts.cook.bench;
   const doctorCount = counts.doctor.active + counts.doctor.bench;
   const sniperCount = counts.sniper.active + counts.sniper.bench;
@@ -352,6 +477,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
   const summary = {
     cook: cookCount >= 1,
     navigator: navCount >= 1,
+    helmsman: helmsmanCount >= 1,
     doctor: doctorCount >= 1,
     sniper: sniperCount >= 1,
     swordsmen: swordsmanCount >= 2,
@@ -359,19 +485,21 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     strawhats: strawHatCount >= 2,
     cookCount,
     navigatorCount: navCount,
+    helmsmanCount,
     doctorCount,
     sniperCount,
     swordsmanCount,
     fighterCount,
     strawHatCount,
     berriesBonusPct: navCount >= 1 ? 0.25 : 0,
-    spdBonusPct: navCount >= 1 ? 0.08 : 0,
+    spdBonusPct: (navCount >= 1 ? 0.08 : 0) + (helmsmanCount >= 1 ? 0.08 : 0),
+    shipHullMitigationBonus: helmsmanCount >= 1 ? 0.25 : 0,
     cookHealPct: cookCount >= 2 ? 0.15 : cookCount >= 1 ? 0.10 : 0,
     tavernDiscountPct: cookCount >= 2 ? 0.20 : cookCount >= 1 ? 0.10 : 0,
-    healMult: doctorCount >= 1 ? 1.35 : 1.0,
+    healMult: doctorCount >= 1 ? 1.32 : 1.0,
     hpBonusPct: doctorCount >= 1 ? 0.10 : 0,
     cureDotsAfterBattle: doctorCount >= 1,
-    evasionBonus: sniperCount >= 1 ? 0.06 : 0,
+    evasionBonus: (sniperCount >= 1 ? 0.06 : 0) + (helmsmanCount >= 1 ? 0.06 : 0),
     swordsmanCritBonus: swordsmanCount >= 2 ? 0.15 : swordsmanCount === 1 ? 0.06 : 0,
     swordsmanAtkPct: swordsmanCount >= 2 ? 0.08 : 0,
     fighterHpPct: fighterCount >= 2 ? 0.08 : 0,
@@ -404,11 +532,21 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
       fromBench: counts.navigator.bench > 0
     });
   }
+  if (summary.helmsman) {
+    activeList.push({
+      id: 'helmsman',
+      name: 'Timoneiro Mestre',
+      description: '+8% VEL, +6% Esquiva e reduz em 25% o dano sofrido pelo casco do navio.',
+      active: true,
+      count: helmsmanCount,
+      fromBench: counts.helmsman.bench > 0
+    });
+  }
   if (summary.doctor) {
     activeList.push({
       id: 'doctor',
       name: 'Medico do Bando',
-      description: '+35% eficacia em curas, +10% HP maximo para o bando e remove queimadura/sangramento pos-luta.',
+      description: '+32% eficacia em curas, +10% HP maximo para o bando e remove queimadura/sangramento pos-luta.',
       active: true,
       count: doctorCount,
       fromBench: counts.doctor.bench > 0
@@ -461,6 +599,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
   activeList.summary = summary;
   activeList.cook = summary.cook;
   activeList.navigator = summary.navigator;
+  activeList.helmsman = summary.helmsman;
   activeList.doctor = summary.doctor;
   activeList.sniper = summary.sniper;
   activeList.swordsmen = summary.swordsmen;
@@ -928,13 +1067,17 @@ export function createCrewMember(charId, level = 1) {
   return member;
 }
 
-function pickWeightedChars(pool, count, rng = Math.random) {
+function pickWeightedChars(pool, count, rng = Math.random, islandIdx = 0) {
   const remaining = [...pool];
   const picked = [];
+  const idxBoost = Math.max(0, Number(islandIdx || 0));
   while (picked.length < count && remaining.length > 0) {
     let totalW = 0;
     const weights = remaining.map((c) => {
-      const w = MAYHEM_RARITY_WEIGHTS[c.rarity || 'Comum'] || 25;
+      const rar = c.rarity || 'Comum';
+      let w = MAYHEM_RARITY_WEIGHTS[rar] || 25;
+      if (rar === 'Ultra Rara') w += 1.5 * idxBoost;
+      if (rar === 'Lendária') w += 1.2 * idxBoost;
       totalW += w;
       return w;
     });
@@ -1025,9 +1168,11 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
       tier: 0,
       name: defaultShipName,
       figurehead: 'ram',
+      hp: 100,
+      maxHp: 100,
       assignments: {}
     },
-    berries: 120,
+    berries: mode === 'mayhem' ? 240 : 120,
     bounty: 0,
     bountyHistory: [],
     rankRecorded: false,
@@ -1035,7 +1180,7 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
     bag: {
       fruits: [],
       equips: [],
-      consumables: { carne_osso: 2 }
+      consumables: mode === 'mayhem' ? { carne_osso: 3, saque_binks: 1 } : { carne_osso: 2 }
     },
     seenEventIds: [],
     seenRecruitsOnIsland: {},
@@ -1479,7 +1624,7 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
 
   if (isMayhem) {
     const eligibleMayhem = Object.values(CREW_POOL).filter((char) => !ownedIds.has(char.id));
-    return pickWeightedChars(eligibleMayhem, Math.max(0, count), rng);
+    return pickWeightedChars(eligibleMayhem, Math.max(0, count), rng, islandIdx);
   }
 
   const eligible = Object.values(CREW_POOL).filter((char) => {
@@ -1498,7 +1643,20 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
 
-  return shuffled.slice(0, Math.max(0, count));
+  const res = shuffled.slice(0, Math.max(0, count));
+  if (islandIdx >= 6 && count >= 2 && rng() < 0.22) {
+    const pickedIds = new Set(res.map((c) => c.id));
+    const grandLineVisitors = Object.values(CREW_POOL).filter(
+      (char) => char.mayhemOnly && !ownedIds.has(char.id) && !pickedIds.has(char.id)
+    );
+    const [visitor] = pickWeightedChars(grandLineVisitors, 1, rng, islandIdx);
+    if (visitor) {
+      if (res.length >= count) res[res.length - 1] = visitor;
+      else res.push(visitor);
+    }
+  }
+
+  return res;
 }
 
 export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
@@ -1803,6 +1961,12 @@ export function advanceToNextIsland(run, rng = Math.random) {
     member.hp = clamp(Math.max(minRestored, healed), 1, member.maxHp);
   }
 
+  const ship = ensureShipState(run);
+  if (ship && ship.hp < ship.maxHp) {
+    const dockRepair = Math.max(1, Math.round(ship.maxHp * 0.35));
+    ship.hp = clamp(ship.hp + dockRepair, 1, ship.maxHp);
+  }
+
   return {
     ok: true,
     victory: false,
@@ -1884,9 +2048,13 @@ export function loadRun() {
         tier: 0,
         name: parsed.starterId === 'luffy' ? 'Going Merry' : `Navio de ${capTpl?.shortName || 'Piratas'}`,
         figurehead: 'ram',
+        hp: 100,
+        maxHp: 100,
         assignments: {}
       };
     }
+
+    ensureShipState(parsed);
 
     for (const member of [...(parsed.crew || []), ...(parsed.bench || [])]) {
       migrateMember(member);

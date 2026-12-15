@@ -236,9 +236,9 @@ export const RAW_MAYHEM_CREW = {
     { nativeFruitId: 'mera_mera', quote: 'Vou herdar a vontade do meu irmão!' }
   ),
   jinbe: mChar(
-    'jinbe', 'Jinbe, o Cavaleiro do Mar', 'Jinbe', 410, 'QCK', 'Lutador', 'Timoneiro Homem-Peixe', 'Ultra Rara',
+    'jinbe', 'Jinbe, o Cavaleiro do Mar', 'Jinbe', 410, 'QCK', 'Timoneiro', 'Timoneiro Homem-Peixe', 'Ultra Rara',
     [76, 18, 15, 13, 17], [10.8, 3.2, 2.5, 1.8, 2.3],
-    'Mestre do Karatê Homem-Peixe que fortalece Lutadores.',
+    'Timoneiro mestre: +8% VEL, +6% esquiva e reduz em 25% o dano ao casco (100% no Leme).',
     { name: 'Samehada Shotei', dmgKind: 'impact', power: 1.04 },
     [
       ['Karakusagawara Seiken', 'impact', 1.56, 'all', 'slow', 0.35],
@@ -488,5 +488,259 @@ export const RAW_MAYHEM_CREW = {
       ['Mahoroba: Guardiã de Wano', 'ice', 2.06, 'all', 'stun', 0.65]
     ],
     { nativeFruitId: 'inu_inu_okuchi', hasHaki: true, quote: 'Eu sou Kouzuki Oden! E vou navegar para longe com vocês!' }
+  ),
+
+  // === WAVE 2: MEDICOS, TIMONEIROS, YONKOUS, ALMIRANTES & SHICHIBUKAIS (MUGEN/JUS) ===
+  bepo: mChar(
+    'bepo', 'Bepo, Navegador dos Piratas Heart', 'Bepo', 14453, 'QCK', 'Navegador', 'Urso Polar Artista Marcial', 'Rara',
+    [66, 15, 13, 16, 15], [9.4, 2.8, 2.2, 2.2, 2.1],
+    '+8% VEL, +6% esquiva e +25% Berries (Navegador do bando do Law).',
+    { name: 'Garra Polar Kung Fu', dmgKind: 'impact', power: 1.02 },
+    [
+      ['Chute Giratório Heart', 'impact', 1.50, 'single', 'stun', 0.28],
+      ['Rota Polar Segura', 'impact', 1.56, 'all', 'slow', 0.32],
+      ['Sulong: Patada Glacial', 'ice', 1.88, 'single', 'stun', 0.42],
+      ['Fúria do Urso Navegador', 'impact', 2.12, 'single', 'stun', 0.48],
+      ['Rugido Sulong da Lua Cheia', 'ice', 1.94, 'all', 'slow', 0.55]
+    ],
+    { quote: 'Desculpa! Mas ninguém toca no Capitão Law nem no nosso navio!' }
+  ),
+  mansherry: mChar(
+    'mansherry', 'Princesa Mansherry', 'Mansherry', 21123, 'PSY', 'Médico', 'Curandeira Tontatta', 'Épica',
+    [56, 12, 11, 16, 19], [8.2, 2.1, 1.9, 2.2, 2.8],
+    '+32% eficácia de curas, +10% HP máximo e remove efeitos pós-luta (Médico).',
+    { name: 'Pólen de Dente-de-Leão', dmgKind: 'impact', power: 0.94 },
+    [
+      ['Lágrima Restauradora', 'heal', 1.06, 'two_allies'],
+      ['Orvalho Tontatta', 'heal', 1.22, 'two_allies'],
+      ['Chuva de Dente-de-Leão', 'heal', 1.18, 'all_allies'],
+      ['Milagre das Fadas', 'heal', 1.48, 'two_allies'],
+      ['Chiyupopo Supremo', 'heal', 1.38, 'all_allies']
+    ],
+    { nativeFruitId: 'chiyu_chiyu', quote: 'Minhas lágrimas curam qualquer ferida dos nossos companheiros!' }
+  ),
+  ivankov: mChar(
+    'ivankov', 'Emporio Ivankov', 'Ivankov', 12141, 'INT', 'Médico', 'Rainha de Kamabakka', 'Ultra Rara',
+    [68, 17, 14, 15, 18], [9.8, 3.0, 2.2, 2.1, 2.5],
+    '+32% eficácia de curas, +10% HP máximo e suporte hormonal no navio (Médico).',
+    { name: 'Death Wink', dmgKind: 'impact', power: 1.04 },
+    [
+      ['Healing Hormone', 'heal', 1.08, 'two_allies'],
+      ['Hell Wink', 'impact', 1.62, 'all', 'stun', 0.35],
+      ['Tension Hormone', 'heal', 1.32, 'two_allies'],
+      ['Galaxy Wink', 'impact', 1.94, 'all', 'stun', 0.45],
+      ['Milagre Kamabakka', 'heal', 1.50, 'all_allies']
+    ],
+    { nativeFruitId: 'horu_horu', hasHaki: true, quote: 'HEE-HAW! Um verdadeiro médico revolucionário salva vidas no limite!' }
+  ),
+  doc_q: mChar(
+    'doc_q', 'Doc Q, o Deus da Morte', 'Doc Q', 12147, 'INT', 'Médico', 'Médico dos Piratas Barba Negra', 'Rara',
+    [60, 14, 12, 12, 17], [8.6, 2.5, 2.0, 1.7, 2.4],
+    '+32% eficácia de curas e +10% HP máximo para o bando (Médico).',
+    { name: 'Maçã Explosiva', dmgKind: 'explosive', power: 0.98 },
+    [
+      ['Dose Sinistra', 'heal', 1.02, 'two_allies'],
+      ['Foice da Pestilência', 'slash', 1.66, 'single', 'bleed', 0.45],
+      ['Tônico do Destino', 'heal', 1.24, 'two_allies'],
+      ['Névoa da Peste', 'dark', 1.70, 'all', 'slow', 0.55],
+      ['Roleta da Sorte Mortal', 'dark', 1.92, 'all', 'stun', 0.45]
+    ],
+    { nativeFruitId: 'shiku_shiku', quote: 'Cof, cof... Quem tiver sorte hoje sobrevive à minha consulta.' }
+  ),
+  hody: mChar(
+    'hody', 'Hody Jones, Novo Bando Homem-Peixe', 'Hody', 14847, 'STR', 'Timoneiro', 'Tubarão Branco', 'Rara',
+    [72, 17, 13, 13, 13], [10.3, 3.1, 2.2, 1.8, 1.9],
+    'Timoneiro bruto: +8% VEL, +6% esquiva e -25% dano sofrido pelo casco.',
+    { name: 'Yabusame Tubarão', dmgKind: 'pierce', power: 1.02 },
+    [
+      ['Kirisame (Lâmina d\'Água)', 'slash', 1.54, 'single', 'bleed', 0.35],
+      ['Murasame (Bando de Tubarões)', 'pierce', 1.58, 'all', 'bleed', 0.35],
+      ['Uchimizu Implacável', 'pierce', 1.88, 'single', 'stun', 0.38],
+      ['Energia E.S. Desenfreada', 'impact', 2.14, 'single', 'stun', 0.45],
+      ['Dilúvio da Ilha dos Tritões', 'pierce', 1.90, 'all', 'bleed', 0.55]
+    ],
+    { quote: 'A fúria das profundezas vai afundar qualquer frota inimiga!' }
+  ),
+  dragon: mChar(
+    'dragon', 'Monkey D. Dragon', 'Dragon', 12098, 'DEX', 'Timoneiro', 'Comandante Supremo Revolucionário', 'Lendária',
+    [76, 19, 15, 19, 20], [10.6, 3.4, 2.4, 2.6, 2.8],
+    'Timoneiro Lendário: +8% VEL, +6% esquiva e -25% dano ao casco do navio.',
+    { name: 'Rajada dos Ventos', dmgKind: 'impact', power: 1.06 },
+    [
+      ['Ventania do Leste', 'impact', 1.58, 'all', 'slow', 0.45],
+      ['Garra do Dragão Revolucionário', 'impact', 1.96, 'single', 'stun', 0.45],
+      ['Tempestade de Loguetown', 'electric', 1.72, 'all', 'stun', 0.45],
+      ['Olho do Furacão', 'impact', 2.28, 'single', 'stun', 0.60],
+      ['Vontade dos Ventos Livres', 'electric', 2.08, 'all', 'stun', 0.65]
+    ],
+    { hasHaki: true, quote: 'O vento da mudança sopra quando o mundo ousa sonhar com a liberdade.' }
+  ),
+  blackbeard: mChar(
+    'blackbeard', 'Marshall D. Teach (Barba Negra)', 'Barba Negra', 12635, 'INT', 'Lutador', 'Yonkou das Trevas', 'Lendária',
+    [82, 20, 15, 13, 19], [11.5, 3.6, 2.5, 1.8, 2.6],
+    'Yonkou: +8% HP máximo e +15% Vontade para Lutadores.',
+    { name: 'Vórtice Kurouzu', dmgKind: 'dark', power: 1.08 },
+    [
+      ['Black Hole', 'dark', 1.60, 'all', 'slow', 0.50],
+      ['Liberation Sombrio', 'dark', 1.98, 'single', 'stun', 0.45],
+      ['Impacto Tremor Gura', 'impact', 1.76, 'all', 'stun', 0.48],
+      ['Abismo Duplo Yami-Gura', 'dark', 2.32, 'single', 'stun', 0.60],
+      ['Zehahaha: Fim do Mundo', 'dark', 2.14, 'all', 'stun', 0.65]
+    ],
+    { nativeFruitId: 'yami_yami', hasHaki: true, battleScale: 1.28, quote: 'Zehahaha! Os sonhos dos piratas nunca têm fim!' }
+  ),
+  big_mom: mChar(
+    'big_mom', 'Charlotte Linlin (Big Mom)', 'Big Mom', 9001, 'STR', 'Lutador', 'Yonkou de Totto Land', 'Lendária',
+    [85, 20, 16, 13, 19], [11.9, 3.6, 2.6, 1.8, 2.6],
+    'Yonkou: +8% HP máximo e +15% Vontade para Lutadores.',
+    { name: 'Golpe de Napoleon', dmgKind: 'slash', power: 1.08 },
+    [
+      ['Raio de Zeus', 'electric', 1.60, 'all', 'stun', 0.42],
+      ['Chama de Prometheus', 'fire', 1.66, 'all', 'burn', 0.55],
+      ['Cognac Flamejante', 'fire', 2.04, 'single', 'burn', 0.60],
+      ['Maser Cannon', 'explosive', 1.92, 'all', 'burn', 0.60],
+      ['Ikoku Sovereignty', 'fire', 2.18, 'all', 'burn', 0.75]
+    ],
+    { nativeFruitId: 'soru_soru', hasHaki: true, battleScale: 1.40, quote: 'Mamamama! Entreguem suas almas ou o banquete começa comigo!' }
+  ),
+  katakuri: mChar(
+    'katakuri', 'Charlotte Katakuri', 'Katakuri', 9002, 'QCK', 'Lutador', 'Comandante Doce Supremo', 'Ultra Rara',
+    [73, 19, 14, 18, 18], [10.3, 3.4, 2.3, 2.5, 2.5],
+    '+8% HP máximo e +15% ganho de Vontade para Lutadores.',
+    { name: 'Tridente Mole', dmgKind: 'pierce', power: 1.06 },
+    [
+      ['Yanagi Mochi', 'impact', 1.56, 'all', 'slow', 0.38],
+      ['Mogura (Tridente Giratório)', 'pierce', 1.90, 'single', 'bleed', 0.48],
+      ['Peerless Donuts', 'impact', 1.68, 'all', 'stun', 0.42],
+      ['Diced Mochi', 'impact', 2.22, 'single', 'stun', 0.55],
+      ['Zangiri Mochi Supremo', 'impact', 2.04, 'all', 'stun', 0.60]
+    ],
+    { nativeFruitId: 'mochi_mochi', hasHaki: true, battleScale: 1.24, quote: 'Eu já enxerguei o seu próximo movimento no futuro.' }
+  ),
+  sengoku: mChar(
+    'sengoku', 'Sengoku, o Buda', 'Sengoku', 14629, 'PSY', 'Lutador', 'Ex-Almirante da Frota', 'Lendária',
+    [78, 19, 16, 15, 19], [11.0, 3.4, 2.6, 2.0, 2.6],
+    'Estrategista da Frota: reforça defesa do navio e Vontade de Lutadores.',
+    { name: 'Punho da Justiça Dourada', dmgKind: 'impact', power: 1.06 },
+    [
+      ['Palma de Choque', 'impact', 1.56, 'single', 'stun', 0.35],
+      ['Onda Daibutsu', 'impact', 1.66, 'all', 'stun', 0.42],
+      ['Impacto Dourado', 'impact', 1.98, 'single', 'stun', 0.50],
+      ['Juízo de Marineford', 'impact', 1.88, 'all', 'stun', 0.55],
+      ['Daibutsu: Onda Suprema', 'impact', 2.12, 'all', 'stun', 0.65]
+    ],
+    { nativeFruitId: 'hito_hito_daibutsu', hasHaki: true, quote: 'A verdadeira justiça exige calma estratégica e força absoluta.' }
+  ),
+  fujitora: mChar(
+    'fujitora', 'Issho (Fujitora)', 'Fujitora', 21101, 'INT', 'Espadachim', 'Almirante da Gravidade', 'Lendária',
+    [75, 19, 15, 15, 20], [10.5, 3.4, 2.4, 2.1, 2.8],
+    'Almirante: +15% crítico e +8% ATQ com 2+ espadachins.',
+    { name: 'Iaijutsu Gravitacional', dmgKind: 'slash', power: 1.06 },
+    [
+      ['Gravidade Esmagadora', 'impact', 1.58, 'all', 'slow', 0.50],
+      ['Tigre Feroz Lateral', 'slash', 1.94, 'single', 'bleed', 0.45],
+      ['Chuva de Meteoros', 'explosive', 1.72, 'all', 'stun', 0.45],
+      ['Espada da Gravidade Pura', 'slash', 2.24, 'single', 'stun', 0.55],
+      ['Raging Tiger: Meteoro Final', 'explosive', 2.10, 'all', 'stun', 0.62]
+    ],
+    { nativeFruitId: 'zushi_zushi', hasHaki: true, quote: 'Não preciso enxergar para sentir o peso da gravidade sobre o campo.' }
+  ),
+  oden: mChar(
+    'oden', 'Kozuki Oden', 'Oden', 9003, 'STR', 'Espadachim', 'Daimyo de Kuri', 'Lendária',
+    [76, 20, 14, 17, 19], [10.7, 3.7, 2.3, 2.3, 2.6],
+    'Estilo Duas Espadas: +15% crítico e +8% ATQ para Espadachins.',
+    { name: 'Oden Nitoryu: Corte Duplo', dmgKind: 'slash', power: 1.08 },
+    [
+      ['Gunmodoki', 'slash', 1.60, 'single', 'bleed', 0.45],
+      ['Togen Shirataki', 'slash', 1.70, 'all', 'bleed', 0.45],
+      ['Corte da Enma Flamejante', 'fire', 2.04, 'single', 'burn', 0.55],
+      ['Dança de Kuri', 'slash', 1.90, 'all', 'bleed', 0.55],
+      ['Paradise Totsuka', 'slash', 2.24, 'all', 'bleed', 0.70]
+    ],
+    { hasHaki: true, quote: 'Oden não seria Oden se não fosse fervido no limite do mundo!' }
+  ),
+  kuma: mChar(
+    'kuma', 'Bartholomew Kuma', 'Kuma', 12379, 'PSY', 'Lutador', 'Pacifista Shichibukai', 'Ultra Rara',
+    [77, 18, 16, 13, 17], [10.9, 3.2, 2.6, 1.8, 2.3],
+    'Ciborgue Blindado: +8% HP máximo e +15% Vontade para Lutadores.',
+    { name: 'Tsuppari Pad Ho', dmgKind: 'impact', power: 1.04 },
+    [
+      ['Pad Cannon', 'impact', 1.54, 'single', 'stun', 0.35],
+      ['Raio Laser Pacifista', 'explosive', 1.60, 'all', 'burn', 0.35],
+      ['Repulsão Sônica', 'impact', 1.90, 'single', 'stun', 0.48],
+      ['Bomba de Ar Comprimido', 'impact', 1.80, 'all', 'stun', 0.48],
+      ['Ursus Shock', 'impact', 2.08, 'all', 'stun', 0.62]
+    ],
+    { nativeFruitId: 'nikyu_nikyu', battleScale: 1.30, quote: 'Se você pudesse viajar agora... para onde iria?' }
+  ),
+  magellan: mChar(
+    'magellan', 'Magellan, Diretor de Impel Down', 'Magellan', 12485, 'INT', 'Atirador', 'Guardião Venenoso', 'Ultra Rara',
+    [71, 19, 14, 13, 18], [10.0, 3.4, 2.3, 1.8, 2.5],
+    'Disparo tóxico na abertura do duelo e +6% esquiva para o bando.',
+    { name: 'Venom Road', dmgKind: 'pierce', power: 1.04 },
+    [
+      ['Hydra', 'pierce', 1.56, 'all', 'slow', 0.45],
+      ['Chloro Ball', 'explosive', 1.60, 'all', 'slow', 0.48],
+      ['Venom Fang', 'pierce', 1.94, 'single', 'bleed', 0.50],
+      ['Inferno Venenoso', 'impact', 1.82, 'all', 'bleed', 0.55],
+      ['Venom Demon: Hell\'s Judgment', 'impact', 2.06, 'all', 'bleed', 0.68]
+    ],
+    { nativeFruitId: 'doku_doku', battleScale: 1.24, quote: 'Nenhum prisioneiro escapa do veneno de Impel Down.' }
+  ),
+  caesar: mChar(
+    'caesar', 'Caesar Clown', 'Caesar', 21059, 'INT', 'Atirador', 'Cientista de Punk Hazard', 'Épica',
+    [62, 16, 12, 15, 17], [8.9, 3.0, 2.0, 2.1, 2.4],
+    'Disparo de gás na abertura e +6% esquiva para a tripulação.',
+    { name: 'Gastanet', dmgKind: 'explosive', power: 1.00 },
+    [
+      ['Gas Robe', 'dark', 1.48, 'all', 'slow', 0.45],
+      ['Blue Sword', 'fire', 1.82, 'single', 'burn', 0.45],
+      ['Miok Gas', 'explosive', 1.62, 'all', 'burn', 0.48],
+      ['Karakuni (Sem Oxigênio)', 'dark', 1.84, 'all', 'stun', 0.45],
+      ['Experimento Shinokuni', 'explosive', 1.96, 'all', 'burn', 0.60]
+    ],
+    { nativeFruitId: 'gasu_gasu', quote: 'Shurororo! A minha ciência supera qualquer Akuma no Mi comum!' }
+  ),
+  cavendish: mChar(
+    'cavendish', 'Cavendish, o Cavaleiro Branco', 'Cavendish', 21162, 'QCK', 'Espadachim', 'Capitão dos Piratas Belos', 'Épica',
+    [63, 17, 12, 18, 16], [9.0, 3.1, 2.0, 2.6, 2.3],
+    'Velocidade de Hakuba: +15% crítico e +8% ATQ com 2+ espadachins.',
+    { name: 'Biken: Durandal', dmgKind: 'slash', power: 1.02 },
+    [
+      ['Estocada Brilhante', 'slash', 1.54, 'single', 'bleed', 0.35],
+      ['Corte da Rosa Azul', 'slash', 1.60, 'all', 'bleed', 0.35],
+      ['Despertar de Hakuba', 'slash', 1.92, 'single', 'bleed', 0.48],
+      ['Vendaval de Rommel', 'slash', 1.80, 'all', 'bleed', 0.50],
+      ['Dança Sombria de Hakuba', 'slash', 1.98, 'all', 'bleed', 0.60]
+    ],
+    { quote: 'Admiradores de todo o mar, contemplem a lâmina de Cavendish!' }
+  ),
+  jozu: mChar(
+    'jozu', 'Jozu, Diamante', 'Jozu', 14452, 'STR', 'Lutador', 'Comandante 3ª Divisão Barba Branca', 'Épica',
+    [78, 17, 18, 12, 15], [11.2, 3.1, 2.9, 1.7, 2.1],
+    'Muralha de Diamante: +8% HP máximo e +15% Vontade para Lutadores.',
+    { name: 'Investida Diamante', dmgKind: 'impact', power: 1.04 },
+    [
+      ['Brilliant Punk', 'impact', 1.56, 'single', 'stun', 0.38],
+      ['Quebra-Gelo Titânico', 'impact', 1.62, 'all', 'stun', 0.32],
+      ['Escudo de Diamante', 'impact', 1.90, 'single', 'stun', 0.45],
+      ['Avalanche de Marineford', 'impact', 2.20, 'single', 'stun', 0.55],
+      ['Brilho Inquebrável', 'impact', 1.96, 'all', 'stun', 0.55]
+    ],
+    { nativeFruitId: 'kira_kira', hasHaki: true, battleScale: 1.22, quote: 'Nem o corte do maior espadachim atravessa o meu diamante!' }
+  ),
+  killer: mChar(
+    'killer', 'Killer, o Soldado Massacre', 'Killer', 21141, 'DEX', 'Espadachim', 'Supernova dos Piratas Kid', 'Épica',
+    [64, 18, 12, 18, 15], [9.2, 3.3, 2.0, 2.5, 2.2],
+    '+15% crítico e +8% ATQ com 2+ espadachins.',
+    { name: 'Punisher Giratório', dmgKind: 'slash', power: 1.04 },
+    [
+      ['Kamasou (Foice Sônica)', 'slash', 1.56, 'single', 'bleed', 0.40],
+      ['Redemoinho de Lâminas', 'slash', 1.62, 'all', 'bleed', 0.42],
+      ['Sonic Scythe', 'slash', 1.92, 'single', 'bleed', 0.52],
+      ['Massacre Giratório', 'slash', 1.82, 'all', 'bleed', 0.55],
+      ['Decapitação Sônica', 'slash', 2.04, 'all', 'bleed', 0.65]
+    ],
+    { quote: 'Fafafafa! Nossas lâminas giratórias não param até o fim da luta!' }
   )
 };

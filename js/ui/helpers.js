@@ -92,6 +92,7 @@ const VALID_ROLE_KEYS = new Set([
   'espadachim',
   'atirador',
   'navegador',
+  'timoneiro',
   'cozinheiro',
   'medico',
   'capitao',

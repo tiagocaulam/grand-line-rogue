@@ -30,7 +30,7 @@ const RAW_CREW_POOL = {
     minIsland: 1,
     nativeFruitId: 'gomu_gomu',
     recruitCost: 0,
-    baseStats: { hp: 70, atk: 17, def: 12, spd: 13, wil: 14 },
+    baseStats: { hp: 70, atk: 18, def: 12, spd: 13, wil: 14 },
     growth: { hp: 10.5, atk: 3.1, def: 2.0, spd: 1.8, wil: 2.2 },
     boardPassive: '+8% HP máximo e +15% ganho de Vontade/Haki por golpe (com 2+ lutadores).',
     basicMove: { name: 'Gomu Gomu no Pistol', dmgKind: 'impact', power: 1.0 },
@@ -164,8 +164,8 @@ const RAW_CREW_POOL = {
     rarity: 'Lendária',
     minIsland: 1,
     recruitCost: 0,
-    baseStats: { hp: 66, atk: 17, def: 12, spd: 16, wil: 14 },
-    growth: { hp: 9.4, atk: 3.2, def: 2.0, spd: 2.3, wil: 2.0 },
+    baseStats: { hp: 70, atk: 18, def: 12, spd: 16, wil: 14 },
+    growth: { hp: 9.8, atk: 3.3, def: 2.0, spd: 2.3, wil: 2.0 },
     boardPassive: 'Cura +10% HP após vitórias (+15% com 2+ cozinheiros) e desconto na Taverna.',
     basicMove: { name: 'Collier Shoot', dmgKind: 'impact', power: 1.04 },
     moveTree: [
@@ -383,7 +383,7 @@ const RAW_CREW_POOL = {
         tier: 0,
         name: 'Scope & Cuidados',
         dmgKind: 'heal',
-        power: 1.25,
+        power: 1.00,
         target: 'two_allies',
         description: 'Analisa os ferimentos da equipe com o Brain Point e aplica ataduras medicinais de Drum nos 2 aliados mais feridos.'
       },
@@ -391,7 +391,7 @@ const RAW_CREW_POOL = {
         tier: 1,
         name: 'Horn Point: Curativos',
         dmgKind: 'heal',
-        power: 1.45,
+        power: 1.15,
         target: 'two_allies',
         description: 'Abre caminho rapidamente para entregar compressas herbais aos 2 aliados mais feridos.'
       },
@@ -399,7 +399,7 @@ const RAW_CREW_POOL = {
         tier: 2,
         name: 'Guard Point: Tratamento',
         dmgKind: 'heal',
-        power: 1.65,
+        power: 1.30,
         target: 'two_allies',
         description: 'Protege a linha de combate com sua pelagem densa enquanto trata os 2 aliados mais feridos.'
       },
@@ -407,7 +407,7 @@ const RAW_CREW_POOL = {
         tier: 3,
         name: 'Kung Fu Point: Ervas',
         dmgKind: 'heal',
-        power: 1.90,
+        power: 1.48,
         target: 'two_allies',
         description: 'Movimenta-se com agilidade marcial para entregar extratos raros que revitalizam até 2 aliados feridos.'
       },
@@ -415,9 +415,9 @@ const RAW_CREW_POOL = {
         tier: 4,
         name: 'Monster Point: Milagre de Drum',
         dmgKind: 'heal',
-        power: 2.20,
+        power: 1.65,
         target: 'two_allies',
-        description: 'Canaliza a fórmula perfeita da Rumble Ball para realizar uma restauração milagrosa nos 2 aliados mais feridos.'
+        description: 'Canaliza a fórmula perfeita da Rumble Ball para realizar uma restauração tática nos 2 aliados mais feridos.'
       }
     ],
     quote: 'Não importa que monstro você seja, eu posso curar qualquer ferida!'
@@ -1338,6 +1338,132 @@ const RAW_CREW_POOL = {
       { tier: 4, name: 'Muralha Incandescente', dmgKind: 'fire', power: 2.45, target: 'single', statusEffect: 'stun', statusChance: 0.60, description: 'Investida flamejante absoluta de defesa e fogo imparável.' }
     ],
     quote: 'Minha defesa impenetrável nunca levou um arranhão!'
+  },
+  kaya: {
+    id: 'kaya',
+    name: 'Kaya, Aprendiz de Medicina',
+    shortName: 'Kaya',
+    optcId: 28,
+    type: 'PSY',
+    role: 'Médico',
+    isStrawHat: false,
+    className: 'Estudante de Medicina',
+    rarity: 'Comum',
+    minIsland: 3,
+    nativeFruitId: null,
+    recruitCost: 190,
+    baseStats: { hp: 56, atk: 12, def: 11, spd: 13, wil: 16 },
+    growth: { hp: 8.2, atk: 2.2, def: 2.0, spd: 1.7, wil: 2.5 },
+    boardPassive: '+32% eficácia de curas, +10% HP máximo e remove queimadura/sangramento após lutas.',
+    basicMove: { name: 'Compressa Herbal', dmgKind: 'impact', power: 0.90 },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Curativo de Syrup',
+        dmgKind: 'heal',
+        power: 0.92,
+        target: 'two_allies',
+        description: 'Aplica ataduras limpas e tônico suave nos 2 aliados mais feridos.'
+      },
+      {
+        tier: 1,
+        name: 'Infusão Restauradora',
+        dmgKind: 'heal',
+        power: 1.05,
+        target: 'two_allies',
+        description: 'Prepara uma infusão medicinal rápida para aliviar os ferimentos de 2 companheiros.'
+      },
+      {
+        tier: 2,
+        name: 'Cuidados da Mansão',
+        dmgKind: 'heal',
+        power: 1.18,
+        target: 'two_allies',
+        description: 'Trata cortes e exaustão com técnica apurada nos 2 aliados mais feridos.'
+      },
+      {
+        tier: 3,
+        name: 'Elixir de Vila Syrup',
+        dmgKind: 'heal',
+        power: 1.32,
+        target: 'two_allies',
+        description: 'Administra uma fórmula concentrada que estabiliza 2 aliados em combate.'
+      },
+      {
+        tier: 4,
+        name: 'Juramento da Médica',
+        dmgKind: 'heal',
+        power: 1.46,
+        target: 'two_allies',
+        description: 'Dedicação total ao bando: revigora os 2 aliados mais feridos com precisão.'
+      }
+    ],
+    quote: 'Um dia serei uma médica capaz de cuidar de quem navega pelos mares!'
+  },
+  kureha: {
+    id: 'kureha',
+    name: 'Dra. Kureha, Bruxa de Drum',
+    shortName: 'Dra. Kureha',
+    optcId: 334,
+    type: 'INT',
+    role: 'Médico',
+    isStrawHat: false,
+    className: 'Cirurgiã Lendária',
+    rarity: 'Rara',
+    minIsland: 4,
+    nativeFruitId: null,
+    recruitCost: 310,
+    baseStats: { hp: 60, atk: 16, def: 12, spd: 14, wil: 17 },
+    growth: { hp: 8.6, atk: 2.8, def: 2.1, spd: 1.9, wil: 2.6 },
+    boardPassive: '+32% eficácia de curas, +10% HP máximo e excelente desempenho na Enfermaria.',
+    basicMove: { name: 'Bisturi de Drum', dmgKind: 'pierce', power: 1.00 },
+    moveTree: [
+      {
+        tier: 0,
+        name: 'Tratamento de Choque',
+        dmgKind: 'heal',
+        power: 1.02,
+        target: 'two_allies',
+        description: 'Intervenção médica ríspida porém eficaz nos 2 aliados mais feridos.'
+      },
+      {
+        tier: 1,
+        name: 'Agulhada Cirúrgica',
+        dmgKind: 'pierce',
+        power: 1.62,
+        target: 'single',
+        statusEffect: 'bleed',
+        statusChance: 0.45,
+        description: 'Golpe cirúrgico preciso em pontos vitais do inimigo, causando sangramento.'
+      },
+      {
+        tier: 2,
+        name: 'Remédio Secreto da Juventude',
+        dmgKind: 'heal',
+        power: 1.28,
+        target: 'two_allies',
+        description: 'Fórmula centenária de Drum que recupera vigor dos 2 aliados mais feridos.'
+      },
+      {
+        tier: 3,
+        name: 'Diagnóstico Implacável',
+        dmgKind: 'pierce',
+        power: 1.88,
+        target: 'single',
+        statusEffect: 'slow',
+        statusChance: 0.50,
+        description: 'Acerta articulações inimigas com precisão clínica, reduzindo sua velocidade.'
+      },
+      {
+        tier: 4,
+        name: 'Receita da Doutora',
+        dmgKind: 'heal',
+        power: 1.54,
+        target: 'two_allies',
+        description: 'Técnica suprema de medicina de Drum para restaurar 2 aliados no calor da luta.'
+      }
+    ],
+    quote: 'Quer saber o segredo da minha juventude? Não é da sua conta!'
   }
 };
 
@@ -1930,7 +2056,7 @@ const RAW_ENEMY_POOL = {
     isElite: false,
     isBoss: true,
     battleScale: 1.30,
-    baseStats: { hp: 396, atk: 37, def: 26, spd: 21, wil: 22 },
+    baseStats: { hp: 460, atk: 43, def: 26, spd: 21, wil: 22 },
     growth: { hp: 27.0, atk: 4.6, def: 3.1, spd: 2.2, wil: 2.5 },
     basicMove: { name: 'Lança Explosiva Daisensō', dmgKind: 'explosive', power: 1.10 },
     areaMove: { name: 'Chuva de Estacas Wootz', dmgKind: 'pierce', power: 0.68, target: 'all', statusEffect: 'bleed', statusChance: 0.25 },
@@ -2114,7 +2240,7 @@ const RAW_ENEMY_POOL = {
     isElite: false,
     isBoss: true,
     battleScale: 1.32,
-    baseStats: { hp: 472, atk: 42, def: 28, spd: 24, wil: 25 },
+    baseStats: { hp: 580, atk: 52, def: 28, spd: 24, wil: 25 },
     growth: { hp: 30.0, atk: 5.0, def: 3.3, spd: 2.6, wil: 2.8 },
     basicMove: { name: 'Shark on Tooth', dmgKind: 'pierce', power: 1.12 },
     areaMove: { name: 'Jato de Água Homem-Peixe', dmgKind: 'impact', power: 0.70, target: 'all', statusEffect: 'slow', statusChance: 0.30 },
