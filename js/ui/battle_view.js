@@ -268,11 +268,6 @@ export function renderBattleView(container, run, node, battle, actions) {
         </div>
       ` : ''}
 
-      <div class="battle-prompt-strip" data-role="prompt-strip">
-        <span class="battle-feed-line" data-role="feed-line">Preparando confronto em ${esc(island.name)}...</span>
-        <button type="button" class="btn btn-xs btn-secondary is-hidden" data-basic-attack="1">Ataque Básico</button>
-      </div>
-
       <div class="battle-stage-wrap" data-role="stage-wrap">
         <div class="battle-arena-stage" style="background-image: url('${esc(island.arenaBg || island.mapBg)}');">
           <div class="battle-arena-vignette" aria-hidden="true"></div>
@@ -291,6 +286,11 @@ export function renderBattleView(container, run, node, battle, actions) {
         </div>
 
         <div class="battle-vfx-layer" data-role="vfx-layer"></div>
+      </div>
+
+      <div class="battle-prompt-strip battle-prompt-bottom" data-role="prompt-strip">
+        <span class="battle-feed-line" data-role="feed-line">Preparando confronto em ${esc(island.name)}...</span>
+        <button type="button" class="btn btn-xs btn-secondary is-hidden" data-basic-attack="1">Ataque Básico</button>
       </div>
 
       <div class="battle-result-slot" data-role="result-slot"></div>
@@ -654,22 +654,34 @@ export function renderBattleView(container, run, node, battle, actions) {
       if (actions.onDefeatSync) actions.onDefeatSync(result);
     }
 
-    const levelUpHtml = (result?.levelUps || []).map((ev) => {
+    const dropList = result?.drops || [];
+    const dropOffset = 3;
+    const xpOffset = dropOffset + dropList.length;
+
+    const levelUpHtml = (result?.levelUps || []).map((ev, idx) => {
       const up = ev.newLevel > ev.oldLevel;
+      const delayIdx = xpOffset + idx;
       return `
-        <div class="result-xp-row ${up ? 'is-level-up' : ''}">
-          <span>${esc(ev.name)}${ev.isBench ? ' (Convés · 50% XP)' : ''}</span>
-          <span>+${ev.xpGained} XP</span>
-          <span class="result-lvl-tag">${up ? `SUBIU PARA NV. ${ev.newLevel}!` : `Nv. ${ev.newLevel}`}</span>
-          ${ev.unlockedMoveName ? `<span class="result-move-tag">Nova técnica: ${esc(ev.unlockedMoveName)}!</span>` : ''}
+        <div class="result-xp-row stagger-item ${up ? 'is-level-up' : ''}" style="--stagger-idx:${delayIdx}">
+          <div class="result-xp-main">
+            <span class="result-xp-name">${esc(ev.name)}${ev.isBench ? ' (Convés · 50% XP)' : ''}</span>
+            <span class="result-xp-gain">+${ev.xpGained} XP</span>
+            <span class="result-lvl-tag ${up ? 'is-up' : ''}">${up ? `SUBIU PARA NV. ${ev.newLevel}!` : `Nv. ${ev.newLevel}`}</span>
+          </div>
+          ${ev.unlockedMoveName ? `
+            <div class="result-move-learned-banner" style="--stagger-idx:${delayIdx + 1}">
+              <span class="move-learned-star">★</span>
+              <span>NOVA TÉCNICA APRENDIDA: <strong>${esc(ev.unlockedMoveName)}</strong>!</span>
+            </div>
+          ` : ''}
         </div>
       `;
     }).join('');
 
-    const dropsHtml = (result?.drops || []).length > 0
+    const dropsHtml = dropList.length > 0
       ? `<div class="result-drops">
-          <strong>Espólios Obtidos:</strong>
-          ${result.drops.map((d) => `<span class="drop-pill">${itemIconHtml(d.kind, d.id, 22)}<span>${esc(d.name)}</span></span>`).join('')}
+          <strong class="stagger-item" style="--stagger-idx:${dropOffset - 1}">Espólios Obtidos:</strong>
+          ${dropList.map((d, idx) => `<span class="drop-pill stagger-drop" style="--stagger-idx:${dropOffset + idx}">${itemIconHtml(d.kind, d.id, 22)}<span>${esc(d.name)}</span></span>`).join('')}
         </div>`
       : '';
 
@@ -687,15 +699,15 @@ export function renderBattleView(container, run, node, battle, actions) {
 
         ${isVictory ? `
           <div class="result-rewards-grid">
-            <div class="reward-box">
+            <div class="reward-box stagger-item" style="--stagger-idx:0">
               <span class="reward-label">Berries</span>
               <strong class="reward-val">+${esc(formatBerries(result.berriesGained))}</strong>
             </div>
-            <div class="reward-box">
+            <div class="reward-box stagger-item" style="--stagger-idx:1">
               <span class="reward-label">XP Base</span>
               <strong class="reward-val">+${result.xpGained} XP</strong>
             </div>
-            <div class="reward-box reward-box-navy">
+            <div class="reward-box reward-box-navy stagger-item" style="--stagger-idx:2">
               <span class="reward-label">Avaliação da Marinha</span>
               <span class="reward-navy-note">Recompensa ฿ sobe ao conquistar a ilha pela força de cada pirata</span>
             </div>

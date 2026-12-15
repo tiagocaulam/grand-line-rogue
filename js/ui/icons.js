@@ -389,7 +389,13 @@ const FRUIT_PALETTES = {
   goro_goro: ['#60a5fa', '#2563eb', '#fef08a'],
   mero_mero: ['#fb7185', '#e11d48', '#fecdd3'],
   suna_suna: ['#eab308', '#a16207', '#fef08a'],
-  kage_kage: ['#a855f7', '#581c87', '#e9d5ff']
+  kage_kage: ['#a855f7', '#581c87', '#e9d5ff'],
+  mane_mane: ['#f472b6', '#9d174d', '#fbcfe8'],
+  horo_horo: ['#f8fafc', '#475569', '#f472b6'],
+  neko_neko_leopard: ['#f59e0b', '#78350f', '#fde68a'],
+  jiki_jiki: ['#94a3b8', '#334155', '#f87171'],
+  bari_bari: ['#4ade80', '#15803d', '#dcfce7'],
+  inu_inu_okuchi: ['#38bdf8', '#1e3a8a', '#f0f9ff']
 };
 
 export function fruitPixelSvg(fruitId, size = 28) {
@@ -411,85 +417,113 @@ export function fruitPixelSvg(fruitId, size = 28) {
 // === CARRANCAS DE NAVIO (ANIMAIS 32x32 PIXEL ART) ===
 const FIGUREHEAD_PIXELS = {
   ram: `
-    <rect x="3" y="8" width="7" height="10" fill="#92400e"/>
-    <rect x="4" y="10" width="5" height="6" fill="#d97706"/>
-    <rect x="22" y="8" width="7" height="10" fill="#92400e"/>
-    <rect x="23" y="10" width="5" height="6" fill="#d97706"/>
+    <rect x="2" y="7" width="8" height="11" fill="#451a03"/>
+    <rect x="3" y="8" width="6" height="9" fill="#92400e"/>
+    <rect x="4" y="10" width="4" height="5" fill="#f59e0b"/>
+    <rect x="22" y="7" width="8" height="11" fill="#451a03"/>
+    <rect x="23" y="8" width="6" height="9" fill="#92400e"/>
+    <rect x="24" y="10" width="4" height="5" fill="#f59e0b"/>
+    <rect x="8" y="7" width="16" height="18" fill="#1e293b"/>
     <rect x="9" y="8" width="14" height="16" fill="#e2e8f0"/>
-    <rect x="10" y="9" width="12" height="14" fill="#ffffff"/>
-    <rect x="11" y="14" width="3" height="3" fill="#0f172a"/>
-    <rect x="18" y="14" width="3" height="3" fill="#0f172a"/>
-    <rect x="13" y="19" width="6" height="4" fill="#fecaca"/>
-    <rect x="14" y="21" width="4" height="2" fill="#991b1b"/>
+    <rect x="10" y="9" width="12" height="12" fill="#ffffff"/>
+    <rect x="11" y="13" width="3" height="3" fill="#0f172a"/>
+    <rect x="18" y="13" width="3" height="3" fill="#0f172a"/>
+    <rect x="12" y="18" width="8" height="5" fill="#fecaca"/>
+    <rect x="14" y="20" width="4" height="2" fill="#7f1d1d"/>
   `,
   lion: `
-    <rect x="4" y="4" width="24" height="24" fill="#b45309"/>
+    <rect x="3" y="3" width="26" height="26" fill="#451a03"/>
+    <rect x="4" y="4" width="24" height="24" fill="#c2410c"/>
     <rect x="6" y="6" width="20" height="20" fill="#f97316"/>
-    <rect x="9" y="9" width="14" height="14" fill="#fde047"/>
-    <rect x="11" y="13" width="3" height="3" fill="#0f172a"/>
-    <rect x="18" y="13" width="3" height="3" fill="#0f172a"/>
-    <rect x="14" y="17" width="4" height="2" fill="#9a3412"/>
-    <rect x="12" y="20" width="8" height="3" fill="#ffffff"/>
+    <rect x="8" y="8" width="16" height="16" fill="#eab308"/>
+    <rect x="10" y="10" width="12" height="12" fill="#fef08a"/>
+    <rect x="11" y="12" width="3" height="3" fill="#0f172a"/>
+    <rect x="18" y="12" width="3" height="3" fill="#0f172a"/>
+    <rect x="14" y="16" width="4" height="2" fill="#9a3412"/>
+    <rect x="11" y="19" width="10" height="4" fill="#0f172a"/>
+    <rect x="12" y="19" width="2" height="2" fill="#ffffff"/>
+    <rect x="18" y="19" width="2" height="2" fill="#ffffff"/>
   `,
   shark: `
-    <rect x="13" y="3" width="6" height="7" fill="#1e3a8a"/>
-    <rect x="7" y="9" width="18" height="17" fill="#3b82f6"/>
-    <rect x="9" y="11" width="14" height="10" fill="#60a5fa"/>
-    <rect x="10" y="14" width="3" height="3" fill="#fef08a"/>
-    <rect x="19" y="14" width="3" height="3" fill="#fef08a"/>
-    <rect x="10" y="19" width="12" height="6" fill="#0f172a"/>
-    <rect x="11" y="19" width="2" height="3" fill="#ffffff"/>
-    <rect x="15" y="19" width="2" height="3" fill="#ffffff"/>
-    <rect x="19" y="19" width="2" height="3" fill="#ffffff"/>
+    <rect x="12" y="2" width="8" height="8" fill="#0f172a"/>
+    <rect x="13" y="3" width="6" height="7" fill="#1d4ed8"/>
+    <rect x="6" y="8" width="20" height="19" fill="#0f172a"/>
+    <rect x="7" y="9" width="18" height="17" fill="#2563eb"/>
+    <rect x="9" y="11" width="14" height="9" fill="#60a5fa"/>
+    <rect x="10" y="13" width="3" height="3" fill="#fef08a"/>
+    <rect x="19" y="13" width="3" height="3" fill="#fef08a"/>
+    <rect x="9" y="19" width="14" height="6" fill="#0f172a"/>
+    <rect x="10" y="19" width="2" height="3" fill="#ffffff"/>
+    <rect x="14" y="19" width="2" height="4" fill="#ffffff"/>
+    <rect x="18" y="19" width="2" height="3" fill="#ffffff"/>
+    <rect x="12" y="23" width="2" height="2" fill="#e2e8f0"/>
+    <rect x="16" y="23" width="2" height="2" fill="#e2e8f0"/>
   `,
   dragon: `
-    <rect x="6" y="3" width="4" height="7" fill="#facc15"/>
-    <rect x="22" y="3" width="4" height="7" fill="#facc15"/>
+    <rect x="5" y="2" width="5" height="8" fill="#451a03"/>
+    <rect x="6" y="3" width="3" height="6" fill="#facc15"/>
+    <rect x="22" y="2" width="5" height="8" fill="#451a03"/>
+    <rect x="23" y="3" width="3" height="6" fill="#facc15"/>
+    <rect x="7" y="7" width="18" height="20" fill="#052e16"/>
     <rect x="8" y="8" width="16" height="18" fill="#15803d"/>
-    <rect x="10" y="10" width="12" height="14" fill="#22c55e"/>
-    <rect x="11" y="13" width="3" height="3" fill="#ef4444"/>
-    <rect x="18" y="13" width="3" height="3" fill="#ef4444"/>
-    <rect x="11" y="19" width="10" height="5" fill="#166534"/>
-    <rect x="13" y="21" width="2" height="3" fill="#ffffff"/>
-    <rect x="17" y="21" width="2" height="3" fill="#ffffff"/>
+    <rect x="10" y="10" width="12" height="13" fill="#22c55e"/>
+    <rect x="11" y="12" width="3" height="3" fill="#ef4444"/>
+    <rect x="18" y="12" width="3" height="3" fill="#ef4444"/>
+    <rect x="10" y="18" width="12" height="6" fill="#14532d"/>
+    <rect x="12" y="20" width="2" height="3" fill="#ffffff"/>
+    <rect x="18" y="20" width="2" height="3" fill="#ffffff"/>
+    <rect x="14" y="23" width="4" height="2" fill="#f97316"/>
   `,
   wolf: `
-    <rect x="7" y="4" width="5" height="7" fill="#334155"/>
-    <rect x="20" y="4" width="5" height="7" fill="#334155"/>
+    <rect x="6" y="3" width="6" height="8" fill="#0f172a"/>
+    <rect x="7" y="4" width="4" height="6" fill="#475569"/>
+    <rect x="20" y="3" width="6" height="8" fill="#0f172a"/>
+    <rect x="21" y="4" width="4" height="6" fill="#475569"/>
+    <rect x="7" y="8" width="18" height="19" fill="#0f172a"/>
     <rect x="8" y="9" width="16" height="17" fill="#64748b"/>
-    <rect x="10" y="11" width="12" height="13" fill="#cbd5e1"/>
+    <rect x="10" y="11" width="12" height="12" fill="#cbd5e1"/>
     <rect x="11" y="13" width="3" height="3" fill="#38bdf8"/>
     <rect x="18" y="13" width="3" height="3" fill="#38bdf8"/>
-    <rect x="13" y="18" width="6" height="5" fill="#f8fafc"/>
+    <rect x="12" y="18" width="8" height="6" fill="#f8fafc"/>
     <rect x="14" y="18" width="4" height="2" fill="#0f172a"/>
+    <rect x="13" y="22" width="2" height="2" fill="#ef4444"/>
+    <rect x="17" y="22" width="2" height="2" fill="#ef4444"/>
   `,
   crow: `
+    <rect x="7" y="5" width="18" height="19" fill="#020617"/>
     <rect x="8" y="6" width="16" height="17" fill="#0f172a"/>
-    <rect x="10" y="8" width="12" height="12" fill="#1e293b"/>
-    <rect x="10" y="12" width="3" height="3" fill="#facc15"/>
-    <rect x="19" y="12" width="3" height="3" fill="#facc15"/>
+    <rect x="10" y="8" width="12" height="11" fill="#334155"/>
+    <rect x="10" y="11" width="3" height="3" fill="#facc15"/>
+    <rect x="19" y="11" width="3" height="3" fill="#facc15"/>
+    <rect x="12" y="15" width="8" height="11" fill="#78350f"/>
     <rect x="13" y="16" width="6" height="9" fill="#d97706"/>
-    <rect x="14" y="17" width="4" height="7" fill="#f59e0b"/>
+    <rect x="14" y="17" width="4" height="6" fill="#f59e0b"/>
   `,
   bear: `
-    <rect x="6" y="5" width="6" height="6" fill="#78350f"/>
-    <rect x="20" y="5" width="6" height="6" fill="#78350f"/>
+    <rect x="5" y="4" width="7" height="7" fill="#451a03"/>
+    <rect x="6" y="5" width="5" height="5" fill="#92400e"/>
+    <rect x="20" y="4" width="7" height="7" fill="#451a03"/>
+    <rect x="21" y="5" width="5" height="5" fill="#92400e"/>
+    <rect x="7" y="7" width="18" height="20" fill="#451a03"/>
     <rect x="8" y="8" width="16" height="18" fill="#78350f"/>
     <rect x="10" y="10" width="12" height="14" fill="#b45309"/>
-    <rect x="11" y="13" width="3" height="3" fill="#0f172a"/>
-    <rect x="18" y="13" width="3" height="3" fill="#0f172a"/>
-    <rect x="12" y="17" width="8" height="6" fill="#fde68a"/>
-    <rect x="14" y="18" width="4" height="2" fill="#0f172a"/>
+    <rect x="11" y="12" width="3" height="3" fill="#0f172a"/>
+    <rect x="18" y="12" width="3" height="3" fill="#0f172a"/>
+    <rect x="12" y="16" width="8" height="7" fill="#fde68a"/>
+    <rect x="14" y="17" width="4" height="2" fill="#0f172a"/>
+    <rect x="13" y="21" width="6" height="1" fill="#78350f"/>
   `,
   octopus: `
+    <rect x="7" y="4" width="18" height="17" fill="#500724"/>
     <rect x="8" y="5" width="16" height="15" fill="#9d174d"/>
     <rect x="10" y="7" width="12" height="11" fill="#ec4899"/>
+    <rect x="11" y="9" width="4" height="2" fill="#fbcfe8"/>
     <rect x="11" y="13" width="3" height="3" fill="#fef08a"/>
     <rect x="18" y="13" width="3" height="3" fill="#fef08a"/>
-    <rect x="6" y="20" width="4" height="7" fill="#be185d"/>
-    <rect x="11" y="20" width="4" height="7" fill="#db2777"/>
-    <rect x="17" y="20" width="4" height="7" fill="#db2777"/>
-    <rect x="22" y="20" width="4" height="7" fill="#be185d"/>
+    <rect x="5" y="20" width="5" height="8" fill="#831843"/>
+    <rect x="11" y="20" width="4" height="8" fill="#db2777"/>
+    <rect x="17" y="20" width="4" height="8" fill="#db2777"/>
+    <rect x="22" y="20" width="5" height="8" fill="#831843"/>
   `
 };
 
@@ -595,38 +629,71 @@ export function shipPreviewSvg(hullTier = 1, figureheadId = 'ram', width = 128) 
   const tier = Math.max(1, Math.min(5, Number(hullTier || 1)));
   const w = Math.max(72, Number(width || 128));
   const h = Math.round(w * 0.62);
-  const hullLen = 36 + tier * 10;
-  const hullX = Math.round(52 - hullLen / 2);
+  const hullLen = 34 + tier * 12;
+  const hullH = 9 + tier;
+  const hullY = 58 - hullH;
+  const hullX = Math.round(58 - hullLen / 2);
   const masts = tier >= 4 ? 3 : tier >= 2 ? 2 : 1;
   const fhBody = FIGUREHEAD_PIXELS[figureheadId] || FIGUREHEAD_PIXELS.ram;
-  const hullColor = tier >= 5 ? '#b45309' : tier >= 3 ? '#92400e' : '#78350f';
-  const trimColor = tier >= 4 ? '#facc15' : '#d97706';
+  const hullColor = tier >= 5 ? '#b45309' : tier >= 4 ? '#92400e' : tier >= 3 ? '#7c2d12' : '#78350f';
+  const hullDark = '#451a03';
+  const trimColor = tier >= 4 ? '#facc15' : tier >= 3 ? '#f59e0b' : '#d97706';
+  const cabinW = 6 + tier * 2;
+  const cabinH = 5 + tier;
+  const cannonCount = Math.max(0, tier - 1);
 
   let mastSvg = '';
   for (let i = 0; i < masts; i += 1) {
     const mx = hullX + Math.round((hullLen / (masts + 1)) * (i + 1));
-    const mh = 22 + (i === 0 ? 4 : 0) + tier;
-    const my = 44 - mh;
-    const sailW = 12 + tier;
+    const isMain = (masts === 1 && i === 0) || (masts >= 2 && i === 1);
+    const mh = 20 + (isMain ? 6 : 0) + tier * 2;
+    const my = Math.max(4, hullY - mh);
+    const sailW = 11 + tier + (isMain ? 3 : 0);
+    const sailH = Math.round(mh * 0.52);
+    const upperSailH = tier >= 3 && isMain ? Math.round(mh * 0.24) : 0;
     mastSvg += `
-      <rect x="${mx}" y="${my}" width="3" height="${mh}" fill="#451a03"/>
-      <rect x="${mx - Math.round(sailW / 2) + 1}" y="${my + 4}" width="${sailW}" height="${Math.round(mh * 0.56)}" fill="#f8fafc"/>
-      <rect x="${mx - 2}" y="${my + 8}" width="6" height="4" fill="${i === 0 ? '#0f172a' : '#dc2626'}"/>
-      <rect x="${mx + 3}" y="${my}" width="8" height="4" fill="#0f172a"/>
+      <rect x="${mx}" y="${my}" width="3" height="${mh}" fill="${hullDark}"/>
+      <rect x="${mx - Math.round(sailW / 2) + 1}" y="${my + 6}" width="${sailW}" height="${sailH}" fill="#0f172a"/>
+      <rect x="${mx - Math.round(sailW / 2) + 2}" y="${my + 7}" width="${sailW - 2}" height="${sailH - 2}" fill="#f8fafc"/>
+      <rect x="${mx - 2}" y="${my + 10}" width="6" height="4" fill="${i === 0 && tier >= 3 ? '#dc2626' : '#0f172a'}"/>
+      ${upperSailH > 0 ? `<rect x="${mx - Math.round(sailW * 0.38) + 1}" y="${my + 2}" width="${Math.round(sailW * 0.76)}" height="${upperSailH}" fill="#e2e8f0"/>` : ''}
+      ${tier >= 2 ? `<rect x="${mx - 2}" y="${my + 4}" width="7" height="2" fill="${hullDark}"/>` : ''}
+      <rect x="${mx + 3}" y="${my}" width="${6 + tier}" height="4" fill="${tier >= 5 ? '#991b1b' : '#0f172a'}"/>
+      <rect x="${mx + 5}" y="${my + 1}" width="2" height="2" fill="#f8fafc"/>
     `;
   }
 
+  let cannonsHtml = '';
+  for (let c = 0; c < cannonCount; c += 1) {
+    const cx = hullX + 10 + c * 9;
+    cannonsHtml += `
+      <rect x="${cx}" y="${hullY + 5}" width="4" height="3" fill="#0f172a"/>
+      <rect x="${cx + 1}" y="${hullY + 6}" width="2" height="1" fill="#94a3b8"/>
+    `;
+  }
+
+  const sternCabin = tier >= 2 ? `
+    <rect x="${hullX - 2}" y="${hullY - cabinH + 2}" width="${cabinW}" height="${cabinH}" fill="${hullColor}"/>
+    <rect x="${hullX - 1}" y="${hullY - cabinH + 2}" width="${cabinW - 2}" height="2" fill="${trimColor}"/>
+    <rect x="${hullX + 1}" y="${hullY - cabinH + 5}" width="3" height="2" fill="#fef08a"/>
+    ${tier >= 4 ? `<rect x="${hullX + 6}" y="${hullY - cabinH + 5}" width="3" height="2" fill="#fef08a"/>` : ''}
+  ` : '';
+
+  const bowsprit = tier >= 2 ? `
+    <rect x="${hullX + hullLen - 2}" y="${hullY - 1}" width="${6 + tier}" height="2" fill="${hullDark}"/>
+  ` : '';
+
   return `
-    <svg class="pixel-art-svg ship-preview-svg" width="${w}" height="${h}" viewBox="0 0 112 70" shape-rendering="crispEdges" aria-hidden="true">
-      <rect x="0" y="54" width="112" height="16" fill="#0284c7"/>
-      <rect x="8" y="55" width="20" height="2" fill="#7dd3fc"/>
-      <rect x="44" y="56" width="26" height="2" fill="#7dd3fc"/>
-      <rect x="82" y="55" width="18" height="2" fill="#7dd3fc"/>
+    <svg class="pixel-art-svg ship-preview-svg" width="${w}" height="${h}" viewBox="0 0 128 78" shape-rendering="crispEdges" aria-hidden="true">
       ${mastSvg}
-      <rect x="${hullX}" y="44" width="${hullLen}" height="11" fill="${hullColor}"/>
-      <rect x="${hullX + 2}" y="44" width="${hullLen - 4}" height="3" fill="${trimColor}"/>
-      <rect x="${hullX - 3}" y="41" width="8" height="7" fill="${hullColor}"/>
-      <g transform="translate(${hullX + hullLen - 4}, 37) scale(0.42)">${fhBody}</g>
+      ${sternCabin}
+      ${bowsprit}
+      <rect x="${hullX - 1}" y="${hullY - 1}" width="${hullLen + 2}" height="${hullH + 2}" fill="#090d16"/>
+      <rect x="${hullX}" y="${hullY}" width="${hullLen}" height="${hullH}" fill="${hullColor}"/>
+      <rect x="${hullX + 1}" y="${hullY}" width="${hullLen - 2}" height="3" fill="${trimColor}"/>
+      <rect x="${hullX + 2}" y="${hullY + hullH - 2}" width="${hullLen - 4}" height="2" fill="${hullDark}"/>
+      ${cannonsHtml}
+      <g transform="translate(${hullX + hullLen - 4}, ${hullY - 6}) scale(0.46)">${fhBody}</g>
     </svg>
   `;
 }

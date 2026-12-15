@@ -21,11 +21,11 @@ export const PIXEL_MAPS = {
   little_garden: 'assets/pixel/map_little_garden.png',
   drum_island: 'assets/pixel/map_drum_island.png',
   alabasta: 'assets/pixel/map_alabasta.png',
-  jaya: 'assets/pixel/map_jaya.svg',
-  skypiea: 'assets/pixel/map_skypiea.svg',
-  water_7: 'assets/pixel/map_water_7.svg',
-  enies_lobby: 'assets/pixel/map_enies_lobby.svg',
-  thriller_bark: 'assets/pixel/map_thriller_bark.svg'
+  jaya: 'assets/pixel/map_jaya.png',
+  skypiea: 'assets/pixel/map_skypiea.png',
+  water_7: 'assets/pixel/map_water_7.png',
+  enies_lobby: 'assets/pixel/map_enies_lobby.png',
+  thriller_bark: 'assets/pixel/map_thriller_bark.png'
 };
 
 export const PIXEL_ARENAS = {

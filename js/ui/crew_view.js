@@ -145,7 +145,9 @@ export function renderCrewView(container, run, state, actions) {
       if (!st) return '';
       const assignedUid = assignments[stId] || null;
       const assigned = assignedUid ? (run.bench || []).find((m) => m.uid === assignedUid) : null;
-      const isActiveRole = assigned && (st.preferredRoles || []).includes(CREW_POOL[assigned.charId]?.role);
+      const normR = (r) => String(r || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      const memberRole = normR(CREW_POOL[assigned?.charId]?.role);
+      const isActiveRole = Boolean(assigned && (st.preferredRoles || []).some((pr) => normR(pr) === memberRole));
       const roleHint = (st.preferredRoles || []).join('/');
       return `
         <div class="ship-cabin-card ${assigned ? 'has-member' : ''} ${isActiveRole ? 'is-synergy' : ''}" data-drop-zone="bench" data-station-drop="${esc(stId)}">

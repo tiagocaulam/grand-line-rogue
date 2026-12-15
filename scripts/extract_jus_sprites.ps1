@@ -169,10 +169,10 @@ public class JusExtractor {
         Marshal.Copy(outBuf, 0, cData.Scan0, outBuf.Length);
         cut.UnlockBits(cData);
 
-        // Upscale pixel art cleanly with NearestNeighbor so crisp JUS pixels stay sharp
+        // Upscale pixel art cleanly with NearestNeighbor so crisp DS pixels stay sharp
         int targetW, targetH;
         if (ch < 95) {
-          int intScale = Math.Max(2, Math.Min(4, (int)Math.Round(160.0 / ch)));
+          int intScale = Math.Max(2, Math.Min(3, (int)Math.Round(160.0 / ch)));
           targetW = cw * intScale;
           targetH = ch * intScale;
         } else {
@@ -254,14 +254,14 @@ Add-Type -TypeDefinition $CSharpExtractor -ReferencedAssemblies System.Drawing
 New-Item -ItemType Directory -Force -Path $CacheDir | Out-Null
 
 $Manifest = @(
-  # Jump Ultimate Stars (game/2) + crisp standing Gigant Battle Replacements
-  @{ id = "luffy";          fid = 5 },
-  @{ id = "zoro";           fid = 1016 },
-  @{ id = "sanji";          fid = 1018 },
-  @{ id = "nami";           fid = 1017 },
+  # Gigant Battle 1 & 2 (DS) uniform proportions for main Straw Hats
+  @{ id = "luffy";          fid = 12099 },
+  @{ id = "zoro";           fid = 12337 },
+  @{ id = "sanji";          fid = 12603 },
+  @{ id = "nami";           fid = 12148 },
   @{ id = "usopp";          fid = 12113 },
-  @{ id = "chopper";        fid = 1021; minX = 56; minY = 45; maxY = 105 },
-  @{ id = "nico_robin";     fid = 1019 },
+  @{ id = "chopper";        fid = 12781 },
+  @{ id = "nico_robin";     fid = 12112 },
   @{ id = "franky";         fid = 12153 },
 
   # Gigant Battle 1 & 2 (DS)

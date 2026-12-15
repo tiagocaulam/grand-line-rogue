@@ -6704,3 +6704,220 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
     max-height: 168px;
   }
 }
+
+/* === COMBAT BOTTOM ACTION STRIP & STAGGERED REVEAL ANIMATIONS === */
+.battle-prompt-bottom {
+  margin-top: 6px;
+  justify-content: center;
+  text-align: center;
+  border-color: rgba(250, 204, 21, 0.38);
+  background: rgba(8, 17, 31, 0.94);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+}
+
+.battle-prompt-bottom .battle-feed-line {
+  font-weight: 700;
+  color: #fde68a;
+}
+
+@keyframes staggerFadeSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes dropPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.75) translateY(8px);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes levelUpPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 rgba(250, 204, 21, 0);
+  }
+  50% {
+    box-shadow: 0 0 14px rgba(250, 204, 21, 0.55);
+  }
+}
+
+@keyframes moveLearnedShine {
+  0% {
+    opacity: 0;
+    transform: translateX(-8px) scale(0.94);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.stagger-item {
+  animation: staggerFadeSlideIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-idx, 0) * 145ms);
+}
+
+.stagger-drop {
+  animation: dropPopIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-idx, 0) * 145ms);
+}
+
+.result-xp-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.result-xp-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.result-xp-name {
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.result-xp-gain {
+  font-weight: 700;
+  color: #93c5fd;
+  margin-left: auto;
+}
+
+.result-lvl-tag.is-up {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fde047;
+  font-weight: 800;
+  animation: levelUpPulse 1.4s ease-in-out infinite;
+}
+
+.result-move-learned-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(234, 179, 8, 0.22), rgba(249, 115, 22, 0.16));
+  border: 1px solid rgba(250, 204, 21, 0.65);
+  color: #fef08a;
+  font-size: 0.84rem;
+  animation: moveLearnedShine 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-idx, 0) * 145ms);
+}
+
+.move-learned-star {
+  color: #facc15;
+  font-size: 1rem;
+  line-height: 1;
+}
+
+/* === SHIPYARD FLOATING SHIP ON WAVES & SAVE FEEDBACK === */
+@keyframes shipBob {
+  0%, 100% {
+    transform: translateY(0px) rotate(-0.8deg);
+  }
+  50% {
+    transform: translateY(-5px) rotate(1.1deg);
+  }
+}
+
+@keyframes waveDriftA {
+  0%, 100% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes waveDriftB {
+  0%, 100% {
+    transform: translateX(5px);
+  }
+  50% {
+    transform: translateX(-5px);
+  }
+}
+
+.shipyard-ocean-stage {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 170px;
+  min-height: 112px;
+  padding: 6px 14px 16px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(14, 42, 74, 0.65) 0%, rgba(12, 74, 110, 0.78) 66%, rgba(3, 105, 161, 0.92) 100%);
+  overflow: hidden;
+}
+
+.ship-float-wrap {
+  position: relative;
+  z-index: 2;
+  transform-origin: center bottom;
+  animation: shipBob 2.8s ease-in-out infinite;
+}
+
+.ship-wave {
+  position: absolute;
+  left: -14px;
+  right: -14px;
+  border-radius: 50% 50% 0 0;
+  pointer-events: none;
+}
+
+.ship-wave-back {
+  bottom: 10px;
+  height: 18px;
+  background: rgba(56, 189, 248, 0.28);
+  border-top: 2px solid rgba(186, 230, 253, 0.55);
+  z-index: 1;
+  animation: waveDriftA 3.4s ease-in-out infinite;
+}
+
+.ship-wave-front {
+  bottom: 0;
+  height: 16px;
+  background: rgba(2, 132, 199, 0.85);
+  border-top: 2px solid rgba(125, 211, 252, 0.85);
+  z-index: 3;
+  animation: waveDriftB 2.5s ease-in-out infinite;
+}
+
+.ship-save-feedback {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+  background: rgba(34, 197, 94, 0.22);
+  border: 1px solid rgba(74, 222, 128, 0.65);
+  color: #86efac;
+  animation: dropPopIn 0.28s ease both;
+}

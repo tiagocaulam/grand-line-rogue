@@ -105,7 +105,7 @@ export const RAW_MAYHEM_CREW = {
       ['Bombardier Arabesque', 'impact', 2.16, 'single', 'stun', 0.45],
       ['Cisne da Amizade', 'impact', 1.90, 'all', 'stun', 0.55]
     ],
-    { quote: 'O caminho dos Okamas brilha em amizade verdadeira!' }
+    { nativeFruitId: 'mane_mane', quote: 'O caminho dos Okamas brilha em amizade verdadeira!' }
   ),
   perona_ally: mChar(
     'perona_ally', 'Perona, Princesa Fantasma', 'Perona', 392, 'DEX', 'Atirador', 'Comandante Fantasma', 'Rara',
@@ -119,7 +119,7 @@ export const RAW_MAYHEM_CREW = {
       ['Negative Fever', 'impact', 1.68, 'all', 'slow', 0.55],
       ['Fantasma Supremo', 'explosive', 1.92, 'all', 'stun', 0.50]
     ],
-    { quote: 'Horohorohoro! Vão todos ficar negativos!' }
+    { nativeFruitId: 'horo_horo', quote: 'Horohorohoro! Vão todos ficar negativos!' }
   ),
   arlong_ally: mChar(
     'arlong_ally', 'Arlong, a Serra', 'Arlong', 65, 'STR', 'Lutador', 'Homem-Peixe Tubarão', 'Épica',
@@ -175,7 +175,7 @@ export const RAW_MAYHEM_CREW = {
       ['Rokuogan', 'impact', 2.24, 'single', 'stun', 0.50],
       ['Sai Dai Rin: Rokuogan', 'impact', 1.96, 'all', 'stun', 0.55]
     ],
-    { quote: 'A força absoluta não hesita.' }
+    { nativeFruitId: 'neko_neko_leopard', quote: 'A força absoluta não hesita.' }
   ),
   kid_ally: mChar(
     'kid_ally', 'Eustass Kid', 'Kid', 356, 'STR', 'Lutador', 'Supernova Magnético', 'Épica',
@@ -189,7 +189,7 @@ export const RAW_MAYHEM_CREW = {
       ['Punk Corna Dio', 'impact', 2.22, 'single', 'stun', 0.50],
       ['Damned Punk', 'explosive', 1.96, 'all', 'burn', 0.55]
     ],
-    { quote: 'Quem rir dos nossos sonhos cai pelo caminho!' }
+    { nativeFruitId: 'jiki_jiki', quote: 'Quem rir dos nossos sonhos cai pelo caminho!' }
   ),
   bartolomeo: mChar(
     'bartolomeo', 'Bartolomeo, o Canibal', 'Bartolomeo', 1035, 'STR', 'Lutador', 'Escudo Barreira', 'Rara',
@@ -203,7 +203,7 @@ export const RAW_MAYHEM_CREW = {
       ['Barrier Ball Nova', 'impact', 2.08, 'single', 'stun', 0.48],
       ['Homage: Holy Bari', 'impact', 1.88, 'all', 'stun', 0.55]
     ],
-    { quote: 'Minha barreira protege qualquer companheiro do bando!' }
+    { nativeFruitId: 'bari_bari', quote: 'Minha barreira protege qualquer companheiro do bando!' }
   ),
 
   // === ULTRA RARAS ===
@@ -233,7 +233,7 @@ export const RAW_MAYHEM_CREW = {
       ['Moeru Ryusoken', 'fire', 2.26, 'single', 'burn', 0.60],
       ['Hiken: Chamas Revolucionárias', 'fire', 2.04, 'all', 'burn', 0.70]
     ],
-    { quote: 'Vou herdar a vontade do meu irmão!' }
+    { nativeFruitId: 'mera_mera', quote: 'Vou herdar a vontade do meu irmão!' }
   ),
   jinbe: mChar(
     'jinbe', 'Jinbe, o Cavaleiro do Mar', 'Jinbe', 410, 'QCK', 'Lutador', 'Timoneiro Homem-Peixe', 'Ultra Rara',
@@ -487,6 +487,6 @@ export const RAW_MAYHEM_CREW = {
       ['Shinsoku: Hakujaku', 'ice', 2.24, 'single', 'slow', 0.60],
       ['Mahoroba: Guardiã de Wano', 'ice', 2.06, 'all', 'stun', 0.65]
     ],
-    { hasHaki: true, quote: 'Eu sou Kouzuki Oden! E vou navegar para longe com vocês!' }
+    { nativeFruitId: 'inu_inu_okuchi', hasHaki: true, quote: 'Eu sou Kouzuki Oden! E vou navegar para longe com vocês!' }
   )
 };

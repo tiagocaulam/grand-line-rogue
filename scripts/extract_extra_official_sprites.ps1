@@ -354,7 +354,6 @@ $jobs = @(
   @{ id='cabaji_ally';  file='Cabaji.gif';        rx=5;   ry=5;   rw=48; rh=72; flip=$false; th=172; gbg=$false },
   @{ id='django_ally';  file='Django.gif';        rx=1;   ry=0;   rw=37; rh=64; flip=$false; th=168; gbg=$true  },
   @{ id='pearl_ally';   file='Pearl.gif';         rx=122; ry=82;  rw=64; rh=88; flip=$false; th=176; gbg=$true  },
-  @{ id='fullbody_ally';file='Fullbody-TW2.png';  rx=8;   ry=134; rw=34; rh=44; flip=$false; th=112; gbg=$false },
   @{ id='yamato_ally';  file='yamato_ajxero.png'; rx=6;   ry=15;  rw=30; rh=46; flip=$false; th=168; gbg=$false }
 )
 
@@ -365,10 +364,14 @@ foreach ($j in $jobs) {
   Write-Output "$($j.id): $res"
 }
 
-# 2. Native-DS Pixelizer for remaining 1 (higuma_ally)
+# 2. Native-DS Pixelizer for remaining 2 (higuma_ally + fullbody_ally)
 $higumaSrc = Join-Path $BackupDir "higuma_ally.png"
 $resHiguma = [ExtraSpritePipeline]::PixelizeToDs($higumaSrc, "higuma_ally", $OutDir, 0, 0, 0, 0, 54, 16, $false)
 Write-Output "higuma_ally: $resHiguma"
+
+$fullbodySrc = Join-Path $RawDir "fullbody_optc_0049.png"
+$resFullbody = [ExtraSpritePipeline]::PixelizeToDs($fullbodySrc, "fullbody_ally", $OutDir, 0, 0, 0, 0, 54, 16, $false)
+Write-Output "fullbody_ally: $resFullbody"
 
 # 3. Build visual contact sheet with authentic JUS refs first
 $allCheck = @(

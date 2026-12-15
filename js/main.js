@@ -486,13 +486,13 @@ function renderIslandVictoryView(container, run) {
   const rewardItemId = itemReport?.itemId || 'elixir_reanimacao';
   const rewardItem = CONSUMABLES[rewardItemId] || null;
 
-  const awardsHtml = awards.map((a) => {
+  const awardsHtml = awards.map((a, idx) => {
     const tpl = CREW_POOL[a.charId];
     const transitionText = a.oldBounty > 0
       ? `${formatBounty(a.oldBounty)} -> ${formatBounty(a.newBounty)}`
       : `${formatBounty(a.newBounty)}`;
     return `
-      <div class="wanted-award-row">
+      <div class="wanted-award-row stagger-item" style="--stagger-idx:${idx}">
         <div class="wanted-award-left">
           <img class="wanted-award-avatar" ${getPortraitAttrs(tpl?.images?.thumb, a.name, tpl?.type)} alt="${esc(a.name)}" />
           <div>
@@ -522,7 +522,7 @@ function renderIslandVictoryView(container, run) {
           <div class="wanted-awards-list">${awardsHtml}</div>
         </section>
 
-        <section class="island-bonus-section">
+        <section class="island-bonus-section stagger-item" style="--stagger-idx:${awards.length + 1}">
           <div class="bonus-claimed-box">
             <span class="bonus-claimed-badge">Espólio de Conquista da Ilha</span>
             ${rewardItem ? `

@@ -15,6 +15,8 @@ import {
   showToast
 } from './helpers.js';
 
+let lastSavedShipAt = 0;
+
 export function renderShipyardPanel(run, options = {}) {
   const { compact = false, title = 'Estaleiro do Porto' } = options;
   const ship = run?.ship || { tier: 0, name: 'Going Merry', figurehead: 'ram' };
@@ -22,6 +24,7 @@ export function renderShipyardPanel(run, options = {}) {
   const nextSpec = SHIP_TIERS[(curSpec.tier || 0) + 1] || null;
   const totalCrew = getTotalCrewCount(run);
   const canAfford = nextSpec ? (run.berries || 0) >= nextSpec.price : false;
+  const showSavedFeedback = Date.now() - lastSavedShipAt < 4500;
 
   const newStationsHtml = nextSpec
     ? nextSpec.stations
@@ -56,7 +59,13 @@ export function renderShipyardPanel(run, options = {}) {
           <span class="shipyard-sub">${esc(curSpec.name)} · Tripulação ${totalCrew}/${curSpec.maxCrew} · Berries: ${esc(formatBerries(run.berries))}</span>
         </div>
         <div class="shipyard-visual">
-          ${shipPreviewSvg(curSpec.hullTier, ship.figurehead, compact ? 116 : 142)}
+          <div class="shipyard-ocean-stage">
+            <div class="ship-wave ship-wave-back" aria-hidden="true"></div>
+            <div class="ship-float-wrap">
+              ${shipPreviewSvg(curSpec.hullTier, ship.figurehead, compact ? 132 : 164)}
+            </div>
+            <div class="ship-wave ship-wave-front" aria-hidden="true"></div>
+          </div>
         </div>
       </div>
 
@@ -73,6 +82,7 @@ export function renderShipyardPanel(run, options = {}) {
               data-ship-name-input="1"
             />
             <button type="button" class="btn btn-xs btn-secondary" data-save-ship-name="1">Salvar</button>
+            ${showSavedFeedback ? `<span class="ship-save-feedback">Salvo!</span>` : ''}
           </div>
         </div>
 
@@ -115,6 +125,7 @@ export function bindShipyardEvents(container, run, onUpdate) {
     if (!nameInput) return;
     const res = customizeShip(run, { name: nameInput.value });
     if (res.ok) {
+      lastSavedShipAt = Date.now();
       playClick();
       onUpdate('Nome do navio atualizado!');
     }

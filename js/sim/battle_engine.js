@@ -168,8 +168,12 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
 
   const stats = computeCharacterStats({ charId: enemyId, level, fruitId, equipId });
   const fp = stats.fruit?.passive || {};
-  const maxHp = stats.maxHp;
+  const islandScale = Math.max(0, Number(islandIndex || 0));
+  const enemyAtkMult = islandScale === 0 ? 0.97 : islandScale === 1 ? 0.99 : islandScale === 2 ? 1.00 : (1.01 + islandScale * 0.0074);
+  const enemyHpMult = tpl.isBoss ? 1.08 : tpl.isElite ? 1.04 : 1.00;
+  const maxHp = Math.round(stats.maxHp * enemyHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
+  const startWill = tpl.isBoss ? 29 : tpl.isElite ? 21 : 12;
 
   return {
     uid: nextBattleUid(`enemy_${enemyId}`),
@@ -185,13 +189,13 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     hp: maxHp,
     maxHp,
     shield: startShield,
-    atk: stats.atk,
+    atk: Math.round(stats.atk * enemyAtkMult),
     def: stats.def,
     spd: stats.spd,
     wil: stats.wil,
     critChance: stats.critChance,
     evasion: stats.evasion,
-    will: 10,
+    will: startWill,
     fruitId,
     equipId,
     hasHaki: stats.hasHaki,
@@ -545,10 +549,10 @@ export function createBattleState(run, enemySpecs, opts = {}) {
   });
   const rawEnemies = specsList.map((spec) => {
     const eUnit = buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter);
-    if (isMayhem && islandIndex >= 5) {
-      eUnit.maxHp = Math.max(1, Math.round(eUnit.maxHp * 1.06));
+    if (isMayhem && islandIndex <= 2) {
+      eUnit.maxHp = Math.max(1, Math.round(eUnit.maxHp * 0.92));
       eUnit.hp = eUnit.maxHp;
-      eUnit.atk = Math.max(1, Math.round(eUnit.atk * 1.03));
+      eUnit.atk = Math.max(1, Math.round(eUnit.atk * 0.90));
     }
     return eUnit;
   });
