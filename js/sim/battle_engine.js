@@ -153,10 +153,16 @@ function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false) {
   const island = ISLAND_LIST[clamp(islandIndex, 0, ISLAND_LIST.length - 1)];
   const [minLvl, maxLvl] = island?.levelRange || [1, 4];
   const tier = opts.tier || tpl.tier || 'common';
-  if (tpl.isBoss) return Math.min(maxLvl, minLvl + 2);
+  if (islandIndex <= 0) {
+    if (tpl.isBoss) return maxLvl;
+    if (hasBossInEncounter) return minLvl;
+    if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1);
+    return minLvl;
+  }
+  if (tpl.isBoss) return maxLvl + 1;
   if (hasBossInEncounter) return minLvl;
-  if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1);
-  return minLvl;
+  if (tier === 'elite' || tpl.isElite) return maxLvl;
+  return islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1);
 }
 
 function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = false) {
@@ -172,11 +178,39 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const stats = computeCharacterStats({ charId: enemyId, level, fruitId, equipId });
   const fp = stats.fruit?.passive || {};
   const islandScale = Math.max(0, Number(islandIndex || 0));
-  const enemyAtkMult = islandScale === 0 ? 0.97 : islandScale === 1 ? 0.99 : islandScale === 2 ? 1.00 : (1.01 + islandScale * 0.0074);
-  const enemyHpMult = tpl.isBoss ? 1.08 : tpl.isElite ? 1.04 : 1.00;
+
+  // Haki progressivo nos inimigos conforme a ilha avanca
+  let hasArmamentHaki = Boolean(tpl.hasArmamentHaki || stats.hasArmamentHaki);
+  let hasObservationHaki = Boolean(tpl.hasObservationHaki || stats.hasObservationHaki);
+  if (islandScale >= 5 && tpl.isBoss) {
+    hasArmamentHaki = true;
+  }
+  if (islandScale >= 9) {
+    if (tpl.isBoss) {
+      hasArmamentHaki = true;
+      hasObservationHaki = true;
+    } else if (tpl.isElite) {
+      hasArmamentHaki = true;
+    }
+  }
+  if (islandScale >= 12) {
+    hasArmamentHaki = true;
+    if (tpl.isElite || tpl.isBoss) {
+      hasObservationHaki = true;
+    }
+  }
+  const hasHaki = Boolean(stats.hasHaki || tpl.hasHaki || hasArmamentHaki);
+
+  const hakiAtkBonus = (hasArmamentHaki ? (islandScale >= 15 ? 0.16 : 0.08) : 0) + (tpl.isBoss && islandScale >= 15 ? 0.08 : 0);
+  const hakiDefBonus = hasArmamentHaki ? (islandScale >= 15 ? 0.10 : 0.06) : 0;
+  const hakiCritBonus = hasObservationHaki ? 0.09 : 0;
+  const hakiEvasionBonus = hasObservationHaki ? 0.09 : 0;
+
+  const enemyAtkMult = (islandScale === 0 ? 0.84 : islandScale === 1 ? 0.86 : islandScale === 2 ? 0.88 : islandScale === 3 ? 0.90 : islandScale === 4 ? 0.93 : (1.00 + islandScale * 0.016)) * (1 + hakiAtkBonus);
+  const enemyHpMult = tpl.isBoss ? (islandScale <= 1 ? 1.00 : islandScale <= 4 ? 1.08 : islandScale >= 15 ? 1.62 : 1.38) : tpl.isElite ? (islandScale <= 4 ? 1.02 : 1.12) : (islandScale >= 10 ? 1.06 : 1.00);
   const maxHp = Math.round(stats.maxHp * enemyHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
-  const startWill = tpl.isBoss ? 29 : tpl.isElite ? 21 : 12;
+  const startWill = tpl.isBoss ? (islandScale <= 1 ? 25 : 32) : tpl.isElite ? 20 : 12;
 
   return {
     uid: nextBattleUid(`enemy_${enemyId}`),
@@ -185,6 +219,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     shortName: tpl.shortName || tpl.name,
     side: 'enemy',
     type: tpl.type || 'STR',
+    role: tpl.role || 'Pirata',
     tier: tpl.tier || 'common',
     isElite: Boolean(tpl.isElite),
     isBoss: Boolean(tpl.isBoss),
@@ -193,15 +228,17 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     maxHp,
     shield: startShield,
     atk: Math.round(stats.atk * enemyAtkMult),
-    def: stats.def,
+    def: Math.round(stats.def * (1 + hakiDefBonus)),
     spd: stats.spd,
     wil: stats.wil,
-    critChance: stats.critChance,
-    evasion: stats.evasion,
+    critChance: Math.min(0.75, stats.critChance + hakiCritBonus),
+    evasion: Math.min(0.65, stats.evasion + hakiEvasionBonus),
     will: startWill,
     fruitId,
     equipId,
-    hasHaki: stats.hasHaki,
+    hasHaki,
+    hasArmamentHaki,
+    hasObservationHaki,
     seastoneAttack: stats.seastoneAttack,
     berryBonus: 0,
     skillPowerBonus: stats.skillPowerBonus,
@@ -497,9 +534,11 @@ function arrangeEnemyFormation(enemies) {
   const scored = enemies.map((e, originalIdx) => {
     const cap = getBacklineCapability(e);
     const isRangedEnemy = cap.kind === 'attack';
+    const isMedicEnemy = e.role === 'Médico' || e.specialMove?.dmgKind === 'heal';
     let frontPriority = 0;
     if (e.isBoss) frontPriority += 1000;
-    if (!isRangedEnemy) frontPriority += 200;
+    if (isMedicEnemy) frontPriority -= 300;
+    if (!isRangedEnemy && !isMedicEnemy) frontPriority += 200;
     if (e.isElite) frontPriority += 80;
     frontPriority += Math.min(60, Math.round((e.maxHp || 50) / 10));
     return { e, originalIdx, frontPriority };
@@ -550,15 +589,7 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     const id = typeof spec === 'string' ? spec : spec.id;
     return Boolean(ENEMY_POOL[id]?.isBoss);
   });
-  const rawEnemies = specsList.map((spec) => {
-    const eUnit = buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter);
-    if (isMayhem && islandIndex <= 2) {
-      eUnit.maxHp = Math.max(1, Math.round(eUnit.maxHp * 0.92));
-      eUnit.hp = eUnit.maxHp;
-      eUnit.atk = Math.max(1, Math.round(eUnit.atk * 0.90));
-    }
-    return eUnit;
-  });
+  const rawEnemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter));
   const enemies = arrangeEnemyFormation(rawEnemies).map((unit, idx) => {
     unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
     unit.slotIndex = idx;
@@ -809,16 +840,16 @@ export function stepBattle(battle, actionOverride = null) {
     }
   }
 
-  // Efeitos continuos (burn / bleed)
-  for (const dotKey of ['burn', 'bleed']) {
+  // Efeitos continuos (burn / bleed / poison)
+  for (const dotKey of ['burn', 'bleed', 'poison']) {
     if (actor.statuses[dotKey] > 0 && actor.hp > 0) {
-      const pct = dotKey === 'burn' ? 0.08 : 0.07;
+      const pct = dotKey === 'burn' ? 0.08 : dotKey === 'poison' ? 0.08 : 0.07;
       const dotDmg = Math.max(2, Math.round(actor.maxHp * pct));
       actor.hp = Math.max(0, actor.hp - dotDmg);
       actor.statuses[dotKey] -= 1;
       if (actor.statuses[dotKey] <= 0) delete actor.statuses[dotKey];
       statusTicks.push({ uid: actor.uid, status: dotKey, damage: dotDmg, isKill: actor.hp <= 0 });
-      const label = dotKey === 'burn' ? 'queimadura' : 'sangramento';
+      const label = dotKey === 'burn' ? 'queimadura' : dotKey === 'poison' ? 'veneno' : 'sangramento';
       battle.log.push(`${actor.shortName} sofreu ${dotDmg} de dano por ${label}.`);
     }
   }
@@ -957,62 +988,24 @@ export function stepBattle(battle, actionOverride = null) {
       const baseWillGain = 24 + Math.round(actor.wil * 0.25);
       actor.will = Math.min(100, actor.will + Math.round(baseWillGain * (1 + (actor.willGainBonusPct || 0))));
 
-      if (backCap.kind === 'heal' || backCap.kind === 'support_cook') {
-        const frontAlive = aliveFriends.filter((u) => u.row === 'front');
-        const pool = backCap.kind === 'support_cook' && frontAlive.length > 0 ? frontAlive : aliveFriends;
-        const hurtTarget = [...pool].sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))[0] || actor;
-        const prev = hurtTarget.hp;
-        const rawHeal = backCap.kind === 'heal'
-          ? Math.max(4, Math.round(actor.wil * 0.625 * healMult))
-          : Math.max(7, Math.round(hurtTarget.maxHp * 0.11 * healMult));
-        hurtTarget.hp = Math.min(hurtTarget.maxHp, hurtTarget.hp + rawHeal);
-        if (backCap.kind === 'support_cook') {
-          hurtTarget.will = Math.min(100, (hurtTarget.will || 0) + 10);
-        }
-        const healed = hurtTarget.hp - prev;
-        const supMoveName = backCap.kind === 'heal' ? 'Primeiros Socorros' : 'Ração de Combate';
-        battle.log.push(`${actor.shortName} (${supMoveName}) apoiou ${hurtTarget.shortName} (+${healed} HP)!`);
-        const ended = checkBattleOutcome(battle);
-        ensureQueueReady(battle);
-        return {
-          actor,
-          targets: [hurtTarget],
-          moveName: supMoveName,
-          dmgKind: 'heal',
-          hits: [{
-            targetUid: hurtTarget.uid,
-            damage: 0,
-            healAmount: healed,
-            blocked: 0,
-            dodged: false,
-            logiaImmune: false,
-            crit: false,
-            typeMult: 1,
-            isKill: false,
-            revived: false,
-            statusApplied: null,
-            tags: [backCap.kind === 'heal' ? 'CURA' : 'RAÇÃO']
-          }],
-          statusTicks,
-          battleEnded: ended,
-          winner: battle.winner
-        };
-      }
-
-      if (backCap.kind === 'support_buff') {
-        const frontAlive = aliveFriends.filter((u) => u.row === 'front');
-        const pool = frontAlive.length > 0 ? frontAlive : aliveFriends;
+      if (backCap.kind === 'support_motivate' || backCap.kind === 'support_buff' || backCap.kind === 'heal' || backCap.kind === 'support_cook') {
+        const frontAlive = aliveFriends.filter((u) => u.row === 'front' && u.uid !== actor.uid);
+        const otherAlive = aliveFriends.filter((u) => u.uid !== actor.uid);
+        const pool = frontAlive.length > 0 ? frontAlive : (otherAlive.length > 0 ? otherAlive : aliveFriends);
         const buffTarget = [...pool].sort((a, b) => b.atk - a.atk)[0] || actor;
-        buffTarget.tempAtkBonus = Math.max(buffTarget.tempAtkBonus || 0, 0.16);
+        const atkBoost = backCap.kind === 'support_buff' ? 0.16 : 0.14;
+        const willBoost = backCap.kind === 'support_buff' ? 14 : 16;
+        buffTarget.tempAtkBonus = Math.max(buffTarget.tempAtkBonus || 0, atkBoost);
         buffTarget.tempBuffTurns = Math.max(buffTarget.tempBuffTurns || 0, 2);
-        buffTarget.will = Math.min(100, (buffTarget.will || 0) + 14);
-        battle.log.push(`${actor.shortName} guiou ${buffTarget.shortName} da retaguarda (+16% ATQ e +14 Vontade)!`);
+        buffTarget.will = Math.min(100, (buffTarget.will || 0) + willBoost);
+        const supName = backCap.kind === 'support_buff' ? 'Ordem de Navegação' : 'Motivação de Combate';
+        battle.log.push(`${actor.shortName} motivou ${buffTarget.shortName} (+${Math.round(atkBoost * 100)}% ATQ e +${willBoost} Vontade)!`);
         const ended = checkBattleOutcome(battle);
         ensureQueueReady(battle);
         return {
           actor,
           targets: [buffTarget],
-          moveName: 'Ordem de Navegação',
+          moveName: supName,
           dmgKind: 'heal',
           hits: [{
             targetUid: buffTarget.uid,
@@ -1026,7 +1019,7 @@ export function stepBattle(battle, actionOverride = null) {
             isKill: false,
             revived: false,
             statusApplied: null,
-            tags: ['+ATQ / +VONTADE']
+            tags: ['+ATQ / +VONT']
           }],
           statusTicks,
           battleEnded: ended,
@@ -1068,45 +1061,65 @@ export function stepBattle(battle, actionOverride = null) {
     ? (move.power || 1.5) * (1 + (actor.skillPowerBonus || 0))
     : (move.power || 1.0);
 
-  // Caso especial: tecnica de cura em aliados (ex: Chopper / Kaya / Dra. Kureha)
+  // Caso especial: tecnica de cura em aliados (ex: Chopper / Kaya / Dra. Kureha / Medico inimigo)
+  // Medico NAO pode se curar: se estiver sozinho, contra-ataca em vez de curar a si mesmo.
   if (move.dmgKind === 'heal' || move.target === 'all_allies' || move.target === 'two_allies') {
-    battle.healCastCount = (battle.healCastCount || 0) + 1;
-    const fatigue = Math.max(0.54, 1 - (battle.healCastCount - 1) * 0.10);
-    const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.32 : 1.0);
-    const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
-    if (move.target === 'two_allies') {
-      targets = [...aliveFriends]
-        .sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))
-        .slice(0, 2);
+    const healableFriends = aliveFriends.filter((u) => u.uid !== actor.uid);
+    if (healableFriends.length === 0) {
+      const frontFoes = aliveFoes.filter((u) => u.row === 'front');
+      const targetPool = frontFoes.length > 0 ? frontFoes : aliveFoes;
+      const fallbackTarget = chooseAutoTarget(actor, targetPool, rng);
+      if (fallbackTarget) {
+        targets = [fallbackTarget];
+        const fallbackMove = actor.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 };
+        dmgKind = actor.dmgKind || fallbackMove.dmgKind || 'impact';
+        moveName = fallbackMove.name;
+        const hit = applyDamageHit(battle, actor, fallbackTarget, fallbackMove, dmgKind, 1.0, rng, false);
+        hits.push(hit);
+        battle.log.push(`${actor.shortName} não pode se curar e atacou ${fallbackTarget.shortName} (${hit.damage} dano)!`);
+      }
     } else {
-      targets = aliveFriends;
+      const castKey = actor.side === 'ally' ? 'allyHealCastCount' : 'enemyHealCastCount';
+      battle[castKey] = (battle[castKey] || 0) + 1;
+      const fatigue = Math.max(0.35, 1 - (battle[castKey] - 1) * 0.15);
+      const baseDoctorMult = actor.side === 'ally'
+        ? Math.min(1.15, battle.synergies?.healMult || (battle.synergies?.doctor ? 1.15 : 1.0))
+        : 1.0;
+      const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
+      if (move.target === 'two_allies') {
+        targets = [...healableFriends]
+          .sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))
+          .slice(0, 2);
+      } else {
+        targets = healableFriends;
+      }
+      for (const ally of targets) {
+        const prev = ally.hp;
+        const rawHeal = Math.max(5, Math.round(actor.wil * (move.power || 1.05) * 0.72 * healMult * fatigue));
+        const capHeal = Math.max(6, Math.round(ally.maxHp * 0.20));
+        const finalHeal = Math.min(capHeal, rawHeal);
+        ally.hp = Math.min(ally.maxHp, ally.hp + finalHeal);
+        hits.push({
+          targetUid: ally.uid,
+          damage: 0,
+          healAmount: ally.hp - prev,
+          blocked: 0,
+          dodged: false,
+          logiaImmune: false,
+          crit: false,
+          typeMult: 1,
+          isKill: false,
+          revived: false,
+          statusApplied: null,
+          tags: ['CURA']
+        });
+      }
+      battle.log.push(
+        move.target === 'two_allies'
+          ? `${actor.shortName} usou ${moveName} e curou ${targets.map((t) => t.shortName).join(' e ')}!`
+          : `${actor.shortName} usou ${moveName} e curou os aliados!`
+      );
     }
-    for (const ally of targets) {
-      const prev = ally.hp;
-      const rawHeal = Math.max(6, Math.round(actor.wil * (move.power || 1.15) * 1.16 * healMult * fatigue));
-      const capHeal = Math.max(8, Math.round(ally.maxHp * 0.33));
-      const finalHeal = Math.min(capHeal, rawHeal);
-      ally.hp = Math.min(ally.maxHp, ally.hp + finalHeal);
-      hits.push({
-        targetUid: ally.uid,
-        damage: 0,
-        healAmount: ally.hp - prev,
-        blocked: 0,
-        dodged: false,
-        logiaImmune: false,
-        crit: false,
-        typeMult: 1,
-        isKill: false,
-        revived: false,
-        statusApplied: null,
-        tags: ['CURA']
-      });
-    }
-    battle.log.push(
-      move.target === 'two_allies'
-        ? `${actor.shortName} usou ${moveName} e curou ${targets.map((t) => t.shortName).join(' e ')}!`
-        : `${actor.shortName} usou ${moveName} e curou a tripulacao!`
-    );
   } else if (move.target === 'all') {
     targets = aliveFoes;
     const aoeFactor = targets.length > 1 ? 0.85 : 1.0;
@@ -1324,9 +1337,9 @@ export function finalizeBattleToRun(run, battle) {
     }
   }
 
-  const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * 1.40);
-  // Economia equilibrada para campanha completa de 15 ilhas valorizando venda na Taverna
-  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.76);
+  const xpScale = 1.48 + Math.min(0.45, (battle.islandIndex || 0) * 0.02);
+  const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * xpScale);
+  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.95);
   const bountyGained = 0;
 
   let equipBerryBonus = 0;
@@ -1450,6 +1463,7 @@ function resolveShipDefenseAfterBattle(run, battle, rng) {
   }
 
   const def = computeShipDefense(run);
+  const attacksCount = Math.max(1, (battle.enemies || []).length || (battle.tier === 'boss' ? 4 : battle.tier === 'elite' ? 3 : 2));
   const hullDamage = Math.max(1, Math.round(baseDmg * (1 - (def.mitigationPct || 0))));
   ship.hp = Math.max(0, (ship.hp || 0) - hullDamage);
 
@@ -1458,7 +1472,7 @@ function resolveShipDefenseAfterBattle(run, battle, rng) {
 
   if (ship.hp <= 0) {
     shipBroken = true;
-    ship.hp = Math.max(1, Math.round((ship.maxHp || 100) * 0.45));
+    ship.hp = Math.max(1, Math.round((ship.maxHp || 70) * 0.45));
 
     // 1) Perda de Berries
     if ((run.berries || 0) > 0) {
@@ -1501,7 +1515,8 @@ function resolveShipDefenseAfterBattle(run, battle, rng) {
     }
   }
 
-  return {
+  const report = {
+    attacksCount,
     hullDamage,
     baseDamage: baseDmg,
     mitigationPct: def.mitigationPct || 0,
@@ -1511,4 +1526,13 @@ function resolveShipDefenseAfterBattle(run, battle, rng) {
     shipBroken,
     losses
   };
+  ship.lastAttackReport = {
+    attacksCount,
+    hullDamage,
+    hullHp: ship.hp,
+    hullMaxHp: ship.maxHp,
+    mitigationPct: def.mitigationPct || 0,
+    shipBroken
+  };
+  return report;
 }

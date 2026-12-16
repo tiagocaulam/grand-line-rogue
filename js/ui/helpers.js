@@ -478,3 +478,54 @@ export function completeNodeAndSave(run, node, saveFn) {
     saveFn(run);
   }
 }
+
+export function renderWantedPosterHtml({
+  name,
+  bounty = 0,
+  oldBounty = 0,
+  imageUrl,
+  type = 'STR',
+  animate = false,
+  compact = false,
+  staggerIdx = 0
+} = {}) {
+  const initialVal = animate ? Math.max(0, Math.round(oldBounty || 0)) : Math.max(0, Math.round(bounty || 0));
+  const targetVal = Math.max(0, Math.round(bounty || 0));
+  const displayVal = targetVal > 0 || animate ? formatBounty(initialVal) : '฿ 0';
+
+  return `
+    <div class="wanted-poster-v2 ${compact ? 'is-compact' : ''} ${animate ? 'stagger-item' : ''}" style="--stagger-idx:${staggerIdx}">
+      <div class="wanted-v2-bg">
+        <img class="wanted-v2-photo" ${getPortraitAttrs(imageUrl, name, type)} alt="${esc(name)}" />
+        <div class="wanted-v2-vignette" aria-hidden="true"></div>
+      </div>
+      <div class="wanted-v2-overlay">
+        <span class="wanted-v2-tag">WANTED</span>
+        <div class="wanted-v2-name">${esc(String(name || '').toUpperCase())}</div>
+        <div class="wanted-v2-bounty" ${animate ? `data-bounty-from="${initialVal}" data-bounty-to="${targetVal}"` : ''}>${esc(displayVal)}</div>
+      </div>
+    </div>
+  `;
+}
+
+export function animateBountyCounters(container, durationMs = 1150) {
+  if (!container || typeof requestAnimationFrame !== 'function') return;
+  const els = Array.from(container.querySelectorAll('[data-bounty-to]'));
+  if (els.length === 0) return;
+
+  const start = performance.now();
+  const step = (now) => {
+    const t = Math.min(1, (now - start) / durationMs);
+    const eased = 1 - Math.pow(1 - t, 3);
+    for (const el of els) {
+      const from = Number(el.dataset.bountyFrom || 0);
+      const to = Number(el.dataset.bountyTo || 0);
+      const cur = Math.round(from + (to - from) * eased);
+      el.textContent = formatBounty(cur);
+    }
+    if (t < 1) {
+      requestAnimationFrame(step);
+    }
+  };
+  requestAnimationFrame(step);
+}

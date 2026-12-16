@@ -334,12 +334,11 @@ export function renderShopView(container, run, node, state, actions) {
 
     const totalSellable = bagEquips.length + bagFruits.length + consumables.length;
     if (totalSellable === 0) {
-      return `<div class="pixel-panel muted-box">Sua bolsa está vazia. Derrote inimigos ou abra baús para coletar itens e Akuma no Mi para vender aqui!</div>`;
+      return `<div class="pixel-panel muted-box">Bolsa vazia.</div>`;
     }
 
     return `
       <div class="sell-layout">
-        <p class="muted-note">Venda equipamentos sobressalentes, suprimentos ou Akuma no Mi raras que você não vai usar para financiar compras na Taverna.</p>
         <div class="sell-grid">${fruitRows}${equipRows}${consRows}</div>
       </div>
     `;
@@ -968,8 +967,8 @@ export function renderTreasureView(container, run, node, state, actions) {
   container.innerHTML = `
     <div class="decision-screen treasure-screen">
       <header class="decision-header">
-        <h1 class="pixel-yellow-title">Baú de Tesouro Pirata!</h1>
-        <p class="treasure-sub">3 recompensas sorteadas por raridade em ${esc(island.name)}. Escolha 1 para o seu bando.</p>
+        <h1 class="pixel-yellow-title">Baú de Tesouro!</h1>
+        <p class="treasure-sub">${esc(island.name)} — escolha 1 recompensa</p>
       </header>
 
       <div class="island-bonus-grid">

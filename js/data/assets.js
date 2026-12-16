@@ -25,7 +25,18 @@ export const PIXEL_MAPS = {
   skypiea: 'assets/pixel/map_skypiea.png',
   water_7: 'assets/pixel/map_water_7.png',
   enies_lobby: 'assets/pixel/map_enies_lobby.png',
-  thriller_bark: 'assets/pixel/map_thriller_bark.png'
+  thriller_bark: 'assets/pixel/map_thriller_bark.png',
+  sabaody: 'assets/pixel/map_sabaody.svg',
+  amazon_lily: 'assets/pixel/map_amazon_lily.svg',
+  impel_down: 'assets/pixel/map_impel_down.svg',
+  marineford: 'assets/pixel/map_marineford.svg',
+  fishman_island: 'assets/pixel/map_fishman_island.svg',
+  punk_hazard: 'assets/pixel/map_punk_hazard.svg',
+  dressrosa: 'assets/pixel/map_dressrosa.svg',
+  zou: 'assets/pixel/map_zou.svg',
+  whole_cake: 'assets/pixel/map_whole_cake.svg',
+  wano: 'assets/pixel/map_wano.svg',
+  egghead: 'assets/pixel/map_egghead.svg'
 };
 
 export const PIXEL_ARENAS = {
@@ -43,7 +54,18 @@ export const PIXEL_ARENAS = {
   skypiea: 'assets/pixel/arena_skypiea.svg',
   water_7: 'assets/pixel/arena_water_7.svg',
   enies_lobby: 'assets/pixel/arena_enies_lobby.svg',
-  thriller_bark: 'assets/pixel/arena_thriller_bark.svg'
+  thriller_bark: 'assets/pixel/arena_thriller_bark.svg',
+  sabaody: 'assets/pixel/arena_sabaody.svg',
+  amazon_lily: 'assets/pixel/arena_amazon_lily.svg',
+  impel_down: 'assets/pixel/arena_impel_down.svg',
+  marineford: 'assets/pixel/arena_marineford.svg',
+  fishman_island: 'assets/pixel/arena_fishman_island.svg',
+  punk_hazard: 'assets/pixel/arena_punk_hazard.svg',
+  dressrosa: 'assets/pixel/arena_dressrosa.svg',
+  zou: 'assets/pixel/arena_zou.svg',
+  whole_cake: 'assets/pixel/arena_whole_cake.svg',
+  wano: 'assets/pixel/arena_wano.svg',
+  egghead: 'assets/pixel/arena_egghead.svg'
 };
 
 export const FRUIT_IMAGES = {

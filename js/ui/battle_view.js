@@ -1,4 +1,5 @@
 import { ISLAND_LIST } from '../data/islands.js';
+import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
 import { CONSUMABLES } from '../data/items.js';
 import { FRUITS } from '../data/fruits.js';
 import { computeCrewSynergies } from '../core/state.js';
@@ -49,6 +50,7 @@ const DMG_COLORS = {
 const STATUS_LABELS = {
   burn: 'QUEIM',
   bleed: 'SANG',
+  poison: 'VEN',
   stun: 'ATOR',
   sleep: 'SONO',
   slow: 'LENTO',
@@ -56,14 +58,14 @@ const STATUS_LABELS = {
 };
 
 const ALLY_FRONT_SLOTS = {
-  1: [{ x: 35, y: 78 }],
-  2: [{ x: 37, y: 69 }, { x: 32, y: 89 }],
-  3: [{ x: 35, y: 63 }, { x: 40, y: 78 }, { x: 30, y: 92 }]
+  1: [{ x: 24, y: 76 }],
+  2: [{ x: 26, y: 67 }, { x: 21, y: 86 }],
+  3: [{ x: 24, y: 61 }, { x: 29, y: 76 }, { x: 19, y: 90 }]
 };
 
 const ALLY_BACK_SLOTS = {
-  1: [{ x: 15, y: 78 }],
-  2: [{ x: 17, y: 67 }, { x: 11, y: 88 }]
+  1: [{ x: 9, y: 76 }],
+  2: [{ x: 11, y: 65 }, { x: 7, y: 87 }]
 };
 
 function getHpColorClass(ratio) {
@@ -161,23 +163,23 @@ export function renderBattleView(container, run, node, battle, actions) {
   function destroy() {
     destroyed = true;
     clearTimer();
-    window.removeEventListener('resize', onWindowResize);
   }
 
-  function renderArenaUnitHtml(unit, idx, slot) {
+  function renderArenaUnitHtml(unit, idx, slot, sideOrder = 0) {
     const isAlly = unit.side === 'ally';
     const scale = getUnitBattleScale(unit);
     const spriteUrl = getUnitBattleSpriteUrl(unit);
     const flipClass = shouldFlipUnit(unit) ? 'is-flipped' : '';
     const idleDelay = ((idx * 0.31) % 1.8).toFixed(2);
+    const enterDelay = (sideOrder * 120).toFixed(0);
     const zIndex = Math.round(slot.y) + (unit.isBoss ? 2 : 0);
 
     return `
       <div
-        class="arena-unit ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
+        class="arena-unit is-entering ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
         data-uid="${esc(unit.uid)}"
         data-side="${isAlly ? 'ally' : 'enemy'}"
-        style="left:${slot.x}%;top:${slot.y}%;z-index:${zIndex};--unit-scale:${scale.toFixed(2)};"
+        style="left:${slot.x}%;top:${slot.y}%;z-index:${zIndex};--unit-scale:${scale.toFixed(2)};--enter-delay:${enterDelay}ms;"
       >
         <div class="arena-unit-ring" aria-hidden="true"></div>
         <div class="arena-unit-shadow" aria-hidden="true"></div>
@@ -192,38 +194,53 @@ export function renderBattleView(container, run, node, battle, actions) {
     `;
   }
 
-  function renderArenaHudHtml(unit, slot) {
+  function renderBottomHudCardHtml(unit) {
     const typeMeta = getTypeMeta(unit.type);
     const isAlly = unit.side === 'ally';
-    const scale = getUnitBattleScale(unit);
-    const hudZ = Math.round(slot.y) + (unit.isBoss ? 2 : 0);
+    const thumbUrl = unit.images?.thumb || getUnitBattleSpriteUrl(unit);
+    const hakiTag = unit.hasArmamentHaki && unit.hasObservationHaki
+      ? 'HAKI×2'
+      : unit.hasArmamentHaki
+        ? 'ARM'
+        : unit.hasObservationHaki
+          ? 'OBS'
+          : '';
 
     return `
       <div
-        class="arena-hud-pin ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
+        class="battle-hud-card ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''}"
         data-hud-uid="${esc(unit.uid)}"
         data-side="${isAlly ? 'ally' : 'enemy'}"
-        style="left:${slot.x}%;top:calc(${slot.y}% - var(--arena-base-h) * ${scale.toFixed(2)} - 8px);z-index:${hudZ};--unit-scale:${scale.toFixed(2)};"
       >
-        <div class="arena-hud-name-line">
-          <span>${esc(unit.shortName)}</span>
-          <span class="arena-lvl-tag">Nv.${unit.level || 1}</span>
-        </div>
-        <div class="arena-hud-capsule">
-          <span class="arena-class-badge" style="background:${typeMeta.bg};border-color:${typeMeta.color};" title="${esc(unit.role || unit.type)} (${esc(typeMeta.label)})">
-            ${roleIconHtml(unit.role, 14, { isBoss: unit.isBoss })}
+        <div class="battle-hud-portrait-box" style="border-color:${typeMeta.color};">
+          <img
+            class="battle-hud-portrait"
+            ${getPortraitAttrs(thumbUrl, unit.shortName, unit.type)}
+            alt="${esc(unit.shortName)}"
+          />
+          <span class="battle-hud-role-pin" style="background:${typeMeta.bg};border-color:${typeMeta.color};" title="${esc(unit.role || unit.type)}">
+            ${roleIconHtml(unit.role, 12, { isBoss: unit.isBoss })}
           </span>
-          <div class="arena-bars-col">
-            <div class="hp-bar-track arena-hp-track">
+          <span class="battle-hud-ko">KO</span>
+        </div>
+        <div class="battle-hud-meta">
+          <div class="battle-hud-top-row">
+            <span class="battle-hud-name">${esc(unit.shortName)}</span>
+            <span class="battle-hud-lvl">Nv.${unit.level || 1}</span>
+            ${hakiTag ? `<span class="battle-hud-haki">${hakiTag}</span>` : ''}
+          </div>
+          <div class="battle-hud-hp-row">
+            <div class="hp-bar-track battle-hud-hp-track">
               <div class="hp-bar-fill hp-high" data-role="hp-fill" style="width:100%"></div>
               <div class="arena-shield-fill" data-role="shield-fill" style="width:0%"></div>
             </div>
-            <div class="will-bar-track arena-will-track">
-              <div class="will-bar-fill" data-role="will-fill" style="width:0%"></div>
-            </div>
+            <span class="battle-hud-hp-val" data-role="hp-text">${unit.hp}/${unit.maxHp}</span>
           </div>
+          <div class="will-bar-track battle-hud-will-track">
+            <div class="will-bar-fill" data-role="will-fill" style="width:0%"></div>
+          </div>
+          <div class="battle-hud-badges" data-role="badges"></div>
         </div>
-        <div class="arena-badges-row" data-role="badges"></div>
       </div>
     `;
   }
@@ -236,17 +253,13 @@ export function renderBattleView(container, run, node, battle, actions) {
   const enemySlots = computeSideSlotPositions(battle.enemies, 'enemy');
 
   const alliesHtml = battle.allies
-    .map((u, idx) => renderArenaUnitHtml(u, idx, allySlots.get(u.uid) || { x: 25, y: 75 }))
+    .map((u, idx) => renderArenaUnitHtml(u, idx, allySlots.get(u.uid) || { x: 18, y: 75 }, idx))
     .join('');
   const enemiesHtml = battle.enemies
-    .map((u, idx) => renderArenaUnitHtml(u, idx + battle.allies.length, enemySlots.get(u.uid) || { x: 75, y: 75 }))
+    .map((u, idx) => renderArenaUnitHtml(u, idx + battle.allies.length, enemySlots.get(u.uid) || { x: 82, y: 75 }, idx))
     .join('');
-  const alliesHudHtml = battle.allies
-    .map((u) => renderArenaHudHtml(u, allySlots.get(u.uid) || { x: 25, y: 75 }))
-    .join('');
-  const enemiesHudHtml = battle.enemies
-    .map((u) => renderArenaHudHtml(u, enemySlots.get(u.uid) || { x: 75, y: 75 }))
-    .join('');
+  const alliesHudHtml = battle.allies.map((u) => renderBottomHudCardHtml(u)).join('');
+  const enemiesHudHtml = battle.enemies.map((u) => renderBottomHudCardHtml(u)).join('');
 
   container.innerHTML = `
     <div class="battle-screen">
@@ -264,7 +277,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       ${(autoTriggers.length > 0 || (battle.autoTriggersFired || []).length > 0) ? `
         <div class="battle-auto-items-bar">
           ${(battle.autoTriggersFired || []).map((name) => `<span class="auto-item-pill is-fired">${esc(name)} ativada!</span>`).join('')}
-          ${autoTriggers.map(({ id, qty, item }) => `<span class="auto-item-pill" title="${esc(item.shortEffect)}">${itemIconHtml('consumable', id, 16)}<span>${esc(item.name)} x${qty} (Auto)</span></span>`).join('')}
+          ${autoTriggers.map(({ id, qty, item }) => `<span class="auto-item-pill" title="${esc(item.shortEffect)}">${itemIconHtml('consumable', id, 16)}<span>${esc(item.name)} x${qty}</span></span>`).join('')}
         </div>
       ` : ''}
 
@@ -279,13 +292,19 @@ export function renderBattleView(container, run, node, battle, actions) {
             ${alliesHtml}
             ${enemiesHtml}
           </div>
-          <div class="battle-hud-layer" data-role="hud-layer">
-            ${alliesHudHtml}
-            ${enemiesHudHtml}
-          </div>
         </div>
 
         <div class="battle-vfx-layer" data-role="vfx-layer"></div>
+      </div>
+
+      <div class="battle-hud-dock pixel-panel" data-role="hud-dock">
+        <div class="battle-hud-side is-allies">
+          ${alliesHudHtml}
+        </div>
+        <div class="battle-hud-divider" aria-hidden="true">VS</div>
+        <div class="battle-hud-side is-enemies">
+          ${enemiesHudHtml}
+        </div>
       </div>
 
       <div class="battle-prompt-strip battle-prompt-bottom" data-role="prompt-strip">
@@ -298,40 +317,15 @@ export function renderBattleView(container, run, node, battle, actions) {
   `;
 
   const stageWrap = container.querySelector('[data-role="stage-wrap"]');
-  const arenaStage = container.querySelector('.battle-arena-stage');
   const vfxLayer = container.querySelector('[data-role="vfx-layer"]');
   const feedLine = container.querySelector('[data-role="feed-line"]');
   const basicAttackBtn = container.querySelector('[data-basic-attack="1"]');
   const resultSlot = container.querySelector('[data-role="result-slot"]');
 
-  function positionUnitHud(uid) {
-    if (destroyed || !arenaStage) return;
-    const ref = cardRefs.get(uid);
-    if (!ref || !ref.hudEl) return;
-    const stageRect = arenaStage.getBoundingClientRect();
-    const targetEl = ref.spriteEl || ref.bodyEl || ref.cardEl;
-    if (!targetEl || stageRect.height <= 0) return;
-    const spriteRect = targetEl.getBoundingClientRect();
-    if (spriteRect.height <= 0) return;
-    const topPx = Math.max(24, Math.round(spriteRect.top - stageRect.top - 4));
-    ref.hudEl.style.top = `${topPx}px`;
-  }
-
-  function positionAllHuds() {
-    for (const uid of cardRefs.keys()) {
-      positionUnitHud(uid);
-    }
-  }
-
-  const onWindowResize = () => {
-    if (!destroyed) positionAllHuds();
-  };
-  window.addEventListener('resize', onWindowResize);
-
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
     const uid = unitEl.dataset.uid;
     const escapedUid = (typeof CSS !== 'undefined' && CSS.escape) ? CSS.escape(uid) : uid;
-    const hudEl = container.querySelector(`.arena-hud-pin[data-hud-uid="${escapedUid}"]`);
+    const hudEl = container.querySelector(`.battle-hud-card[data-hud-uid="${escapedUid}"]`);
     const spriteEl = unitEl.querySelector('.arena-unit-sprite');
     cardRefs.set(uid, {
       cardEl: unitEl,
@@ -341,22 +335,9 @@ export function renderBattleView(container, run, node, battle, actions) {
       hpFill: hudEl?.querySelector('[data-role="hp-fill"]') || null,
       shieldFill: hudEl?.querySelector('[data-role="shield-fill"]') || null,
       willFill: hudEl?.querySelector('[data-role="will-fill"]') || null,
+      hpText: hudEl?.querySelector('[data-role="hp-text"]') || null,
       badgesEl: hudEl?.querySelector('[data-role="badges"]') || null
     });
-    if (spriteEl) {
-      spriteEl.addEventListener('load', () => {
-        if (!destroyed) positionUnitHud(uid);
-      });
-    }
-    unitEl.addEventListener('transitionend', (e) => {
-      if (!destroyed && (e.propertyName === 'top' || e.propertyName === 'left')) {
-        positionUnitHud(uid);
-      }
-    });
-  });
-
-  requestAnimationFrame(() => {
-    if (!destroyed) positionAllHuds();
   });
 
   // Auto-trim assincrono das artes full/transparent para ancorar pes no chao
@@ -369,9 +350,6 @@ export function renderBattleView(container, run, node, battle, actions) {
       if (ref?.spriteEl) {
         ref.spriteEl.src = trimmedUrl;
         ref.spriteEl.classList.add('is-trimmed');
-        requestAnimationFrame(() => {
-          if (!destroyed) positionUnitHud(unit.uid);
-        });
       }
     });
   }
@@ -394,30 +372,15 @@ export function renderBattleView(container, run, node, battle, actions) {
       // Atualiza posicao caso a retaguarda tenha avancado para a linha de frente
       const slot = (u.side === 'ally' ? currentAllySlots : currentEnemySlots).get(u.uid);
       if (slot) {
-        const nextLeft = `${slot.x}%`;
-        const nextTop = `${slot.y}%`;
-        const slotMoved = ref.cardEl.style.left !== nextLeft || ref.cardEl.style.top !== nextTop;
-        ref.cardEl.style.left = nextLeft;
-        ref.cardEl.style.top = nextTop;
+        ref.cardEl.style.left = `${slot.x}%`;
+        ref.cardEl.style.top = `${slot.y}%`;
         const zVal = String(Math.round(slot.y) + (u.isBoss ? 2 : 0));
         if (!ref.cardEl.classList.contains('is-dashing')) {
           ref.cardEl.style.zIndex = zVal;
         }
-        if (ref.hudEl) {
-          ref.hudEl.style.left = nextLeft;
-          ref.hudEl.style.zIndex = zVal;
-          if (slotMoved) {
-            const scale = getUnitBattleScale(u);
-            ref.hudEl.style.top = `calc(${slot.y}% - var(--arena-base-h) * ${scale.toFixed(2)} - 8px)`;
-          }
-        }
       }
       ref.cardEl.classList.toggle('is-backrow', u.row === 'back');
       ref.cardEl.classList.toggle('is-frontrow', u.row !== 'back');
-      if (ref.hudEl) {
-        ref.hudEl.classList.toggle('is-backrow', u.row === 'back');
-        ref.hudEl.classList.toggle('is-frontrow', u.row !== 'back');
-      }
 
       if (ref.hpFill) {
         ref.hpFill.style.width = `${hpPct}%`;
@@ -428,6 +391,9 @@ export function renderBattleView(container, run, node, battle, actions) {
       }
       if (ref.willFill) {
         ref.willFill.style.width = `${willPct}%`;
+      }
+      if (ref.hpText) {
+        ref.hpText.textContent = `${Math.max(0, Math.round(u.hp))}/${maxHp}`;
       }
 
       const isDead = u.hp <= 0;
@@ -660,19 +626,25 @@ export function renderBattleView(container, run, node, battle, actions) {
 
     const levelUpHtml = (result?.levelUps || []).map((ev, idx) => {
       const up = ev.newLevel > ev.oldLevel;
+      const tpl = CREW_POOL[ev.charId];
+      const oldPct = ev.oldXpNext ? Math.min(100, Math.round(((ev.oldXp || 0) / ev.oldXpNext) * 100)) : 0;
+      const newPct = ev.newXpNext ? Math.min(100, Math.round(((ev.newXp || 0) / ev.newXpNext) * 100)) : 0;
+      const startPct = up ? 0 : oldPct;
       const delayIdx = xpOffset + idx;
       return `
-        <div class="result-xp-row stagger-item ${up ? 'is-level-up' : ''}" style="--stagger-idx:${delayIdx}">
-          <div class="result-xp-main">
-            <span class="result-xp-name">${esc(ev.name)}${ev.isBench ? ' (Convés · 50% XP)' : ''}</span>
-            <span class="result-xp-gain">+${ev.xpGained} XP</span>
-            <span class="result-lvl-tag ${up ? 'is-up' : ''}">${up ? `SUBIU PARA NV. ${ev.newLevel}!` : `Nv. ${ev.newLevel}`}</span>
+        <div class="result-xp-tile stagger-item ${up ? 'is-level-up' : ''}" style="--stagger-idx:${delayIdx}">
+          <div class="result-xp-avatar-wrap">
+            <img class="result-xp-avatar" ${getPortraitAttrs(tpl?.images?.thumb, ev.name, tpl?.type)} alt="${esc(ev.name)}" />
+            ${ev.isBench ? `<span class="result-xp-bench-tag">NAV</span>` : ''}
+          </div>
+          <div class="result-xp-bar-track">
+            <div class="result-xp-bar-fill" data-xp-start="${startPct}" data-xp-end="${newPct}" style="width:${startPct}%"></div>
+          </div>
+          <div class="result-xp-meta">
+            <span class="result-lvl-tag ${up ? 'is-up' : ''}">${up ? `Nv.${ev.newLevel}!` : `Nv.${ev.newLevel}`}</span>
           </div>
           ${ev.unlockedMoveName ? `
-            <div class="result-move-learned-banner" style="--stagger-idx:${delayIdx + 1}">
-              <span class="move-learned-star">★</span>
-              <span>NOVA TÉCNICA APRENDIDA: <strong>${esc(ev.unlockedMoveName)}</strong>!</span>
-            </div>
+            <div class="result-move-chip" title="Novo Golpe: ${esc(ev.unlockedMoveName)}">★ ${esc(ev.unlockedMoveName)}</div>
           ` : ''}
         </div>
       `;
@@ -680,7 +652,6 @@ export function renderBattleView(container, run, node, battle, actions) {
 
     const dropsHtml = dropList.length > 0
       ? `<div class="result-drops">
-          <strong class="stagger-item" style="--stagger-idx:${dropOffset - 1}">Espólios Obtidos:</strong>
           ${dropList.map((d, idx) => `<span class="drop-pill stagger-drop" style="--stagger-idx:${dropOffset + idx}">${itemIconHtml(d.kind, d.id, 22)}<span>${esc(d.name)}</span></span>`).join('')}
         </div>`
       : '';
@@ -690,47 +661,46 @@ export function renderBattleView(container, run, node, battle, actions) {
     const shipStatusHtml = shipRep
       ? (shipRep.shipBroken
           ? `<div class="ship-breach-alert">
-              <strong>Casco do Navio Quebrou! (-${shipRep.hullDamage} HP · Reparo emergencial para ${shipRep.hullHp}/${shipRep.hullMaxHp} HP)</strong>
+              <strong>(${shipRep.attacksCount || 1}) ataques — Casco quebrou! (-${shipRep.hullDamage} HP · ${shipRep.hullHp}/${shipRep.hullMaxHp} HP)</strong>
               ${shipRep.losses?.length
                 ? `<ul>${shipRep.losses.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>`
-                : `<p>O casco sofreu ruptura crítica durante o combate!</p>`}
+                : ''}
             </div>`
-          : `<p class="ship-hull-note">Casco do Navio: -${shipRep.hullDamage} HP (Defesa bloqueou ${Math.round((shipRep.mitigationPct || 0) * 100)}%) · ${shipRep.hullHp}/${shipRep.hullMaxHp} HP</p>`)
+          : `<div class="ship-attack-alert-box is-inline">
+              <strong>(${shipRep.attacksCount || 1}) ataques ao navio</strong>
+              <span>Perdeu <b>${shipRep.hullDamage}</b> HP · Casco ${shipRep.hullHp}/${shipRep.hullMaxHp}</span>
+            </div>`)
       : '';
     const isBoss = node?.type === 'boss';
     const nextBtnLabel = !isVictory
-      ? 'Ver Resumo da Viagem'
+      ? 'Ver Resumo'
       : isBoss
-        ? (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Ver Conquista da Grand Line!' : 'Navegar para a Próxima Ilha!')
-        : 'Voltar ao Mapa';
+        ? (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Conquista Final!' : 'Próxima Ilha!')
+        : 'Mapa';
 
     resultSlot.innerHTML = `
       <div class="battle-result-panel pixel-panel ${isVictory ? 'is-victory' : 'is-defeat'}">
-        <h2 class="result-title">${isVictory ? 'Vitória Pirata!' : 'Derrota no Mar...'}</h2>
+        <h2 class="result-title">${isVictory ? 'Vitória!' : 'Derrota...'}</h2>
 
         ${isVictory ? `
-          <div class="result-rewards-grid">
+          <div class="result-rewards-grid is-compact">
             <div class="reward-box stagger-item" style="--stagger-idx:0">
               <span class="reward-label">Berries</span>
               <strong class="reward-val">+${esc(formatBerries(result.berriesGained))}</strong>
             </div>
             <div class="reward-box stagger-item" style="--stagger-idx:1">
-              <span class="reward-label">XP Base</span>
+              <span class="reward-label">XP</span>
               <strong class="reward-val">+${result.xpGained} XP</strong>
-            </div>
-            <div class="reward-box reward-box-navy stagger-item" style="--stagger-idx:2">
-              <span class="reward-label">Avaliação da Marinha</span>
-              <span class="reward-navy-note">Recompensa ฿ sobe ao conquistar a ilha pela força de cada pirata</span>
             </div>
           </div>
 
-          ${result.cookHealApplied ? `<p class="cook-heal-note">Cozinheiro de Bordo restaurou +${cookPctVal}% de HP da equipe!</p>` : ''}
-          ${result.doctorCuredDots ? `<p class="doctor-cure-note">Médico do Bando tratou queimaduras e sangramentos da equipe!</p>` : ''}
+          ${result.cookHealApplied ? `<p class="cook-heal-note">Cozinha: +${cookPctVal}% HP</p>` : ''}
+          ${result.doctorCuredDots ? `<p class="doctor-cure-note">Enfermaria: status limpos</p>` : ''}
           ${shipStatusHtml}
           ${dropsHtml}
-          <div class="result-xp-list">${levelUpHtml}</div>
+          <div class="result-xp-grid">${levelUpHtml}</div>
         ` : `
-          <p class="defeat-summary">Seu bando caiu diante dos inimigos de ${esc(island.name)}. Confira sua pontuação e recompensa alcançada!</p>
+          <p class="defeat-summary">Seu bando caiu em ${esc(island.name)}.</p>
         `}
 
         <div class="result-actions">
@@ -738,6 +708,16 @@ export function renderBattleView(container, run, node, battle, actions) {
         </div>
       </div>
     `;
+
+    // Anima preenchimento horizontal das barras de XP
+    requestAnimationFrame(() => {
+      setTimeout(() => {
+        if (destroyed) return;
+        resultSlot.querySelectorAll('.result-xp-bar-fill[data-xp-end]').forEach((bar) => {
+          bar.style.width = `${bar.dataset.xpEnd}%`;
+        });
+      }, 90);
+    });
 
     resultSlot.querySelector('[data-battle-continue="1"]')?.addEventListener('click', () => {
       playClick();
@@ -836,24 +816,28 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, delay);
   }
 
+  const onUnitOrHudClick = (uid) => {
+    if (awaitingManualSpecialUid && uid === awaitingManualSpecialUid) {
+      playClick();
+      const target = selectedTargetUid && battle.enemies.some((e) => e.uid === selectedTargetUid && e.hp > 0)
+        ? selectedTargetUid
+        : undefined;
+      runNextStep({ type: 'special', targetUid: target });
+      return;
+    }
+    const enemy = battle.enemies.find((e) => e.uid === uid && e.hp > 0);
+    if (enemy && battle.status === 'ongoing') {
+      playClick();
+      selectedTargetUid = selectedTargetUid === uid ? null : uid;
+      syncBattleCards();
+    }
+  };
+
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
-    unitEl.addEventListener('click', () => {
-      const uid = unitEl.dataset.uid;
-      if (awaitingManualSpecialUid && uid === awaitingManualSpecialUid) {
-        playClick();
-        const target = selectedTargetUid && battle.enemies.some((e) => e.uid === selectedTargetUid && e.hp > 0)
-          ? selectedTargetUid
-          : undefined;
-        runNextStep({ type: 'special', targetUid: target });
-        return;
-      }
-      const enemy = battle.enemies.find((e) => e.uid === uid && e.hp > 0);
-      if (enemy && battle.status === 'ongoing') {
-        playClick();
-        selectedTargetUid = selectedTargetUid === uid ? null : uid;
-        syncBattleCards();
-      }
-    });
+    unitEl.addEventListener('click', () => onUnitOrHudClick(unitEl.dataset.uid));
+  });
+  container.querySelectorAll('.battle-hud-card').forEach((hudEl) => {
+    hudEl.addEventListener('click', () => onUnitOrHudClick(hudEl.dataset.hudUid));
   });
 
   basicAttackBtn.addEventListener('click', () => {
@@ -878,6 +862,14 @@ export function renderBattleView(container, run, node, battle, actions) {
   });
 
   syncBattleCards();
+  const maxTeamLen = Math.max(battle.allies.length, battle.enemies.length);
+  const entranceDurationMs = maxTeamLen * 120 + 480;
+
+  setTimeout(() => {
+    if (destroyed) return;
+    container.querySelectorAll('.arena-unit.is-entering').forEach((el) => el.classList.remove('is-entering'));
+  }, entranceDurationMs);
+
   if (battle.openingHits && battle.openingHits.length > 0) {
     feedLine.textContent = battle.log[0] || `${battle.openingHits[0].moveName}!`;
     battle.openingHits.forEach((openEv, idx) => {
@@ -887,18 +879,18 @@ export function renderBattleView(container, run, node, battle, actions) {
         for (const h of hitList) {
           triggerHitEffects(openEv.actorUid, h, openEv.dmgKind || 'pierce', null);
         }
-      }, 160 + idx * 240);
+      }, entranceDurationMs + idx * 220);
     });
   }
 
   if (battle.status !== 'ongoing') {
     setTimeout(() => {
       if (!destroyed) showBattleOutcome();
-    }, 500);
+    }, entranceDurationMs);
   } else {
     timerId = setTimeout(() => {
       runNextStep(null);
-    }, 620);
+    }, entranceDurationMs + 140);
   }
 
   return { destroy };

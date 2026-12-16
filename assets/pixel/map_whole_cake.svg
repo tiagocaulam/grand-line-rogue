@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="wcSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f472b6"/><stop offset="100%" stop-color="#fbcfe8"/></linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#wcSky)"/>
+  <rect y="140" width="360" height="400" fill="#be185d"/>
+  <!-- Ilha de Bolo Whole Cake -->
+  <ellipse cx="180" cy="320" rx="145" ry="125" fill="#fdf2f8" stroke="#ec4899" stroke-width="5"/>
+  <!-- Castelo Whole Cake -->
+  <rect x="115" y="140" width="130" height="120" fill="#fce7f3" stroke="#db2777" stroke-width="3"/>
+  <rect x="128" y="105" width="104" height="40" fill="#f9a8d4" stroke="#db2777" stroke-width="3"/>
+  <polygon points="150,105 180,65 210,105" fill="#ef4444"/>
+  <!-- Doces e rios de calda -->
+  <circle cx="95" cy="340" r="18" fill="#fb7185"/>
+  <circle cx="265" cy="340" r="18" fill="#a855f7"/>
+  <rect x="148" y="370" width="64" height="75" fill="#f43f5e"/>
+</svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="alSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0284c7"/><stop offset="100%" stop-color="#7dd3fc"/></linearGradient>
+    <linearGradient id="alSea" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f766e"/><stop offset="100%" stop-color="#134e4a"/></linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#alSky)"/>
+  <rect y="140" width="360" height="400" fill="url(#alSea)"/>
+  <!-- Montanha e selva Kuja -->
+  <ellipse cx="180" cy="320" rx="145" ry="130" fill="#15803d" stroke="#052e16" stroke-width="4"/>
+  <polygon points="80,290 180,105 280,290" fill="#166534" stroke="#052e16" stroke-width="3"/>
+  <!-- Palacio Kuja & cobras de pedra -->
+  <rect x="130" y="185" width="100" height="55" fill="#dc2626" stroke="#7f1d1d" stroke-width="3"/>
+  <polygon points="120,185 180,145 240,185" fill="#eab308"/>
+  <path d="M90 300 Q70 240 108 215" fill="none" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
+  <path d="M270 300 Q290 240 252 215" fill="none" stroke="#94a3b8" stroke-width="10" stroke-linecap="round"/>
+  <rect x="148" y="390" width="64" height="75" fill="#78350f"/>
+</svg>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 540">
+  <defs>
+    <linearGradient id="drSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#fde68a"/></linearGradient>
+  </defs>
+  <rect width="360" height="540" fill="url(#drSky)"/>
+  <rect y="140" width="360" height="400" fill="#0284c7"/>
+  <!-- Ilha de Dressrosa & Planta de Girassois -->
+  <ellipse cx="180" cy="310" rx="145" ry="130" fill="#65a30d" stroke="#365314" stroke-width="4"/>
+  <!-- Plato Real e Palacio -->
+  <rect x="128" y="130" width="104" height="72" fill="#f8fafc" stroke="#94a3b8" stroke-width="3"/>
+  <polygon points="120,130 180,95 240,130" fill="#ef4444"/>
+  <!-- Coliseu Corrida -->
+  <ellipse cx="110" cy="315" rx="44" ry="32" fill="#f1f5f9" stroke="#78716c" stroke-width="4"/>
+  <ellipse cx="110" cy="315" rx="28" ry="18" fill="#78350f"/>
+  <!-- Campo de flores -->
+  <circle cx="245" cy="300" r="8" fill="#facc15"/><circle cx="268" cy="325" r="8" fill="#f472b6"/><circle cx="235" cy="345" r="8" fill="#facc15"/>
+</svg>

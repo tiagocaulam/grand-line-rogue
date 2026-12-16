@@ -177,30 +177,14 @@ export function renderMapView(container, run, state, actions) {
     `;
   }).join('');
 
-  const islandProgressHtml = ISLAND_LIST.map((isl, idx) => {
-    const done = idx < run.islandIndex;
-    const current = idx === run.islandIndex;
-    const cls = done ? 'is-done' : current ? 'is-current' : 'is-pending';
-    return `
-      <div class="island-step ${cls}">
-        <span class="island-step-num">${done ? iconSvg('check', 14) : idx + 1}</span>
-        <div class="island-step-info">
-          <span class="island-step-name">${esc(isl.name)}</span>
-          <span class="island-step-sub">${esc(isl.subtitle)}</span>
-        </div>
-      </div>
-    `;
-  }).join('');
-
   const bagTotalCount =
     Object.values(run.bag?.consumables || {}).reduce((s, q) => s + Math.max(0, Number(q || 0)), 0) +
     (run.bag?.equips || []).length +
     (run.bag?.fruits || []).length;
-  const crewCount = (run.crew || []).length;
   const totalCrew = getTotalCrewCount(run);
   const shipCap = getShipCapacity(run);
-  const isCrewOpen = state.activeModal === 'crew' && state.crewTab !== 'wanted';
-  const isWantedOpen = state.activeModal === 'crew' && state.crewTab === 'wanted';
+  const isCrewOpen = state.activeModal === 'crew';
+  const isWantedOpen = state.activeModal === 'wanted';
   const isBagOpen = state.activeModal === 'bag';
 
   container.innerHTML = `
@@ -255,16 +239,9 @@ export function renderMapView(container, run, state, actions) {
       <aside class="map-sidebar map-sidebar-right">
         <div class="sidebar-bag-panel">
           <div class="panel-header">
-            <h2 class="panel-title">Bolsa & Itens (${bagTotalCount})</h2>
+            <h2 class="panel-title">Bolsa (${bagTotalCount})</h2>
           </div>
           <div class="sidebar-bag-mount"></div>
-        </div>
-
-        <div class="sidebar-route-panel">
-          <div class="panel-header">
-            <h2 class="panel-title">Rota Grand Line</h2>
-          </div>
-          <div class="island-steps">${islandProgressHtml}</div>
         </div>
       </aside>
     </div>

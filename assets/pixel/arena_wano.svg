@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 180" shape-rendering="crispEdges">
+  <rect x="0" y="0" width="320" height="48" fill="#1e1b4b"/>
+  <rect x="0" y="48" width="320" height="38" fill="#7f1d1d"/>
+  <!-- Lua cheia e cranio de Onigashima -->
+  <circle cx="160" cy="34" r="18" fill="#fef08a"/>
+  <polygon points="24,86 78,34 132,86" fill="#334155"/>
+  <polygon points="188,86 242,34 296,86" fill="#334155"/>
+  <!-- Telhado de Onigashima -->
+  <rect x="0" y="86" width="320" height="94" fill="#475569"/>
+  <rect x="0" y="86" width="320" height="10" fill="#1e293b"/>
+  <rect x="0" y="122" width="320" height="3" fill="#334155"/>
+  <rect x="0" y="152" width="320" height="3" fill="#334155"/>
+</svg>

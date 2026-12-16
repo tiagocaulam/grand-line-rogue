@@ -147,10 +147,10 @@ export function canRecruitIntoShip(run) {
 export function ensureShipState(run) {
   if (!run) return null;
   if (!run.ship || typeof run.ship !== 'object') {
-    run.ship = { tier: 0, name: 'Caravela do Bando', figurehead: 'ram', assignments: {} };
+    run.ship = { tier: 0, name: 'Canoa do Bando', figurehead: 'ram', assignments: {}, lastAttackReport: null };
   }
   const spec = getShipSpec(run.ship.tier || 0);
-  const targetMaxHp = Math.max(40, Number(spec.maxHullHp || 100));
+  const targetMaxHp = Math.max(40, Number(spec.maxHullHp || 70));
   if (typeof run.ship.maxHp !== 'number' || run.ship.maxHp <= 0) {
     run.ship.maxHp = targetMaxHp;
   }
@@ -161,6 +161,9 @@ export function ensureShipState(run) {
   }
   if (!run.ship.assignments || typeof run.ship.assignments !== 'object') {
     run.ship.assignments = {};
+  }
+  if (run.ship.lastAttackReport === undefined) {
+    run.ship.lastAttackReport = null;
   }
   return run.ship;
 }
@@ -372,17 +375,18 @@ export function computeShipDefense(run) {
 export function getShipRepairCost(run) {
   if (!run) return 0;
   const ship = ensureShipState(run);
-  const missingHp = Math.max(0, (ship.maxHp || 100) - (ship.hp || 0));
+  const missingHp = Math.max(0, (ship.maxHp || 70) - (ship.hp || 0));
   if (missingHp <= 0) return 0;
   const synergies = computeCrewSynergies(run.crew || [], run.bench || []);
-  const mult = synergies.helmsman ? 0.55 : 0.85;
-  return Math.max(10, Math.round(missingHp * mult));
+  const tierMult = 1 + (ship.tier || 0) * 0.25;
+  const roleMult = synergies.helmsman ? 1.7 : 2.5;
+  return Math.max(25, Math.round(missingHp * roleMult * tierMult));
 }
 
 export function repairShipHull(run) {
   if (!run) return { ok: false, reason: 'Run inválida.' };
   const ship = ensureShipState(run);
-  const missing = Math.max(0, (ship.maxHp || 100) - (ship.hp || 0));
+  const missing = Math.max(0, (ship.maxHp || 70) - (ship.hp || 0));
   if (missing <= 0) {
     return { ok: false, reason: 'O casco do navio já está em 100%.' };
   }
@@ -392,6 +396,7 @@ export function repairShipHull(run) {
   }
   run.berries -= cost;
   ship.hp = ship.maxHp;
+  ship.lastAttackReport = null;
   return { ok: true, restored: missing, cost, hp: ship.hp, maxHp: ship.maxHp };
 }
 
@@ -408,8 +413,9 @@ export function upgradeShip(run) {
   }
   run.berries -= nextSpec.price;
   run.ship.tier = nextSpec.tier;
-  run.ship.maxHp = nextSpec.maxHullHp || 100;
+  run.ship.maxHp = nextSpec.maxHullHp || 110;
   run.ship.hp = run.ship.maxHp;
+  run.ship.lastAttackReport = null;
   autoAssignShipStations(run);
   return { ok: true, ship: nextSpec, cost: nextSpec.price };
 }
@@ -496,7 +502,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     shipHullMitigationBonus: helmsmanCount >= 1 ? 0.25 : 0,
     cookHealPct: cookCount >= 2 ? 0.15 : cookCount >= 1 ? 0.10 : 0,
     tavernDiscountPct: cookCount >= 2 ? 0.20 : cookCount >= 1 ? 0.10 : 0,
-    healMult: doctorCount >= 1 ? 1.32 : 1.0,
+    healMult: doctorCount >= 1 ? 1.15 : 1.0,
     hpBonusPct: doctorCount >= 1 ? 0.10 : 0,
     cureDotsAfterBattle: doctorCount >= 1,
     evasionBonus: (sniperCount >= 1 ? 0.06 : 0) + (helmsmanCount >= 1 ? 0.06 : 0),
@@ -545,8 +551,8 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
   if (summary.doctor) {
     activeList.push({
       id: 'doctor',
-      name: 'Medico do Bando',
-      description: '+32% eficacia em curas, +10% HP maximo para o bando e remove queimadura/sangramento pos-luta.',
+      name: 'Médico do Bando',
+      description: '+15% eficácia em curas no Especial, +10% HP máximo e limpa queimadura/sangramento pós-luta.',
       active: true,
       count: doctorCount,
       fromBench: counts.doctor.bench > 0
@@ -1153,6 +1159,7 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
   const defaultShipName = validStarter === 'luffy'
     ? 'Going Merry'
     : `Navio de ${starterTpl?.shortName || 'Piratas'}`;
+  const startShipSpec = SHIP_TIERS[0];
 
   const run = {
     version: SAVE_VERSION,
@@ -1168,9 +1175,10 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
       tier: 0,
       name: defaultShipName,
       figurehead: 'ram',
-      hp: 100,
-      maxHp: 100,
-      assignments: {}
+      hp: startShipSpec.maxHullHp,
+      maxHp: startShipSpec.maxHullHp,
+      assignments: {},
+      lastAttackReport: null
     },
     berries: mode === 'mayhem' ? 240 : 120,
     bounty: 0,
@@ -1389,10 +1397,17 @@ export function getBacklineCapability(memberOrUnit) {
     || (memberOrUnit?.equipId ? EQUIPMENTS[memberOrUnit.equipId] : null);
 
   if (role === 'medico') {
+    if (Boolean(fruit?.rangedBackline || fruit?.fruitMove?.ranged)) {
+      return {
+        kind: 'attack',
+        label: 'ATACA FRUTA',
+        detail: 'Ataca da retaguarda; cura só no Especial'
+      };
+    }
     return {
-      kind: 'heal',
-      label: 'CURA',
-      detail: 'Cura o aliado mais ferido da retaguarda'
+      kind: 'support_motivate',
+      label: 'MOTIVA',
+      detail: 'Motiva a frente (+ATQ/+Vontade); cura só no Especial'
     };
   }
   if (
@@ -1421,9 +1436,9 @@ export function getBacklineCapability(memberOrUnit) {
   }
   if (role === 'cozinheiro') {
     return {
-      kind: 'support_cook',
-      label: 'SUPORTE',
-      detail: 'Serve ração e recupera HP/Vontade da frente'
+      kind: 'support_motivate',
+      label: 'MOTIVA',
+      detail: 'Motiva a linha de frente (+ATQ/+Vontade)'
     };
   }
   return {
@@ -1797,6 +1812,8 @@ export function grantXpToCrew(run, totalXp) {
     if (xpAmount <= 0) return;
     const tpl = CREW_POOL[member.charId];
     const oldLevel = member.level;
+    const oldXp = member.xp || 0;
+    const oldXpNext = xpToNext(oldLevel);
     const oldMaxHp = member.maxHp;
     member.xp += xpAmount;
 
@@ -1834,6 +1851,10 @@ export function grantXpToCrew(run, totalXp) {
       name: tpl ? tpl.shortName : member.charId,
       oldLevel,
       newLevel: member.level,
+      oldXp,
+      oldXpNext,
+      newXp: member.xp,
+      newXpNext: xpToNext(member.level),
       xpGained: xpAmount,
       isBench,
       unlockedMoveName
@@ -2044,13 +2065,15 @@ export function loadRun() {
 
     if (!parsed.ship || typeof parsed.ship !== 'object') {
       const capTpl = CREW_POOL[parsed.starterId];
+      const baseShipHp = SHIP_TIERS[0]?.maxHullHp || 70;
       parsed.ship = {
         tier: 0,
         name: parsed.starterId === 'luffy' ? 'Going Merry' : `Navio de ${capTpl?.shortName || 'Piratas'}`,
         figurehead: 'ram',
-        hp: 100,
-        maxHp: 100,
-        assignments: {}
+        hp: baseShipHp,
+        maxHp: baseShipHp,
+        assignments: {},
+        lastAttackReport: null
       };
     }
 

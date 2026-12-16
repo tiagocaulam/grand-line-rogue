@@ -48,12 +48,14 @@ import {
   figureheadSvg,
   showToast,
   showConfirmModal,
-  completeNodeAndSave
+  completeNodeAndSave,
+  renderWantedPosterHtml,
+  animateBountyCounters
 } from './ui/helpers.js';
 import { renderMapView } from './ui/map_view.js';
 import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
-import { renderCrewView, renderBagView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
+import { renderCrewView, renderBagView, renderWantedView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
 import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
 import { renderShipyardPanel, bindShipyardEvents } from './ui/shipyard_view.js';
 import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
@@ -75,7 +77,9 @@ const appState = {
   selectedNodeId: null,
   selectedCrewUid: null,
   selectedSynergyId: null,
-  crewTab: 'roster',
+  crewTab: 'combat',
+  bagTab: 'consumables',
+  shipStationTab: 'deck',
   shopTab: 'tavern',
   dojoMemberUid: null,
   treasurePickMode: null,
@@ -171,7 +175,7 @@ function renderTopBar() {
         <div class="top-brand-group">
           <span class="top-brand">GRAND LINE</span>
           <span class="top-ship-badge" title="${esc(`${shipName} (${shipSpec.name})`)}">
-            ${figureheadSvg(shipFig, 16)}
+            ${shipSpec.hasFigurehead ? figureheadSvg(shipFig, 16) : ''}
             <span class="top-ship-name">${esc(shipName)}</span>
           </span>
           ${run.mode === 'mayhem' ? `<span class="mode-badge-mayhem">MAYHEM</span>` : ''}
@@ -485,24 +489,20 @@ function renderIslandVictoryView(container, run) {
   const awards = historyEntry?.awards || [];
   const rewardItemId = itemReport?.itemId || 'elixir_reanimacao';
   const rewardItem = CONSUMABLES[rewardItemId] || null;
+  const prevTotalBounty = Math.max(0, (run.bounty || 0) - awards.reduce((s, a) => s + (a.delta || 0), 0));
 
   const awardsHtml = awards.map((a, idx) => {
     const tpl = CREW_POOL[a.charId];
-    const transitionText = a.oldBounty > 0
-      ? `${formatBounty(a.oldBounty)} -> ${formatBounty(a.newBounty)}`
-      : `${formatBounty(a.newBounty)}`;
-    return `
-      <div class="wanted-award-row stagger-item" style="--stagger-idx:${idx}">
-        <div class="wanted-award-left">
-          <img class="wanted-award-avatar" ${getPortraitAttrs(tpl?.images?.thumb, a.name, tpl?.type)} alt="${esc(a.name)}" />
-          <div>
-            <strong>${esc(a.name)}</strong>
-            <span class="wanted-award-diff">+${esc(formatBounty(a.delta))}</span>
-          </div>
-        </div>
-        <strong class="wanted-award-val">${esc(transitionText)}</strong>
-      </div>
-    `;
+    return renderWantedPosterHtml({
+      name: a.name,
+      bounty: a.newBounty,
+      oldBounty: a.oldBounty,
+      imageUrl: tpl?.images?.full || tpl?.images?.thumb,
+      type: tpl?.type,
+      animate: true,
+      compact: true,
+      staggerIdx: idx
+    });
   }).join('');
 
   container.innerHTML = `
@@ -510,35 +510,32 @@ function renderIslandVictoryView(container, run) {
       <div class="victory-card pixel-panel">
         <div class="victory-kicker">Ilha Conquistada!</div>
         <h1 class="pixel-yellow-title">${esc(conqueredIsland.name)} Libertada!</h1>
-        <p class="victory-desc">
-          O chefe da ilha caiu, o bando conquistou suprimentos para a próxima etapa e o Governo Mundial atualizou os cartazes de procurado!
-        </p>
 
         <section class="wanted-ceremony-box">
           <div class="wanted-ceremony-head">
-            <h2>Avaliação do Governo Mundial (Cartazes WANTED)</h2>
-            <span class="wanted-total-pill">Total do Bando: <strong>${esc(formatBounty(run.bounty))}</strong></span>
+            <h2>Recompensas</h2>
+            <span class="wanted-total-pill">Total: <strong data-bounty-from="${prevTotalBounty}" data-bounty-to="${run.bounty || 0}">${esc(formatBounty(prevTotalBounty))}</strong></span>
           </div>
-          <div class="wanted-awards-list">${awardsHtml}</div>
+          <div class="wanted-ceremony-posters">${awardsHtml}</div>
         </section>
 
         <section class="island-bonus-section stagger-item" style="--stagger-idx:${awards.length + 1}">
           <div class="bonus-claimed-box">
-            <span class="bonus-claimed-badge">Espólio de Conquista da Ilha</span>
+            <span class="bonus-claimed-badge">Espólio</span>
             ${rewardItem ? `
               <div class="island-reward-item-row">
                 ${itemIconHtml('consumable', rewardItem.id, 34)}
                 <div>
-                  <strong>${esc(rewardItem.name)} (+1 na Bolsa)</strong>
+                  <strong>${esc(rewardItem.name)} (+1)</strong>
                   <p class="muted-note">${esc(rewardItem.shortEffect)}</p>
                 </div>
               </div>
-            ` : `<strong>+1 Suprimento Raro na Bolsa!</strong>`}
+            ` : `<strong>+1 Suprimento Raro</strong>`}
           </div>
         </section>
 
         <div class="victory-shipyard-wrap">
-          ${renderShipyardPanel(run, { title: 'Estaleiro do Porto (Melhorar Navio)' })}
+          ${renderShipyardPanel(run, { title: 'Estaleiro do Porto' })}
         </div>
 
         <div class="victory-footer-cta">
@@ -549,6 +546,8 @@ function renderIslandVictoryView(container, run) {
       </div>
     </div>
   `;
+
+  animateBountyCounters(container, 1250);
 
   bindShipyardEvents(container, run, (msg) => {
     saveRun(run);
@@ -647,29 +646,25 @@ function renderCampaignVictoryView(container, run) {
     : `Bando de ${capTpl?.shortName || 'Piratas'}`;
   const mvp = getRunMvpInfo(allCrew);
 
+  const finalIslandName = ISLAND_LIST[ISLAND_LIST.length - 1]?.name || 'Egghead';
   const individualPostersHtml = allCrew.map((m) => {
     const tpl = CREW_POOL[m.charId];
-    return `
-      <div class="wanted-poster wanted-poster-mini">
-        <div class="wanted-header">WANTED</div>
-        <div class="wanted-sub">DEAD OR ALIVE</div>
-        <div class="wanted-frame">
-          <img class="wanted-portrait" ${getPortraitAttrs(tpl?.images?.full || tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
-        </div>
-        <div class="wanted-name">${esc((tpl?.shortName || m.charId).toUpperCase())}</div>
-        <div class="wanted-crew-name">${esc(tpl?.role || 'Pirata')} Nv.${m.level}</div>
-        <div class="wanted-bounty">${esc(formatBounty(m.bounty))}</div>
-      </div>
-    `;
+    return renderWantedPosterHtml({
+      name: tpl?.shortName || m.charId,
+      bounty: m.bounty,
+      imageUrl: tpl?.images?.full || tpl?.images?.thumb,
+      type: tpl?.type,
+      compact: true
+    });
   }).join('');
 
   container.innerHTML = `
     <div class="victory-screen campaign-victory-screen">
       <div class="campaign-hero-card pixel-panel">
         <div class="victory-kicker">Campanha Completa</div>
-        <h1 class="pixel-yellow-title">Vitória até Thriller Bark!</h1>
+        <h1 class="pixel-yellow-title">Vitória até ${esc(finalIslandName)}!</h1>
         <p class="victory-desc">
-          Do East Blue até Gecko Moria em Thriller Bark, todos os chefes caíram diante do ${esc(crewTitle)}! A viagem pela Grand Line entrou para a história.
+          De Shells Town até ${esc(finalIslandName)}, todos os mares se curvaram diante do ${esc(crewTitle)}!
         </p>
 
         ${renderCrewGroupStageHtml(allCrew)}
@@ -685,12 +680,12 @@ function renderCampaignVictoryView(container, run) {
         <div class="campaign-stats-grid">
           <div class="stat-tile"><span>MVP (Maior Dano)</span><strong>${esc(mvp.name)} (${esc(formatNumber(mvp.damage))})</strong></div>
           <div class="stat-tile"><span>Adversários Vencidos</span><strong>${run.stats?.enemiesDefeated || 0} (${run.stats?.battlesWon || 0} lutas)</strong></div>
-          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${ISLAND_LIST.length}/${ISLAND_LIST.length} (Shells Town -> Thriller Bark)</strong></div>
-          <div class="stat-tile"><span>Berries (Ouro Final)</span><strong>${esc(formatBerries(run.berries))}</strong></div>
+          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${ISLAND_LIST.length}/${ISLAND_LIST.length}</strong></div>
+          <div class="stat-tile"><span>Berries</span><strong>${esc(formatBerries(run.berries))}</strong></div>
         </div>
 
         <div class="campaign-posters-section">
-          <h3>Cartazes Individuais da Tripulação (${allCrew.length})</h3>
+          <h3>Cartazes (${allCrew.length})</h3>
           <div class="wanted-posters-grid">${individualPostersHtml}</div>
         </div>
 
@@ -907,24 +902,24 @@ function renderActiveModal(modalLayer, run) {
 
   const prevBody = modalLayer.querySelector('.game-modal-body');
   const prevScroll = prevBody ? prevBody.scrollTop : 0;
-  const isCrew = appState.activeModal === 'crew';
+  const modalKind = appState.activeModal;
   const totalCrew = getTotalCrewCount(run);
   const shipCap = getShipSpec(run).maxCrew;
   const bagCount = getBagTotalCount(run);
+  const modalTitle = modalKind === 'crew'
+    ? `Bando ${totalCrew}/${shipCap}`
+    : modalKind === 'wanted'
+      ? 'Cartazes WANTED'
+      : `Bolsa (${bagCount})`;
+  const modalIcon = modalKind === 'crew' ? 'crew' : modalKind === 'wanted' ? 'wanted' : 'bag';
 
   modalLayer.innerHTML = `
     <div class="game-modal-backdrop" data-close-game-modal="1">
-      <div class="game-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="${isCrew ? 'Gestão do Bando' : 'Mochila do Navio'}">
+      <div class="game-modal-dialog pixel-panel" role="dialog" aria-modal="true" aria-label="${esc(modalTitle)}">
         <header class="game-modal-header">
-          <div class="game-modal-actions">
-            <button type="button" class="btn btn-xs ${isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="crew">
-              ${iconSvg('crew', 14)}
-              <span>Bando ${totalCrew}/${shipCap}</span>
-            </button>
-            <button type="button" class="btn btn-xs ${!isCrew ? 'btn-gold' : 'btn-secondary'}" data-switch-modal="bag">
-              ${iconSvg('bag', 14)}
-              <span>Bolsa (${bagCount})</span>
-            </button>
+          <div class="game-modal-title-chip">
+            ${iconSvg(modalIcon, 16)}
+            <span>${esc(modalTitle)}</span>
           </div>
           <button type="button" class="modal-close-x" data-close-game-modal="1" aria-label="Fechar modal">&times;</button>
         </header>
@@ -934,8 +929,13 @@ function renderActiveModal(modalLayer, run) {
   `;
 
   const bodyEl = modalLayer.querySelector('.game-modal-body');
-  if (isCrew) {
+  if (modalKind === 'crew') {
     renderCrewView(bodyEl, run, appState, {
+      onSave: () => saveRun(run),
+      onRefresh: () => render()
+    });
+  } else if (modalKind === 'wanted') {
+    renderWantedView(bodyEl, run, appState, {
       onSave: () => saveRun(run),
       onRefresh: () => render()
     });
@@ -972,14 +972,6 @@ function renderActiveModal(modalLayer, run) {
     btn.addEventListener('click', () => {
       playClick();
       appState.activeModal = null;
-      render();
-    });
-  });
-
-  modalLayer.querySelectorAll('[data-switch-modal]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      playClick();
-      appState.activeModal = btn.dataset.switchModal;
       render();
     });
   });
@@ -1025,7 +1017,7 @@ function render() {
       onEnterNode: (nodeId) => enterMapNode(nodeId),
       onOpenCrew: () => {
         playClick();
-        appState.crewTab = 'roster';
+        if (appState.crewTab !== 'ship') appState.crewTab = 'combat';
         appState.activeModal = 'crew';
         render();
       },
@@ -1036,8 +1028,7 @@ function render() {
       },
       onOpenWanted: () => {
         playClick();
-        appState.crewTab = 'wanted';
-        appState.activeModal = 'crew';
+        appState.activeModal = 'wanted';
         render();
       },
       onQuickUseItem: (itemId) => {
