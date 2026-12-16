@@ -131,7 +131,7 @@ export function renderRecruitView(container, run, node, actions) {
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
   const replaceTpl = pendingReplaceId ? CREW_POOL[pendingReplaceId] : null;
   const replaceModalHtml = replaceTpl ? `
-    <div class="recruit-replace-box pixel-panel">
+    <div class="recruit-replace-panel pixel-panel">
       <div class="recruit-replace-head">
         <strong>Navio lotado (${totalCrew}/${shipCap}): quem sai para dar vaga a ${esc(replaceTpl.shortName)}?</strong>
         <button type="button" class="btn btn-xs btn-secondary" data-cancel-replace="1">Cancelar</button>
@@ -140,10 +140,12 @@ export function renderRecruitView(container, run, node, actions) {
         ${allCrew.map((m) => {
           const mt = CREW_POOL[m.charId];
           return `
-            <button type="button" class="recruit-replace-tile" data-replace-uid="${esc(m.uid)}">
+            <button type="button" class="recruit-replace-btn" data-replace-uid="${esc(m.uid)}">
               <img class="crew-strip-img" ${getPortraitAttrs(mt?.images?.thumb, mt?.shortName || m.charId, mt?.type)} alt="${esc(mt?.shortName || m.charId)}" />
-              <span>${esc(mt?.shortName || m.charId)}</span>
-              <small>Nv.${m.level} · ${esc(mt?.role || '')}</small>
+              <span class="recruit-replace-meta">
+                <strong>${esc(mt?.shortName || m.charId)}</strong>
+                <small>Nv.${m.level} · ${esc(mt?.role || '')}</small>
+              </span>
             </button>
           `;
         }).join('')}

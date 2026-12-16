@@ -5906,46 +5906,82 @@ button {
 }
 
 .recruit-replace-panel {
-  margin-bottom: 12px;
-  padding: 10px;
+  padding: 14px 16px;
+  border-color: rgba(245, 196, 81, 0.45);
+  background: rgba(11, 22, 39, 0.92);
 }
 
 .recruit-replace-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.recruit-replace-head strong {
+  color: #ffe285;
+  font-size: 0.92rem;
 }
 
 .recruit-replace-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+  gap: 8px;
 }
 
 .recruit-replace-btn {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 6px 8px;
+  gap: 10px;
+  padding: 8px 10px;
   border-radius: 8px;
-  border: 1px solid #7f1d1d;
-  background: rgba(69, 18, 26, 0.65);
-  color: #f8fafc;
+  border: 1.5px solid #355785;
+  background: #102036;
+  color: #f4f8ff;
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
+  transition: transform 0.1s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .recruit-replace-btn:hover {
   border-color: #f87171;
-  background: rgba(127, 29, 29, 0.75);
+  background: rgba(127, 29, 29, 0.45);
+  transform: translateY(-1px);
 }
 
-.recruit-replace-btn span {
+.recruit-replace-btn .crew-strip-img {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.recruit-replace-meta {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recruit-replace-meta strong {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recruit-replace-meta small {
   font-size: 0.72rem;
+  color: #b7c9e6;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 @media (max-width: 640px) {
