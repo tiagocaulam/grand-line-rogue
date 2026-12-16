@@ -93,6 +93,7 @@ export function computeCrewPhotoLayout(allCrew) {
   const total = list.length;
   if (total === 0) return [];
 
+  const crowdFactor = total <= 3 ? 0.94 : total <= 5 ? 0.86 : total <= 8 ? 0.78 : 0.72;
   const captain = list[0];
   const capH = getCharHeightScale(captain?.charId);
   const placements = [
@@ -100,10 +101,10 @@ export function computeCrewPhotoLayout(allCrew) {
       m: captain,
       index: 0,
       x: 50,
-      bottomPct: 4,
-      perspScale: 1.00,
+      bottomPct: 3,
+      perspScale: 0.96,
       heightScale: capH,
-      finalScale: Number((1.00 * capH).toFixed(3)),
+      finalScale: Number(Math.min(1.06, 0.96 * crowdFactor * capH).toFixed(3)),
       z: 50,
       isCap: true,
       isBack: false
@@ -119,21 +120,21 @@ export function computeCrewPhotoLayout(allCrew) {
 
   const frontSlotsCount = total >= 6 ? 4 : Math.min(2, others.length);
   const frontPresets = [
-    { x: 31, bottomPct: 6, perspScale: 0.95, z: 40 },
-    { x: 69, bottomPct: 6, perspScale: 0.95, z: 40 },
-    { x: 15, bottomPct: 9, perspScale: 0.91, z: 34 },
-    { x: 85, bottomPct: 9, perspScale: 0.91, z: 34 }
+    { x: 27, bottomPct: 5, perspScale: 0.91, z: 40 },
+    { x: 73, bottomPct: 5, perspScale: 0.91, z: 40 },
+    { x: 10, bottomPct: 7, perspScale: 0.87, z: 34 },
+    { x: 90, bottomPct: 7, perspScale: 0.87, z: 34 }
   ];
   const backPresets = [
-    { x: 40, bottomPct: 16, perspScale: 0.85, z: 22 },
-    { x: 60, bottomPct: 16, perspScale: 0.85, z: 22 },
-    { x: 22, bottomPct: 16, perspScale: 0.85, z: 22 },
-    { x: 78, bottomPct: 16, perspScale: 0.85, z: 22 },
-    { x: 50, bottomPct: 20, perspScale: 0.81, z: 16 },
-    { x: 31, bottomPct: 20, perspScale: 0.81, z: 16 },
-    { x: 69, bottomPct: 20, perspScale: 0.81, z: 16 },
-    { x: 12, bottomPct: 20, perspScale: 0.81, z: 16 },
-    { x: 88, bottomPct: 20, perspScale: 0.81, z: 16 }
+    { x: 38, bottomPct: 22, perspScale: 0.82, z: 22 },
+    { x: 62, bottomPct: 22, perspScale: 0.82, z: 22 },
+    { x: 18, bottomPct: 22, perspScale: 0.82, z: 22 },
+    { x: 82, bottomPct: 22, perspScale: 0.82, z: 22 },
+    { x: 50, bottomPct: 34, perspScale: 0.77, z: 16 },
+    { x: 27, bottomPct: 34, perspScale: 0.77, z: 16 },
+    { x: 73, bottomPct: 34, perspScale: 0.77, z: 16 },
+    { x: 10, bottomPct: 34, perspScale: 0.77, z: 16 },
+    { x: 90, bottomPct: 34, perspScale: 0.77, z: 16 }
   ];
 
   others.forEach((item, idx) => {
@@ -146,7 +147,7 @@ export function computeCrewPhotoLayout(allCrew) {
         bottomPct: p.bottomPct,
         perspScale: p.perspScale,
         heightScale: item.h,
-        finalScale: Number((p.perspScale * item.h).toFixed(3)),
+        finalScale: Number(Math.min(1.06, p.perspScale * crowdFactor * item.h).toFixed(3)),
         z: p.z,
         isCap: false,
         isBack: false
@@ -154,9 +155,9 @@ export function computeCrewPhotoLayout(allCrew) {
     } else {
       const bIdx = idx - frontSlotsCount;
       const p = backPresets[bIdx] || {
-        x: 16 + ((bIdx * 17) % 68),
-        bottomPct: 20,
-        perspScale: 0.81,
+        x: 12 + ((bIdx * 19) % 76),
+        bottomPct: 36,
+        perspScale: 0.75,
         z: 14
       };
       placements.push({
@@ -166,7 +167,7 @@ export function computeCrewPhotoLayout(allCrew) {
         bottomPct: p.bottomPct,
         perspScale: p.perspScale,
         heightScale: item.h,
-        finalScale: Number((p.perspScale * item.h).toFixed(3)),
+        finalScale: Number(Math.min(1.06, p.perspScale * crowdFactor * item.h).toFixed(3)),
         z: p.z,
         isCap: false,
         isBack: true

@@ -1064,6 +1064,7 @@ export const PNG_SPRITE_MAP = {
   kizaru_ally: 'kizaru_ally',
   akainu_ally: 'akainu_ally',
   kaido_ally: 'kaido_ally',
+  kaido: 'kaido_ally',
   yamato_ally: 'yamato_ally',
   // Named Story Bosses & Elites
   don_krieg: 'don_krieg',

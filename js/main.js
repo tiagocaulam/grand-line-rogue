@@ -62,6 +62,19 @@ import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.j
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
 
 const appRoot = document.getElementById('app');
+let lastRenderedScreen = null;
+
+function resetViewportScroll() {
+  if (typeof window === 'undefined') return;
+  window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+  requestAnimationFrame(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  });
+}
 
 const appState = {
   run: null,
@@ -980,12 +993,17 @@ function renderActiveModal(modalLayer, run) {
 function render() {
   cleanupBattleController();
 
+  const effectiveScreen = !appState.run || appState.screen === 'home' ? 'home' : appState.screen;
+  const screenChanged = effectiveScreen !== lastRenderedScreen;
+  lastRenderedScreen = effectiveScreen;
+
   if (!appState.run || appState.screen === 'home') {
     appState.activeModal = null;
     appRoot.innerHTML = `<main class="app-main"></main>`;
     const mainEl = appRoot.querySelector('.app-main');
     renderHomeView(mainEl);
     bindTopBarEvents();
+    if (screenChanged) resetViewportScroll();
     return;
   }
 
@@ -1001,6 +1019,7 @@ function render() {
     <div id="detail-modal-layer"></div>
   `;
   bindTopBarEvents();
+  if (screenChanged) resetViewportScroll();
 
   const mainEl = appRoot.querySelector('.app-main');
   const modalLayer = appRoot.querySelector('#game-modal-layer');

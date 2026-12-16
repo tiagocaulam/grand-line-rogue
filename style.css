@@ -5203,10 +5203,10 @@ button {
 }
 
 .crew-group-stage {
-  --group-base-h: 196px;
+  --group-base-h: 170px;
   width: 100%;
-  min-height: 298px;
-  padding: 16px 12px 10px;
+  min-height: 292px;
+  padding: 14px 10px 10px;
   background-size: cover;
   background-position: center bottom;
   border-color: var(--border-gold);
@@ -5234,7 +5234,7 @@ button {
 .group-stage-row {
   position: relative;
   width: 100%;
-  height: 254px;
+  height: 248px;
   margin-top: 14px;
 }
 
@@ -5370,12 +5370,17 @@ button {
   }
 
   .crew-group-stage {
-    --group-base-h: 136px;
-    min-height: 214px;
+    --group-base-h: 98px;
+    min-height: 206px;
+    padding: 12px 6px 8px;
   }
 
   .group-stage-row {
     height: 184px;
+  }
+
+  .group-stage-sprite {
+    max-width: calc(var(--group-base-h) * var(--slot-scale, 1) * 1.32);
   }
 
   .crew-battle-grid {
@@ -5393,6 +5398,17 @@ button {
 
   .sell-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 420px) {
+  .crew-group-stage {
+    --group-base-h: 84px;
+    min-height: 188px;
+  }
+
+  .group-stage-row {
+    height: 168px;
   }
 }
 
@@ -6922,6 +6938,58 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 .ship-tier-3 .ship-prow-figurehead { right: -5px; bottom: 15px; }
 .ship-tier-4 .ship-prow-figurehead { right: -4px; bottom: 17px; }
 .ship-tier-5 .ship-prow-figurehead { right: -4px; bottom: 19px; }
+
+.ship-deck-heads {
+  position: absolute;
+  left: 50%;
+  bottom: 26%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  flex-wrap: nowrap;
+  gap: 2px;
+  max-width: 82%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.ship-tier-0 .ship-deck-heads { bottom: 34%; }
+.ship-tier-1 .ship-deck-heads { bottom: 25%; }
+.ship-tier-2 .ship-deck-heads { bottom: 26%; }
+.ship-tier-3 .ship-deck-heads { bottom: 26%; }
+.ship-tier-4 .ship-deck-heads { bottom: 27%; }
+.ship-tier-5 .ship-deck-heads { bottom: 28%; }
+
+.ship-deck-head {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1.5px solid #ffd34e;
+  background: #0a192f;
+  overflow: hidden;
+  box-shadow: 0 2px 3px rgba(0, 0, 0, 0.75);
+}
+
+.ship-deck-heads.is-crowded .ship-deck-head {
+  width: 14px;
+  height: 14px;
+  margin-left: -3px;
+}
+
+.ship-deck-heads.is-crowded .ship-deck-head:first-child {
+  margin-left: 0;
+}
+
+.ship-deck-head img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  image-rendering: pixelated;
+  display: block;
+}
 
 .shipyard-actions-row {
   display: flex;

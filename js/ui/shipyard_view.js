@@ -42,6 +42,19 @@ export function renderShipyardPanel(run, options = {}) {
     : `assets/pixel/ship_tier_${curSpec.hullTier}.png`;
   const lastReport = ship.lastAttackReport || null;
 
+  const seenCrewUids = new Set();
+  const deckCrew = [...(run.crew || []), ...(run.bench || [])].filter((m) => {
+    const key = m && (m.uid || m.charId || m.id);
+    if (!key || seenCrewUids.has(key)) return false;
+    seenCrewUids.add(key);
+    return Boolean(m.thumb || m.image);
+  });
+  const deckHeadsHtml = deckCrew.length > 0
+    ? `<div class="ship-deck-heads ${deckCrew.length > 6 ? 'is-crowded' : ''}" aria-hidden="true">${deckCrew
+      .map((m) => `<span class="ship-deck-head" title="${esc(m.shortName || m.name || '')}"><img src="${esc(m.thumb || m.image || '')}" alt="" loading="lazy" /></span>`)
+      .join('')}</div>`
+    : '';
+
   const newStationsHtml = nextSpec
     ? nextSpec.stations
       .filter((id) => !curSpec.stations.includes(id))
@@ -78,6 +91,7 @@ export function renderShipyardPanel(run, options = {}) {
           <div class="shipyard-ocean-stage is-large">
             <div class="ship-wave ship-wave-back" aria-hidden="true"></div>
             <div class="ship-float-wrap ship-tier-${curSpec.hullTier}">
+              ${deckHeadsHtml}
               <img
                 class="ship-preview-img"
                 src="${shipImgSrc}"
