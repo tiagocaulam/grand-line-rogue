@@ -320,6 +320,8 @@ export function renderBattleView(container, run, node, battle, actions) {
 
   const stageWrap = container.querySelector('[data-role="stage-wrap"]');
   const vfxLayer = container.querySelector('[data-role="vfx-layer"]');
+  const hudDock = container.querySelector('[data-role="hud-dock"]');
+  const promptStrip = container.querySelector('[data-role="prompt-strip"]');
   const feedLine = container.querySelector('[data-role="feed-line"]');
   const basicAttackBtn = container.querySelector('[data-basic-attack="1"]');
   const resultSlot = container.querySelector('[data-role="result-slot"]');
@@ -611,6 +613,8 @@ export function renderBattleView(container, run, node, battle, actions) {
   }
 
   function showBattleOutcome() {
+    if (hudDock) hudDock.classList.add('is-hidden');
+    if (promptStrip) promptStrip.classList.add('is-hidden');
     const result = finalizeBattleToRun(run, battle);
     const isVictory = Boolean(result?.victory);
 
