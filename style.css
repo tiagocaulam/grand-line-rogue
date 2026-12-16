@@ -7196,17 +7196,74 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0 4px;
+  padding: 0 6px;
+  position: relative;
+}
+
+.battle-hud-divider::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, transparent, rgba(229, 179, 66, 0.55), transparent);
+}
+
+.battle-hud-divider span {
+  position: relative;
+  padding: 3px 5px;
+  background: #1b120b;
+  border: 1.5px solid #8b5a2b;
+  border-radius: 3px;
   font-family: var(--font-pixel);
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   font-weight: 900;
   color: #f5c542;
   text-shadow: 0 2px 0 #000;
 }
 
 .battle-hud-side {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 3px;
+}
+
+.battle-hud-side.is-allies {
+  background: rgba(14, 38, 68, 0.42);
+  border-left: 3px solid #38bdf8;
+}
+
+.battle-hud-side.is-enemies {
+  background: rgba(68, 16, 22, 0.42);
+  border-right: 3px solid #ef4444;
+}
+
+.battle-hud-side-label {
+  font-family: var(--font-pixel);
+  font-size: 0.58rem;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+.battle-hud-side-label.is-ally {
+  color: #7dd3fc;
+  text-align: left;
+}
+
+.battle-hud-side-label.is-enemy {
+  color: #fca5a5;
+  text-align: right;
+}
+
+.battle-hud-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
   gap: 6px;
 }
 
@@ -7385,12 +7442,31 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   line-height: 1.25;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 720px) {
   .battle-hud-dock {
-    grid-template-columns: 1fr;
+    gap: 5px;
+    padding: 6px;
   }
   .battle-hud-divider {
-    display: none;
+    padding: 0 2px;
+  }
+  .battle-hud-divider span {
+    font-size: 0.55rem;
+    padding: 2px 3px;
+  }
+  .battle-hud-side {
+    padding: 3px 4px;
+  }
+  .battle-hud-list {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .battle-hud-portrait-box {
+    width: 32px;
+    height: 32px;
+  }
+  .battle-hud-hp-val {
+    font-size: 0.56rem;
   }
 }
 

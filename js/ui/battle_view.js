@@ -299,11 +299,13 @@ export function renderBattleView(container, run, node, battle, actions) {
 
       <div class="battle-hud-dock pixel-panel" data-role="hud-dock">
         <div class="battle-hud-side is-allies">
-          ${alliesHudHtml}
+          <div class="battle-hud-side-label is-ally">SEU BANDO</div>
+          <div class="battle-hud-list">${alliesHudHtml}</div>
         </div>
-        <div class="battle-hud-divider" aria-hidden="true">VS</div>
+        <div class="battle-hud-divider" aria-hidden="true"><span>VS</span></div>
         <div class="battle-hud-side is-enemies">
-          ${enemiesHudHtml}
+          <div class="battle-hud-side-label is-enemy">INIMIGOS</div>
+          <div class="battle-hud-list">${enemiesHudHtml}</div>
         </div>
       </div>
 
