@@ -8,6 +8,16 @@ export function optcPaths(id) {
   };
 }
 
+export const SHIP_STATION_SCENES = {
+  deck: 'assets/pixel/station_deck.jpg',
+  kitchen: 'assets/pixel/station_kitchen.jpg',
+  crow_nest: 'assets/pixel/station_crow_nest.jpg',
+  infirmary: 'assets/pixel/station_infirmary.jpg',
+  helm: 'assets/pixel/station_helm.jpg',
+  dojo_deck: 'assets/pixel/station_dojo_deck.jpg',
+  armory: 'assets/pixel/station_armory.jpg'
+};
+
 export const PIXEL_MAPS = {
   oceanBg: 'assets/pixel/ocean_sky_bg.png',
   shipDeckBg: 'assets/pixel/ship_deck_bg.jpg',
@@ -27,11 +37,11 @@ export const PIXEL_MAPS = {
   enies_lobby: 'assets/pixel/map_enies_lobby.png',
   thriller_bark: 'assets/pixel/map_thriller_bark.png',
   sabaody: 'assets/pixel/map_sabaody.svg',
-  amazon_lily: 'assets/pixel/map_amazon_lily.svg',
-  impel_down: 'assets/pixel/map_impel_down.svg',
-  marineford: 'assets/pixel/map_marineford.svg',
+  amazon_lily: 'assets/pixel/map_amazon_lily.jpg',
+  impel_down: 'assets/pixel/map_impel_down.jpg',
+  marineford: 'assets/pixel/map_marineford.jpg',
   fishman_island: 'assets/pixel/map_fishman_island.svg',
-  punk_hazard: 'assets/pixel/map_punk_hazard.svg',
+  punk_hazard: 'assets/pixel/map_punk_hazard.jpg',
   dressrosa: 'assets/pixel/map_dressrosa.svg',
   zou: 'assets/pixel/map_zou.svg',
   whole_cake: 'assets/pixel/map_whole_cake.svg',

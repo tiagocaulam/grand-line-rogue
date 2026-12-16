@@ -3,6 +3,7 @@ import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_STATIONS } from '../data/ships.js';
+import { SHIP_STATION_SCENES } from '../data/assets.js';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,
@@ -47,7 +48,6 @@ import {
   renderWantedPosterHtml,
   showToast
 } from './helpers.js';
-import { stationSceneSvg } from './icons.js';
 import { getUnitBattleSpriteUrl } from './sprite_trim.js';
 
 function getHpClass(ratio) {
@@ -385,7 +385,7 @@ export function renderCrewView(container, run, state, actions) {
             <span class="ship-station-bonus-pill ${stationEffClass}">${esc(stationEffectText)}</span>
           </div>
           <div class="ship-scene-frame">
-            ${stationSceneSvg(activeStation)}
+            <img class="station-scene-img" src="${esc(SHIP_STATION_SCENES[activeStation] || SHIP_STATION_SCENES.deck)}" alt="" />
             <div class="station-scene-actors">
               ${actorsHtml || `<span class="station-empty-note">${curStationObj ? `Ideal: ${(curStationObj.preferredRoles || []).join('/')}` : 'Convés livre'}</span>`}
             </div>

@@ -8042,6 +8042,15 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   image-rendering: pixelated;
 }
 
+.station-scene-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center bottom;
+  image-rendering: pixelated;
+}
+
 .station-scene-actors {
   position: absolute;
   inset: 0;
