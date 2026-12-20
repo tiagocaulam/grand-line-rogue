@@ -62,6 +62,20 @@ export function getDmgKindLabel(kind) {
   return DMG_KIND_LABELS[kind] || 'Impacto';
 }
 
+export function getMovePowerValue(move, fallbackPower = 1.0) {
+  return Math.round((move?.power || fallbackPower) * 60);
+}
+
+export function formatMovePower(move, atk = null, fallbackPower = 1.0) {
+  const mult = move?.power || fallbackPower;
+  const pwr = Math.round(mult * 60);
+  if (typeof atk === 'number' && atk > 0) {
+    const label = move?.dmgKind === 'heal' ? 'Cura' : 'Dano';
+    return `Poder ${pwr} · ${label} ~${Math.round(atk * mult)}`;
+  }
+  return `Poder ${pwr}`;
+}
+
 export function getPortraitAttrs(src, label, type) {
   const fallback = createFallbackAvatar(label, type);
   const safeSrc = src || fallback;

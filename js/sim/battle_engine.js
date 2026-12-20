@@ -146,32 +146,33 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
   };
 }
 
-function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false) {
+function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false, isMayhem = false) {
   if (typeof opts.enemyLevel === 'number') {
     return Math.max(1, Math.round(opts.enemyLevel));
   }
   const island = ISLAND_LIST[clamp(islandIndex, 0, ISLAND_LIST.length - 1)];
   const [minLvl, maxLvl] = island?.levelRange || [1, 4];
   const tier = opts.tier || tpl.tier || 'common';
+  const mayhemBonus = isMayhem ? (tpl.isBoss ? (islandIndex <= 0 ? 1 : 2) : (islandIndex >= 8 ? 2 : islandIndex >= 1 ? 1 : 0)) : 0;
   if (islandIndex <= 0) {
-    if (tpl.isBoss) return maxLvl;
-    if (hasBossInEncounter) return minLvl;
-    if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1);
-    return minLvl;
+    if (tpl.isBoss) return maxLvl + 1 + mayhemBonus;
+    if (hasBossInEncounter) return minLvl + mayhemBonus;
+    if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1) + mayhemBonus;
+    return minLvl + mayhemBonus;
   }
-  if (tpl.isBoss) return maxLvl + 1;
-  if (hasBossInEncounter) return minLvl;
-  if (tier === 'elite' || tpl.isElite) return maxLvl;
-  return islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1);
+  if (tpl.isBoss) return maxLvl + 2 + (islandIndex >= 10 ? 1 : 0) + mayhemBonus;
+  if (hasBossInEncounter) return minLvl + mayhemBonus;
+  if (tier === 'elite' || tpl.isElite) return maxLvl + mayhemBonus;
+  return (islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1)) + mayhemBonus;
 }
 
-function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = false) {
+function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = false, isMayhem = false) {
   const enemyId = typeof spec === 'string' ? spec : spec.id;
   const tpl = ENEMY_POOL[enemyId];
   if (!tpl) {
     throw new Error(`Inimigo desconhecido: ${enemyId}`);
   }
-  const level = typeof spec === 'object' && spec.level ? spec.level : resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter);
+  const level = typeof spec === 'object' && spec.level ? spec.level : resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter, isMayhem);
   const fruitId = (typeof spec === 'object' && spec.fruitId !== undefined) ? spec.fruitId : (tpl.nativeFruitId || null);
   const equipId = (typeof spec === 'object' && spec.equipId) ? spec.equipId : null;
 
@@ -203,11 +204,15 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
 
   const hakiAtkBonus = (hasArmamentHaki ? (islandScale >= 15 ? 0.16 : 0.08) : 0) + (tpl.isBoss && islandScale >= 15 ? 0.08 : 0);
   const hakiDefBonus = hasArmamentHaki ? (islandScale >= 15 ? 0.10 : 0.06) : 0;
-  const hakiCritBonus = hasObservationHaki ? 0.09 : 0;
-  const hakiEvasionBonus = hasObservationHaki ? 0.09 : 0;
+  const hakiCritBonus = hasObservationHaki ? 0.05 : 0;
+  const hakiEvasionBonus = hasObservationHaki ? 0.04 : 0;
 
-  const enemyAtkMult = (islandScale === 0 ? 0.84 : islandScale === 1 ? 0.86 : islandScale === 2 ? 0.88 : islandScale === 3 ? 0.90 : islandScale === 4 ? 0.93 : (1.00 + islandScale * 0.016)) * (1 + hakiAtkBonus);
-  const enemyHpMult = tpl.isBoss ? (islandScale <= 1 ? 1.00 : islandScale <= 4 ? 1.08 : islandScale >= 15 ? 1.62 : 1.38) : tpl.isElite ? (islandScale <= 4 ? 1.02 : 1.12) : (islandScale >= 10 ? 1.06 : 1.00);
+  const bossAtkBonus = tpl.isBoss ? (islandScale <= 2 ? 1.07 : islandScale <= 7 ? 1.10 : 1.14) : 1.0;
+  const mayhemAtkMult = isMayhem ? (islandScale === 0 ? 1.01 : 1.03 + Math.min(0.12, islandScale * 0.007)) : 1.0;
+  const mayhemHpMult = isMayhem ? (islandScale === 0 ? 1.02 : 1.05 + Math.min(0.18, islandScale * 0.010)) : 1.0;
+
+  const enemyAtkMult = (islandScale === 0 ? 0.68 : islandScale === 1 ? 0.70 : islandScale === 2 ? 0.72 : islandScale === 3 ? 0.74 : islandScale === 4 ? 0.76 : (0.83 + islandScale * 0.011)) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus);
+  const enemyHpMult = (tpl.isBoss ? (islandScale <= 1 ? 1.02 : islandScale <= 4 ? 1.08 : islandScale >= 15 ? 1.66 : 1.40) : tpl.isElite ? (islandScale <= 4 ? 0.96 : 1.06) : (islandScale >= 10 ? 1.04 : 1.00)) * mayhemHpMult;
   const maxHp = Math.round(stats.maxHp * enemyHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
   const startWill = tpl.isBoss ? (islandScale <= 1 ? 25 : 32) : tpl.isElite ? 20 : 12;
@@ -231,8 +236,8 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     def: Math.round(stats.def * (1 + hakiDefBonus)),
     spd: stats.spd,
     wil: stats.wil,
-    critChance: Math.min(0.75, stats.critChance + hakiCritBonus),
-    evasion: Math.min(0.65, stats.evasion + hakiEvasionBonus),
+    critChance: Math.min(0.40, stats.critChance + hakiCritBonus),
+    evasion: Math.min(0.28, stats.evasion + hakiEvasionBonus),
     will: startWill,
     fruitId,
     equipId,
@@ -388,7 +393,7 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
   }
 
   // Esquiva normal (inclui bônus temporário de Bomba de Fumaça)
-  const totalEvasion = Math.min(0.75, (target.evasion || 0) + (target.tempEvasionBonus || 0));
+  const totalEvasion = Math.min(0.40, (target.evasion || 0) + (target.tempEvasionBonus || 0));
   if (!isSplash && rng() < totalEvasion) {
     battle.log.push(`${target.shortName} desviou do ataque de ${actor.shortName}!`);
     return {
@@ -589,7 +594,7 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     const id = typeof spec === 'string' ? spec : spec.id;
     return Boolean(ENEMY_POOL[id]?.isBoss);
   });
-  const rawEnemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter));
+  const rawEnemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter, isMayhem));
   const enemies = arrangeEnemyFormation(rawEnemies).map((unit, idx) => {
     unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
     unit.slotIndex = idx;

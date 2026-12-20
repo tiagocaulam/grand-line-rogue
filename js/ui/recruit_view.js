@@ -13,6 +13,7 @@ import {
   esc,
   getTypeMeta,
   getDmgKindLabel,
+  getMovePowerValue,
   getPortraitAttrs,
   iconSvg,
   roleIconHtml
@@ -104,7 +105,7 @@ export function renderRecruitView(container, run, node, actions) {
         <div class="recruit-move-box">
           <div class="recruit-move-head">
             <span class="recruit-move-label">Especial</span>
-            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · ${Math.round((special.power || 1.5) * 100)}%</span>
+            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · Poder ${getMovePowerValue(special, 1.5)}</span>
           </div>
           <div class="recruit-move-name">${esc(special.name)}</div>
           <div class="recruit-move-sub">

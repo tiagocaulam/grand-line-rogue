@@ -26,6 +26,7 @@ import {
   getPortraitAttrs,
   getFruitImageAttrs,
   getDmgKindLabel,
+  getMovePowerValue,
   ensureShopStock,
   pickEventForNode,
   checkEventRequirement,
@@ -48,11 +49,11 @@ const STATUS_PT = {
 
 function buildMoveDiffPills(currentMove, nextMove) {
   const pills = [];
-  const curPwr = Math.round((currentMove.power || 1.5) * 100);
-  const nextPwr = Math.round((nextMove.power || 1.5) * 100);
+  const curPwr = getMovePowerValue(currentMove, 1.5);
+  const nextPwr = getMovePowerValue(nextMove, 1.5);
   const pwrDiff = nextPwr - curPwr;
   if (pwrDiff > 0) {
-    pills.push(`+${pwrDiff}% Poder (${curPwr}% -> ${nextPwr}%)`);
+    pills.push(`+${pwrDiff} Poder (${curPwr} -> ${nextPwr})`);
   } else if (pwrDiff < 0 && nextMove.target === 'all' && currentMove.target !== 'all') {
     pills.push(`Vira Ataque em Área (acerta todos!)`);
   }
@@ -968,7 +969,7 @@ export function renderTreasureView(container, run, node, state, actions) {
     <div class="decision-screen treasure-screen">
       <header class="decision-header">
         <h1 class="pixel-yellow-title">Baú de Tesouro!</h1>
-        <p class="treasure-sub">${esc(island.name)} — escolha 1 recompensa</p>
+        <p class="treasure-sub">${esc(island.name)} - escolha 1 recompensa</p>
       </header>
 
       <div class="island-bonus-grid">

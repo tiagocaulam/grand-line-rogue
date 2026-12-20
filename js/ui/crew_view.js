@@ -41,6 +41,8 @@ import {
   getPortraitAttrs,
   getFruitImageAttrs,
   getDmgKindLabel,
+  getMovePowerValue,
+  formatMovePower,
   iconSvg,
   itemIconHtml,
   figureheadSvg,
@@ -1136,7 +1138,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
           <div class="crew-move-box is-basic">
             <div class="crew-special-head">
               <span>1. Básico (${esc(getDmgKindLabel(basicMove.dmgKind))})</span>
-              <span>Poder ${Math.round((basicMove.power || 1.0) * 100)}%</span>
+              <span>${formatMovePower(basicMove, stats.atk, 1.0)}</span>
             </div>
             <div class="crew-special-name">${esc(basicMove.name)}</div>
           </div>
@@ -1145,7 +1147,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
             <div class="crew-move-box is-fruit">
               <div class="crew-special-head">
                 <span>2. Fruta (${esc(getDmgKindLabel(fruitMove.dmgKind))}${fruitTargetLabel}${fruitReachLabel})</span>
-                <span>Poder ${Math.round((fruitMove.power || 0.72) * 100)}%</span>
+                <span>${formatMovePower(fruitMove, stats.atk, 0.72)}</span>
               </div>
               <div class="crew-special-name">${esc(fruitMove.name)}${fruitMove.status ? ` · Efeito: ${esc(fruitMove.status.id)}` : ''}</div>
             </div>
@@ -1154,7 +1156,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
           <div class="crew-move-box is-special">
             <div class="crew-special-head">
               <span>${fruitMove ? '3.' : '2.'} Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))}${activeSpecial.aoe ? ', Área' : activeSpecial.target === 'two_allies' ? ', 2 aliados' : ''})</span>
-              <span>Poder ${Math.round((activeSpecial.power || 1.5) * 100)}%</span>
+              <span>${formatMovePower(activeSpecial, stats.atk, 1.5)}</span>
             </div>
             <div class="crew-special-name">${esc(activeSpecial.name)}</div>
           </div>
@@ -1465,9 +1467,9 @@ export function renderBagDetailModal(container, run, state, actions) {
           canUse = false;
           actionLabel = 'Técnica no máximo';
         } else {
-          const curPwr = Math.round((up.currentMove.power || 1.5) * 100);
-          const nextPwr = Math.round((up.nextMove.power || 1.5) * 100);
-          previewText = `${targetTpl?.shortName || targetMember.charId} evolui: ${up.currentMove.name} (${curPwr}%) -> ${up.nextMove.name} (${nextPwr}%)${up.nextMove.target === 'all' ? ' [Em Área]' : ''}.`;
+          const curPwr = getMovePowerValue(up.currentMove, 1.5);
+          const nextPwr = getMovePowerValue(up.nextMove, 1.5);
+          previewText = `${targetTpl?.shortName || targetMember.charId} evolui: ${up.currentMove.name} (Poder ${curPwr}) -> ${up.nextMove.name} (Poder ${nextPwr})${up.nextMove.target === 'all' ? ' [Em Área]' : ''}.`;
           canUse = true;
           actionLabel = `Evoluir técnica de ${targetTpl?.shortName || targetMember.charId}`;
         }

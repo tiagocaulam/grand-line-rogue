@@ -82,20 +82,71 @@ function getBattleTitle(battle) {
   return `${lead.name} quer batalhar!`;
 }
 
+const CHAR_BATTLE_SCALE = {
+  // Small
+  chopper: 0.72,
+  mansherry: 0.68,
+  gaimon: 0.84,
+  kaya: 0.92,
+  nami: 0.96,
+  vivi: 0.96,
+  perona_ally: 0.92,
+  perona_enemy: 0.92,
+  // Tall / Muscular / Admirals
+  franky: 1.15,
+  brook: 1.14,
+  jinbe: 1.18,
+  doflamingo: 1.16,
+  aokiji_ally: 1.14,
+  akainu_ally: 1.14,
+  kizaru_ally: 1.14,
+  fujitora: 1.16,
+  enel_ally: 1.12,
+  enel: 1.12,
+  crocodile_ally: 1.12,
+  crocodile: 1.12,
+  katakuri: 1.22,
+  oden: 1.16,
+  zeff: 1.28,
+  arlong_ally: 1.14,
+  arlong: 1.14,
+  // Giants / Yonko / Huge Warlords
+  whitebeard: 1.30,
+  kaido_ally: 1.32,
+  kaido: 1.32,
+  big_mom: 1.30,
+  kuma: 1.28,
+  moria_ally: 1.26,
+  gecko_moria: 1.26,
+  oars: 1.38,
+  dorry_enemy: 1.36,
+  blackbeard: 1.20
+};
+
+function clampScale(val) {
+  return Math.max(0.64, Math.min(1.42, val));
+}
+
 function getUnitBattleScale(unit) {
   if (typeof unit?.battleScale === 'number' && unit.battleScale > 0) {
-    return unit.battleScale;
+    return clampScale(unit.battleScale);
   }
-  if (unit?.charId === 'zeff' || unit?.id === 'zeff') {
-    return 1.38;
-  }
+  const key = unit?.charId || unit?.id;
+  const charScale = key ? CHAR_BATTLE_SCALE[key] : undefined;
+  let scale = typeof charScale === 'number' ? charScale : 1.0;
+
   if (unit?.side === 'enemy') {
-    if (unit.isBoss) return 1.24;
-    if (unit.isElite) return 1.10;
-    if (unit.isGeneric) return 0.86;
-    return 1.04;
+    if (unit.isBoss) {
+      scale = typeof charScale === 'number' ? Math.max(charScale, 1.18) : 1.24;
+    } else if (unit.isElite) {
+      scale = typeof charScale === 'number' ? Math.max(charScale, 1.08) : 1.10;
+    } else if (unit.isGeneric) {
+      scale = typeof charScale === 'number' ? charScale * 0.9 : 0.86;
+    } else if (typeof charScale !== 'number') {
+      scale = 1.04;
+    }
   }
-  return 1.0;
+  return clampScale(scale);
 }
 
 function shouldFlipUnit(unit) {
@@ -474,7 +525,107 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, 290);
   }
 
+  function spawnSkyLightning(targetUid) {
+    const center = getUnitVisualCenter(targetUid);
+    if (!center || !vfxLayer) return;
+
+    const skyFlash = document.createElement('div');
+    skyFlash.className = 'vfx-sky-flash';
+    vfxLayer.appendChild(skyFlash);
+    setTimeout(() => skyFlash.remove(), 260);
+
+    const boltH = Math.max(90, Math.round(center.y));
+    const boltW = 54;
+    const pts = [];
+    const segments = 7;
+    for (let i = 0; i <= segments; i++) {
+      const py = Math.round((i / segments) * boltH);
+      let px = boltW / 2;
+      if (i > 0 && i < segments) {
+        const jitter = (i % 2 === 0 ? -1 : 1) * (10 + Math.random() * 10);
+        px = Math.max(6, Math.min(boltW - 6, Math.round(boltW / 2 + jitter)));
+      }
+      pts.push(`${px},${py}`);
+    }
+    const polyPoints = pts.join(' ');
+
+    const bolt = document.createElement('div');
+    bolt.className = 'vfx-sky-lightning';
+    bolt.style.left = `${center.x - boltW / 2}px`;
+    bolt.style.top = '0px';
+    bolt.style.width = `${boltW}px`;
+    bolt.style.height = `${boltH}px`;
+    bolt.innerHTML = `
+      <svg viewBox="0 0 ${boltW} ${boltH}" width="${boltW}" height="${boltH}" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="${polyPoints}" fill="none" stroke="#ffbe0b" stroke-width="10" stroke-linejoin="miter" opacity="0.55" />
+        <polyline points="${polyPoints}" fill="none" stroke="#ffe64d" stroke-width="5" stroke-linejoin="miter" />
+        <polyline points="${polyPoints}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linejoin="miter" />
+      </svg>
+    `;
+    vfxLayer.appendChild(bolt);
+    setTimeout(() => bolt.remove(), 300);
+
+    const sparks = document.createElement('div');
+    sparks.className = 'vfx-electric-sparks';
+    sparks.style.left = `${center.x}px`;
+    sparks.style.top = `${center.y}px`;
+    sparks.innerHTML = `
+      <span class="spark-ray" style="--ang:0deg"></span>
+      <span class="spark-ray" style="--ang:60deg"></span>
+      <span class="spark-ray" style="--ang:120deg"></span>
+      <span class="spark-ray" style="--ang:180deg"></span>
+      <span class="spark-ray" style="--ang:240deg"></span>
+      <span class="spark-ray" style="--ang:300deg"></span>
+    `;
+    vfxLayer.appendChild(sparks);
+    setTimeout(() => sparks.remove(), 320);
+  }
+
+  function spawnSlashArc(targetUid) {
+    const center = getUnitVisualCenter(targetUid);
+    if (!center || !vfxLayer) return;
+    const arc = document.createElement('div');
+    arc.className = 'vfx-slash-arc';
+    arc.style.left = `${center.x}px`;
+    arc.style.top = `${center.y}px`;
+    arc.style.setProperty('--slash-rot', `${-38 + Math.round((Math.random() - 0.5) * 18)}deg`);
+    arc.innerHTML = `
+      <svg viewBox="0 0 96 96" width="96" height="96" aria-hidden="true">
+        <path d="M12,84 Q42,40 84,12 Q56,48 16,88 Z" fill="#48e5ff" opacity="0.88" />
+        <path d="M18,80 Q44,44 78,16 Q54,48 22,82 Z" fill="#ffffff" />
+      </svg>
+    `;
+    vfxLayer.appendChild(arc);
+    setTimeout(() => arc.remove(), 290);
+  }
+
+  function spawnPunchBurst(targetUid) {
+    const center = getUnitVisualCenter(targetUid);
+    if (!center || !vfxLayer) return;
+    const burst = document.createElement('div');
+    burst.className = 'vfx-punch-burst';
+    burst.style.left = `${center.x}px`;
+    burst.style.top = `${center.y}px`;
+    vfxLayer.appendChild(burst);
+    setTimeout(() => burst.remove(), 280);
+  }
+
+  function triggerScreenShake(durationMs = 180) {
+    if (!stageWrap) return;
+    stageWrap.classList.remove('is-shaking');
+    void stageWrap.offsetWidth;
+    stageWrap.classList.add('is-shaking');
+    setTimeout(() => {
+      if (!destroyed && stageWrap) {
+        stageWrap.classList.remove('is-shaking');
+      }
+    }, durationMs);
+  }
+
   function spawnProjectile(fromUid, toUid, dmgKind, actorType = 'STR', actorRole = '') {
+    if (dmgKind === 'electric') {
+      return;
+    }
     const from = getUnitVisualCenter(fromUid);
     const to = getUnitVisualCenter(toUid);
     if (!from || !to || !vfxLayer) return;
@@ -559,20 +710,33 @@ export function renderBattleView(container, run, node, battle, actions) {
     }
   }
 
-  function triggerHitEffects(actorUid, hit, dmgKind, actorType, actorRole = '') {
+  function triggerHitEffects(actorUid, hit, dmgKind, actorType, actorRole = '', options = {}) {
+    const { isSpecialMove = false, isMultiHit = false } = options;
     const targetRef = cardRefs.get(hit.targetUid);
-    if (actorUid && hit.targetUid && actorUid !== hit.targetUid) {
+
+    if (dmgKind === 'electric' && !hit.healAmount && !(hit.damage === 0 && hit.tags && hit.tags.length > 0 && !hit.dodged && !hit.logiaImmune)) {
+      spawnSkyLightning(hit.targetUid);
+    } else if (actorUid && hit.targetUid && actorUid !== hit.targetUid) {
       spawnProjectile(actorUid, hit.targetUid, dmgKind, actorType, actorRole);
     }
 
-    if (targetRef) {
-      targetRef.cardEl.classList.remove('is-hit');
-      void targetRef.cardEl.offsetWidth;
-      targetRef.cardEl.classList.add('is-hit');
-      setTimeout(() => targetRef.cardEl.classList.remove('is-hit'), 260);
+    if (hit.dodged) {
+      if (targetRef) {
+        targetRef.cardEl.classList.remove('is-dodging');
+        void targetRef.cardEl.offsetWidth;
+        targetRef.cardEl.classList.add('is-dodging');
+        setTimeout(() => targetRef.cardEl.classList.remove('is-dodging'), 300);
+      }
+    } else if (!hit.healAmount && !(hit.damage === 0 && hit.tags && hit.tags.length > 0 && !hit.logiaImmune)) {
+      if (targetRef) {
+        targetRef.cardEl.classList.remove('is-hit');
+        void targetRef.cardEl.offsetWidth;
+        targetRef.cardEl.classList.add('is-hit');
+        setTimeout(() => targetRef.cardEl.classList.remove('is-hit'), 260);
+      }
     }
 
-    const delayShow = actorUid === hit.targetUid ? 20 : 110;
+    const delayShow = (dmgKind === 'electric' || actorUid === hit.targetUid) ? 20 : 110;
     setTimeout(() => {
       if (destroyed) return;
       if (hit.healAmount > 0) {
@@ -594,7 +758,17 @@ export function renderBattleView(container, run, node, battle, actions) {
         return;
       }
 
+      if (dmgKind === 'slash' && isMultiHit) {
+        spawnSlashArc(hit.targetUid);
+      } else if (dmgKind === 'impact' && isMultiHit) {
+        spawnPunchBurst(hit.targetUid);
+      }
       spawnImpactBurst(hit.targetUid, dmgKind);
+
+      if ((hit.crit || isSpecialMove) && hit.damage > 0) {
+        triggerScreenShake(180);
+      }
+
       const dmgText = hit.crit ? `-${hit.damage} CRIT!` : `-${hit.damage}`;
       spawnFloatingText(hit.targetUid, dmgText, hit.crit ? 'crit' : 'damage', -8);
 
@@ -667,7 +841,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     const shipStatusHtml = shipRep
       ? (shipRep.shipBroken
           ? `<div class="ship-breach-alert">
-              <strong>(${shipRep.attacksCount || 1}) ataques — Casco quebrou! (-${shipRep.hullDamage} HP · ${shipRep.hullHp}/${shipRep.hullMaxHp} HP)</strong>
+              <strong>(${shipRep.attacksCount || 1}) ataques - Casco quebrou! (-${shipRep.hullDamage} HP · ${shipRep.hullHp}/${shipRep.hullMaxHp} HP)</strong>
               ${shipRep.losses?.length
                 ? `<ul>${shipRep.losses.map((l) => `<li>${esc(l.text)}</li>`).join('')}</ul>`
                 : ''}
@@ -753,19 +927,26 @@ export function renderBattleView(container, run, node, battle, actions) {
       actionToUse = { type: 'basic', autoSpecial: false };
     }
 
+    let extraDelayMs = 0;
     const step = stepBattle(battle, actionToUse);
     if (step.actor) {
       const isSpecialMove = Boolean(step.actor.specialMove && step.moveName === step.actor.specialMove.name);
+      const hits = step.hits || [];
+      const isMultiHit = hits.length > 1;
+      const hitStepMs = isMultiHit ? Math.max(70, Math.round((SPEED_DELAYS[speed] || 860) * 0.22)) : 0;
+      if (isMultiHit) {
+        extraDelayMs = (hits.length - 1) * hitStepMs;
+      }
 
       if (step.backlineHold) {
         spawnFloatingText(step.actor.uid, 'SEM ALCANCE', 'tag', -10);
       } else if (!step.skipped) {
-        animateActorAttack(step.actor, step.hits?.[0], step.dmgKind, isSpecialMove);
+        animateActorAttack(step.actor, hits[0], step.dmgKind, isSpecialMove);
       }
 
       if (step.dmgKind === 'heal') {
         playHeal();
-      } else if (step.hits.length > 0) {
+      } else if (hits.length > 0) {
         if (isSpecialMove) {
           playSpecial();
         } else {
@@ -781,9 +962,24 @@ export function renderBattleView(container, run, node, battle, actions) {
         }
       }
 
-      for (const hit of step.hits || []) {
-        triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role);
-      }
+      hits.forEach((hit, hitIdx) => {
+        const hitDelay = hitIdx * hitStepMs;
+        if (hitDelay === 0) {
+          triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit });
+        } else {
+          setTimeout(() => {
+            if (destroyed) return;
+            if (step.dmgKind !== 'heal') {
+              if (isSpecialMove) {
+                playSpecial();
+              } else {
+                playHit(step.dmgKind);
+              }
+            }
+            triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit });
+          }, hitDelay);
+        }
+      });
 
       const lastLog = battle.log[battle.log.length - 1] || `${step.actor.shortName} usou ${step.moveName}!`;
       feedLine.textContent = lastLog;
@@ -794,14 +990,14 @@ export function renderBattleView(container, run, node, battle, actions) {
     if (step.battleEnded || battle.status !== 'ongoing') {
       setTimeout(() => {
         if (!destroyed) showBattleOutcome();
-      }, 420);
+      }, 420 + extraDelayMs);
       return;
     }
 
-    scheduleNextTurn();
+    scheduleNextTurn(extraDelayMs);
   }
 
-  function scheduleNextTurn() {
+  function scheduleNextTurn(extraDelayMs = 0) {
     clearTimer();
     if (destroyed || battle.status !== 'ongoing') return;
 
@@ -816,7 +1012,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       return;
     }
 
-    const delay = SPEED_DELAYS[speed] || 860;
+    const delay = (SPEED_DELAYS[speed] || 860) + extraDelayMs;
     timerId = setTimeout(() => {
       runNextStep(null);
     }, delay);

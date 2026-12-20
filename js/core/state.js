@@ -505,8 +505,8 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     healMult: doctorCount >= 1 ? 1.15 : 1.0,
     hpBonusPct: doctorCount >= 1 ? 0.10 : 0,
     cureDotsAfterBattle: doctorCount >= 1,
-    evasionBonus: (sniperCount >= 1 ? 0.06 : 0) + (helmsmanCount >= 1 ? 0.06 : 0),
-    swordsmanCritBonus: swordsmanCount >= 2 ? 0.15 : swordsmanCount === 1 ? 0.06 : 0,
+    evasionBonus: (sniperCount >= 1 ? 0.03 : 0) + (helmsmanCount >= 1 ? 0.03 : 0),
+    swordsmanCritBonus: swordsmanCount >= 2 ? 0.08 : swordsmanCount === 1 ? 0.04 : 0,
     swordsmanAtkPct: swordsmanCount >= 2 ? 0.08 : 0,
     fighterHpPct: fighterCount >= 2 ? 0.08 : 0,
     willGainPct: fighterCount >= 2 ? 0.15 : 0,
@@ -542,7 +542,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     activeList.push({
       id: 'helmsman',
       name: 'Timoneiro Mestre',
-      description: '+8% VEL, +6% Esquiva e reduz em 25% o dano sofrido pelo casco do navio.',
+      description: '+8% VEL, +3% Esquiva e reduz em 25% o dano sofrido pelo casco do navio.',
       active: true,
       count: helmsmanCount,
       fromBench: counts.helmsman.bench > 0
@@ -562,7 +562,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     activeList.push({
       id: 'sniper',
       name: 'Cobertura de Atirador',
-      description: 'Disparo gratuito na abertura do combate e +6% esquiva para todo o bando.',
+      description: 'Disparo gratuito na abertura do combate e +3% esquiva para todo o bando.',
       active: true,
       count: sniperCount,
       fromBench: counts.sniper.bench > 0
@@ -574,8 +574,8 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
       name: swordsmanCount >= 2 ? 'Dupla de Espadachins' : 'Corte de Espadachim',
       description:
         swordsmanCount >= 2
-          ? 'Espadachins recebem +15% chance critica e +8% ATQ.'
-          : 'Espadachins recebem +6% chance critica (+15% e +8% ATQ com 2+ espadachins).',
+          ? 'Espadachins recebem +8% chance critica e +8% ATQ.'
+          : 'Espadachins recebem +4% chance critica (+8% e +8% ATQ com 2+ espadachins).',
       active: true,
       count: swordsmanCount,
       fromBench: counts.swordsmen.bench > 0
@@ -783,33 +783,36 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   const finalWil = Math.max(1, Math.round(wil));
 
   const swordsmanCrit = normRole(tpl.role) === 'espadachim' ? Number(synSummary.swordsmanCritBonus || 0) : 0;
+  const wilCrit = (finalWil / (finalWil + 95)) * 0.13;
   const critChance = clamp(
-    0.06 +
-      finalWil * 0.002 +
+    0.05 +
+      wilCrit +
       (fp.critBonus || 0) +
       (ws.critBonus || 0) +
       (wcb.critBonus || 0) +
       (as.critBonus || 0) +
       (acb.critBonus || 0) +
-      (hasObservation ? 0.10 : 0) +
+      (hasObservation ? 0.07 : 0) +
       swordsmanCrit +
       Number(shipBonuses.critBonus || 0),
-    0,
-    0.75
+    0.02,
+    0.42
   );
+  const spdDiff = Math.max(0, finalSpd - 10);
+  const spdEv = (spdDiff / (spdDiff + 115)) * 0.11;
   const evasion = clamp(
-    0.03 +
-      Math.max(0, (finalSpd - 10) * 0.0025) +
+    0.02 +
+      spdEv +
       (fp.evasion || 0) +
       (ws.evasionBonus || 0) +
       (wcb.evasionBonus || 0) +
       (as.evasionBonus || 0) +
       (acb.evasionBonus || 0) +
-      (hasObservation ? 0.14 : 0) +
+      (hasObservation ? 0.06 : 0) +
       Number(synSummary.evasionBonus || 0) +
       Number(shipBonuses.evasionBonus || 0),
     0,
-    0.65
+    0.30
   );
 
   const willGainBonusPct =
