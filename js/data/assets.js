@@ -73,9 +73,9 @@ export const PIXEL_ARENAS = {
   punk_hazard: 'assets/pixel/arena_punk_hazard.jpg',
   dressrosa: 'assets/pixel/arena_dressrosa.svg',
   zou: 'assets/pixel/arena_zou.svg',
-  whole_cake: 'assets/pixel/arena_whole_cake.svg',
-  wano: 'assets/pixel/arena_wano.svg',
-  egghead: 'assets/pixel/arena_egghead.svg'
+  whole_cake: 'assets/pixel/arena_whole_cake.jpg',
+  wano: 'assets/pixel/arena_wano.jpg',
+  egghead: 'assets/pixel/arena_egghead.jpg'
 };
 
 export const FRUIT_IMAGES = {
