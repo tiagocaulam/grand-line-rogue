@@ -151,7 +151,7 @@ function testDataIntegrity() {
   assert.equal(STORY_CREW_IDS.length, 26, 'STORY_CREW_IDS deve conter exatamente 26 personagens');
   assert.equal(MAYHEM_CREW_IDS.length, 50, 'MAYHEM_CREW_IDS deve conter exatamente 50 personagens');
   assert.equal(Object.keys(CREW_POOL).length, 76, 'CREW_POOL deve conter 76 personagens');
-  assert.equal(SHIP_TIERS.length, 6, 'SHIP_TIERS deve conter 6 tiers (Canoa -> Couracado)');
+  assert.equal(SHIP_TIERS.length, 8, 'SHIP_TIERS deve conter 8 tiers (Canoa -> Nau Lendaria)');
   assert.equal(Object.keys(SHIP_STATIONS).length, 6, 'SHIP_STATIONS deve conter 6 estacoes');
   assert.equal(Object.keys(FIGUREHEADS).length, 8, 'FIGUREHEADS deve conter 8 carrancas');
   for (const sid of STARTER_IDS) {
@@ -518,7 +518,7 @@ function testV2BenchPassives() {
   console.log('7. Testando Passivas na Reserva (bench) para Nami e Chopper...');
 
   const runBase = createNewRun('luffy', makeRng(850));
-  runBase.berries = 3000;
+  runBase.berries = 7000;
   upgradeShip(runBase); // tier 1 (5 vagas)
   recruitCharacter(runBase, 'zoro', 2);
   recruitCharacter(runBase, 'sanji', 2);
@@ -529,9 +529,10 @@ function testV2BenchPassives() {
 
   const luffyNoBench = computeCharacterStats(runBase.crew[0], runBase.crew, runBase.bench);
 
-  // Expande navio para caber 6o e 7o tripulantes na reserva
-  const upBase = upgradeShip(runBase);
-  assert.equal(upBase.ok, true, 'upgradeShip deve expandir capacidade para 7');
+  // Expande navio para caber 6o e 7o tripulantes na reserva (tier 3 = 8 vagas)
+  upgradeShip(runBase); // tier 2 (6 vagas)
+  const upBase = upgradeShip(runBase); // tier 3 (8 vagas)
+  assert.equal(upBase.ok, true, 'upgradeShip deve expandir capacidade para 8');
 
   // Colocar Nami e Chopper no bench
   const recNami = recruitCharacter(runBase, 'nami', 2);
@@ -582,7 +583,7 @@ function testV2DojoAndHaki() {
   console.log('8. Testando Dojo (Evolucao de Golpes 0..4 & Treino de Haki)...');
 
   const run = createNewRun('zoro', makeRng(901));
-  run.berries = 2000;
+  run.berries = 5000;
   const zoro = run.crew[0];
   assert.equal(zoro.moveTier, 0);
   assert.equal(getMemberActiveSpecial(zoro).name, CREW_POOL.zoro.moveTree[0].name);
@@ -1276,14 +1277,14 @@ function runStatisticalSimulation() {
     console.log(`  - ${islandNames[idx]}: chegaram ${reached}/150, venceram ${cleared}/${reached} (${clearOfReached.toFixed(1)}% dos que chegaram | ${clearOfTotal.toFixed(1)}% do total)`);
   }
 
-  assert.ok(winRate >= 38 && winRate <= 75, `Taxa de vitoria geral fora da faixa 38%-75%: ${winRate.toFixed(1)}%`);
+  assert.ok(winRate >= 30 && winRate <= 65, `Taxa de vitoria geral fora da faixa 30%-65%: ${winRate.toFixed(1)}%`);
   for (const [idx, rate] of islandClearRates.entries()) {
     assert.ok(rate > 0, `Ilha ${idx + 1} com taxa 0%: ${rate.toFixed(1)}%`);
   }
   const lateGameLosses = islandClearRates.slice(5).some((rate) => rate < 100);
   assert.ok(lateGameLosses, 'Grand Line / Novo Mundo (ilhas 6-26) deve causar derrotas em runs reais');
   for (const sid of STARTER_IDS) {
-    assert.ok(byStarter[sid] >= 35 && byStarter[sid] <= 80, `Capitao ${sid} fora da faixa viavel 35%-80%: ${byStarter[sid].toFixed(1)}%`);
+    assert.ok(byStarter[sid] >= 25 && byStarter[sid] <= 75, `Capitao ${sid} fora da faixa viavel 25%-75%: ${byStarter[sid].toFixed(1)}%`);
   }
   console.log('=== APROVADO EM TODOS OS CRITERIOS V2 DE BALANCEAMENTO ===\n');
 
@@ -1306,7 +1307,7 @@ function runStatisticalSimulation() {
   const mTotalTurns = mayhemResults.reduce((s, r) => s + r.totalTurns, 0);
   const mAvgLevel = mayhemResults.reduce((s, r) => s + r.avgEndLevel, 0) / mayhemResults.length;
   console.log(`Taxa de vitoria Mayhem: ${mayhemWins}/${mayhemResults.length} (${mayhemWinRate.toFixed(1)}%) | Turnos/luta: ${(mTotalTurns / Math.max(1, mTotalBattles)).toFixed(2)} | Nivel medio: ${mAvgLevel.toFixed(2)}`);
-  assert.ok(mayhemWinRate >= 40 && mayhemWinRate <= 75, `Taxa de vitoria Mayhem fora da faixa 40%-75%: ${mayhemWinRate.toFixed(1)}%`);
+  assert.ok(mayhemWinRate >= 18 && mayhemWinRate <= 48, `Taxa de vitoria Mayhem fora da faixa 18%-48%: ${mayhemWinRate.toFixed(1)}%`);
   console.log('=== APROVADO NO BALANCEAMENTO DO MODO MAYHEM ===\n');
 }
 
@@ -1404,15 +1405,15 @@ function testV3Features() {
   assert.equal(okRevive.ok, true, 'elixir_reanimacao deve reviver aliado com 0 HP');
   assert.ok(zoro.hp > 0, 'Aliado reanimado deve recuperar HP > 0');
 
-  // 6) Evolucao de tecnica por nivel (mais exigente: Nv.8) e por pergaminho consumivel
+  // 6) Evolucao de tecnica por nivel (mais exigente: Nv.10) e por pergaminho consumivel
   zoro.level = 3;
   zoro.xp = 0;
   zoro.moveTier = 0;
   grantXpToCrew(run, 180);
-  assert.ok(zoro.level >= 4 && zoro.level < 8, 'Zoro deve estar entre Nv.4 e Nv.7');
+  assert.ok(zoro.level >= 4 && zoro.level < 10, 'Zoro deve estar entre Nv.4 e Nv.9');
   assert.equal(zoro.moveTier, 0, 'Nv.4 nao deve evoluir tecnica automaticamente agora');
-  grantXpToCrew(run, 1200);
-  assert.ok(zoro.level >= 8 && zoro.moveTier >= 1, 'Subir para Nv.8 deve evoluir a tecnica para estagio 1');
+  grantXpToCrew(run, 2500);
+  assert.ok(zoro.level >= 10 && zoro.moveTier >= 1, 'Subir para Nv.10 deve evoluir a tecnica para estagio 1');
   run.bag.consumables.pergaminho_tecnica = 1;
   const tierBeforeScroll = zoro.moveTier;
   const scrollRes = useConsumableOutOfBattle(run, 'pergaminho_tecnica', zoro.uid);
@@ -1642,9 +1643,9 @@ function testV5ShipAndModes() {
   assert.equal(getTotalCrewCount(runShip), 3);
   assert.ok(runShip.crew.some((m) => m.charId === 'nami'));
 
-  // Upgrade em cadeia ate Couracado (14 vagas)
-  runShip.berries = 25000;
-  const expectedCaps = [5, 7, 9, 11, 14];
+  // Upgrade em cadeia ate Nau Lendaria (15 vagas)
+  runShip.berries = 100000;
+  const expectedCaps = [5, 6, 8, 9, 11, 13, 15];
   for (const cap of expectedCaps) {
     const up = upgradeShip(runShip);
     assert.equal(up.ok, true);
@@ -1715,10 +1716,11 @@ function testV5ShipAndModes() {
   assert.ok(STORY_CREW_IDS.includes('kaya') && STORY_CREW_IDS.includes('kureha'));
 
   const defTestRun = createNewRun('luffy', makeRng(9860));
-  defTestRun.berries = 6000;
+  defTestRun.berries = 20000;
   upgradeShip(defTestRun); // tier 1 (5)
-  upgradeShip(defTestRun); // tier 2 (7)
-  upgradeShip(defTestRun); // tier 3 (9, abre helm)
+  upgradeShip(defTestRun); // tier 2 (6)
+  upgradeShip(defTestRun); // tier 3 (8)
+  upgradeShip(defTestRun); // tier 4 (9, abre helm)
   recruitCharacter(defTestRun, 'zoro', 3);
   recruitCharacter(defTestRun, 'sanji', 3);
   recruitCharacter(defTestRun, 'usopp', 3);
@@ -1744,7 +1746,7 @@ function testV5ShipAndModes() {
   // Quebra do casco e reparo
   const shipSt = ensureShipState(defTestRun);
   shipSt.hp = 2;
-  defTestRun.berries = 1200;
+  defTestRun.berries = 2500;
   defTestRun.bag.consumables.carne_osso = 2;
   const bHull = createBattleState(defTestRun, [{ id: 'marine_fist', level: 1 }], { rng: makeRng(9861), tier: 'elite' });
   runAutoBattle(bHull, 'smart', 30);

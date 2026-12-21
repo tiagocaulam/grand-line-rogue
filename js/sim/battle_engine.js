@@ -153,14 +153,18 @@ function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false, i
   const island = ISLAND_LIST[clamp(islandIndex, 0, ISLAND_LIST.length - 1)];
   const [minLvl, maxLvl] = island?.levelRange || [1, 4];
   const tier = opts.tier || tpl.tier || 'common';
-  const mayhemBonus = isMayhem ? (tpl.isBoss ? (islandIndex <= 0 ? 1 : 2) : (islandIndex >= 8 ? 2 : islandIndex >= 1 ? 1 : 0)) : 0;
+  const mayhemBonus = isMayhem
+    ? (tpl.isBoss
+      ? (islandIndex <= 0 ? 2 : islandIndex <= 7 ? 4 : 6)
+      : (islandIndex >= 11 ? 3 : islandIndex >= 4 ? 2 : islandIndex >= 1 ? 1 : 0))
+    : 0;
   if (islandIndex <= 0) {
-    if (tpl.isBoss) return maxLvl + 1 + mayhemBonus;
+    if (tpl.isBoss) return maxLvl + 2 + mayhemBonus;
     if (hasBossInEncounter) return minLvl + mayhemBonus;
     if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1) + mayhemBonus;
     return minLvl + mayhemBonus;
   }
-  if (tpl.isBoss) return maxLvl + 2 + (islandIndex >= 10 ? 1 : 0) + mayhemBonus;
+  if (tpl.isBoss) return maxLvl + 3 + (islandIndex >= 10 ? 2 : 0) + mayhemBonus;
   if (hasBossInEncounter) return minLvl + mayhemBonus;
   if (tier === 'elite' || tpl.isElite) return maxLvl + mayhemBonus;
   return (islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1)) + mayhemBonus;
@@ -208,14 +212,35 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const hakiEvasionBonus = hasObservationHaki ? 0.04 : 0;
 
   const bossAtkBonus = tpl.isBoss ? (islandScale <= 2 ? 1.07 : islandScale <= 7 ? 1.10 : 1.14) : 1.0;
-  const mayhemAtkMult = isMayhem ? (islandScale === 0 ? 1.01 : 1.03 + Math.min(0.12, islandScale * 0.007)) : 1.0;
-  const mayhemHpMult = isMayhem ? (islandScale === 0 ? 1.02 : 1.05 + Math.min(0.18, islandScale * 0.010)) : 1.0;
+  const mayhemAtkMult = isMayhem ? (islandScale === 0 ? 0.80 : islandScale <= 7 ? 0.84 + islandScale * 0.004 : 0.90 + Math.min(0.08, (islandScale - 7) * 0.005)) : 1.0;
+  const mayhemHpMult = isMayhem ? (islandScale === 0 ? 0.82 : islandScale <= 7 ? 0.86 + islandScale * 0.005 : 0.92 + Math.min(0.10, (islandScale - 7) * 0.006)) : 1.0;
 
-  const enemyAtkMult = (islandScale === 0 ? 0.68 : islandScale === 1 ? 0.70 : islandScale === 2 ? 0.72 : islandScale === 3 ? 0.74 : islandScale === 4 ? 0.76 : (0.83 + islandScale * 0.011)) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus);
-  const enemyHpMult = (tpl.isBoss ? (islandScale <= 1 ? 1.02 : islandScale <= 4 ? 1.08 : islandScale >= 15 ? 1.66 : 1.40) : tpl.isElite ? (islandScale <= 4 ? 0.96 : 1.06) : (islandScale >= 10 ? 1.04 : 1.00)) * mayhemHpMult;
+  const enemyAtkMult = (
+    islandScale <= 0 ? 0.45
+      : islandScale <= 4 ? 0.42 + islandScale * 0.009
+      : islandScale <= 7 ? 0.46 + (islandScale - 4) * 0.006
+      : 0.57 + (islandScale - 7) * 0.017
+  ) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus);
+  const enemyHpMult = (
+    tpl.isBoss
+      ? (islandScale <= 1 ? 0.90 : islandScale <= 7 ? 0.85 : islandScale >= 15 ? 1.60 : 1.20)
+      : tpl.isElite
+        ? (islandScale <= 0 ? 0.96 : islandScale <= 7 ? 0.80 : 1.00)
+        : (islandScale <= 0 ? 1.00 : islandScale <= 7 ? 0.80 : 0.96)
+  ) * mayhemHpMult;
   const maxHp = Math.round(stats.maxHp * enemyHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
-  const startWill = tpl.isBoss ? (islandScale <= 1 ? 25 : 32) : tpl.isElite ? 20 : 12;
+  const startWill = tpl.isBoss ? (isMayhem ? 58 : 42) : tpl.isElite ? 20 : 12;
+
+  const baseSpecial = tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' };
+  const specialMove = tpl.isBoss
+    ? { ...baseSpecial, power: Number(((baseSpecial.power || 1.45) * (isMayhem ? 1.26 : 1.14)).toFixed(2)) }
+    : baseSpecial;
+  const areaMove = tpl.areaMove
+    ? (tpl.isBoss
+      ? { ...tpl.areaMove, power: Number(((tpl.areaMove.power || 1.0) * (isMayhem ? 1.22 : 1.12)).toFixed(2)) }
+      : { ...tpl.areaMove })
+    : null;
 
   return {
     uid: nextBattleUid(`enemy_${enemyId}`),
@@ -262,10 +287,10 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     damageTakenMult: fp.damageTakenMult || 1.0,
     revivedOnce: false,
     fruitMove: stats.fruit?.fruitMove ? { ...stats.fruit.fruitMove } : null,
-    areaMove: tpl.areaMove ? { ...tpl.areaMove } : null,
+    areaMove,
     basicTurnCount: 0,
     basicMove: tpl.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
-    specialMove: tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' },
+    specialMove,
     images: tpl.images || null,
     isGeneric: Boolean(tpl.isGeneric),
     battleSprite: tpl.battleSprite || null,
@@ -1342,9 +1367,9 @@ export function finalizeBattleToRun(run, battle) {
     }
   }
 
-  const xpScale = 1.48 + Math.min(0.45, (battle.islandIndex || 0) * 0.02);
+  const xpScale = 1.12 + Math.min(0.18, (battle.islandIndex || 0) * 0.007);
   const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * xpScale);
-  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.95);
+  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.80);
   const bountyGained = 0;
 
   let equipBerryBonus = 0;
@@ -1458,13 +1483,16 @@ function resolveShipDefenseAfterBattle(run, battle, rng) {
   let baseDmg = 0;
 
   if ((ship.tier || 0) === 0 && !hasBench) {
-    baseDmg = battle.tier === 'boss' ? 10 : battle.tier === 'elite' ? 6 : 3;
+    baseDmg = battle.tier === 'boss' ? 18 : battle.tier === 'elite' ? 11 : 5;
   } else {
     baseDmg = battle.tier === 'boss'
-      ? Math.round(18 + islandIdx * 1.5)
+      ? Math.round((18 + islandIdx * 1.5) * 1.85)
       : battle.tier === 'elite'
-        ? Math.round(12 + islandIdx * 1.1)
-        : Math.round(6 + islandIdx * 0.65);
+        ? Math.round((12 + islandIdx * 1.1) * 1.75)
+        : Math.round((6 + islandIdx * 0.65) * 1.70);
+  }
+  if (run.mode === 'mayhem') {
+    baseDmg = Math.round(baseDmg * 1.25);
   }
 
   const def = computeShipDefense(run);

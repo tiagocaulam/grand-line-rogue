@@ -496,6 +496,114 @@ const NAMED_RECIPES = {
   oars: {
     body: 'buff', skin: '#dc2626', hair: '#facc15', hairStyle: 'horned_oars',
     outfit: '#dc2626', pants: '#78350f', belt: '#eab308', shoes: '#451a03', weapon: 'fist', aura: 'shadow'
+  },
+
+  // --- New World / Grand Line Named Rivals ---
+  sandersonia: {
+    body: 'tall', skin: '#f5cbb0', hair: '#16a34a', hairStyle: 'wild_green',
+    outfit: '#15803d', pants: '#14532d', shoes: '#18181b', weapon: 'fist'
+  },
+  marigold: {
+    body: 'buff', skin: '#f5cbb0', hair: '#ea580c', hairStyle: 'long_wavy',
+    outfit: '#c2410c', pants: '#7c2d12', shoes: '#18181b', weapon: 'spear', aura: 'fire'
+  },
+  minotaurus: {
+    body: 'buff', skin: '#a8a29e', hair: '#292524', hairStyle: 'horned_wild',
+    outfit: '#f8fafc', pants: '#44403c', shoes: '#1c1917', weapon: 'mace'
+  },
+  vice_admiral_momonga: {
+    body: 'tall', skin: '#ebba95', hair: '#171717', hairStyle: 'mohawk',
+    coat: '#f8fafc', outfit: '#1e3a8a', pants: '#1e293b', shoes: '#0f172a', weapon: 'katana'
+  },
+  x_drake_enemy: {
+    body: 'tall', skin: '#ebba95', hair: '#dc2626', hairStyle: 'short',
+    hat: 'pirate_plume', coat: '#1e1b4b', outfit: '#7f1d1d', pants: '#1e293b',
+    shoes: '#09090b', face: 'shades', weapon: 'axe'
+  },
+  vander_decken: {
+    body: 'tall', skin: '#f1c29b', hair: '#171717', hairStyle: 'short',
+    hat: 'cowboy_orange', coat: '#eab308', outfit: '#15803d', pants: '#14532d',
+    shoes: '#451a03', weapon: 'axe'
+  },
+  hyozo: {
+    body: 'tall', skin: '#93c5fd', hair: '#171717', hairStyle: 'wild_spiky',
+    coat: '#1e293b', outfit: '#0284c7', pants: '#7c2d12', shoes: '#1c1917',
+    face: 'shades', weapon: 'katana_purple'
+  },
+  wadatsumi: {
+    body: 'buff', skin: '#e2e8f0', hair: '#1e293b', hairStyle: 'topknot',
+    outfit: '#f8fafc', pants: '#1e3a8a', belt: '#dc2626', shoes: '#451a03', weapon: 'fist'
+  },
+  monet: {
+    skin: '#f8fafc', hair: '#4ade80', hairStyle: 'long_wavy',
+    outfit: '#86efac', coat: '#f8fafc', pants: '#38bdf8', shoes: '#0284c7',
+    face: 'glasses', weapon: 'spear', aura: 'ice'
+  },
+  vergo: {
+    body: 'tall', skin: '#ebba95', hair: '#171717', hairStyle: 'short',
+    coat: '#f8fafc', outfit: '#cbd5e1', pants: '#f8fafc', shoes: '#78350f',
+    face: 'shades', weapon: 'staff', aura: 'haki'
+  },
+  diamante: {
+    body: 'tall', skin: '#f1c29b', hair: '#facc15', hairStyle: 'wild',
+    hat: 'crown_gold', coat: '#dc2626', outfit: '#991b1b', pants: '#7f1d1d',
+    shoes: '#1c1917', weapon: 'katana'
+  },
+  trebol: {
+    body: 'buff', skin: '#e2e8f0', hair: '#171717', hairStyle: 'long_black',
+    coat: '#38bdf8', outfit: '#0369a1', pants: '#1e293b', shoes: '#0f172a',
+    face: 'shades', weapon: 'staff_gold'
+  },
+  pica: {
+    body: 'buff', skin: '#94a3b8', hair: '#64748b', hairStyle: 'short',
+    hat: 'helmet_steel', outfit: '#64748b', coat: '#475569', pants: '#334155',
+    shoes: '#1e293b', weapon: 'katana'
+  },
+  sheepshead: {
+    skin: '#e8b48a', hair: '#171717', hairStyle: 'horned_wild',
+    outfit: '#78350f', pants: '#1e293b', shoes: '#0f172a', weapon: 'katana'
+  },
+  ginrummy: {
+    skin: '#f5cbb0', hair: '#f472b6', hairStyle: 'long_wavy',
+    outfit: '#1e293b', coat: '#475569', pants: '#0f172a', shoes: '#18181b', weapon: 'fist'
+  },
+  jack_drought: {
+    body: 'buff', skin: '#d99e73', hair: '#facc15', hairStyle: 'horned_wild',
+    coat: '#334155', outfit: '#18181b', pants: '#292524', shoes: '#0f172a',
+    face: 'iron_jaw', weapon: 'twin_blades'
+  },
+  perospero: {
+    body: 'tall', skin: '#f5cbb0', hair: '#f97316', hairStyle: 'short',
+    hat: 'tophat', coat: '#eab308', outfit: '#a16207', pants: '#7c2d12',
+    shoes: '#451a03', weapon: 'cane_sword'
+  },
+  cracker: {
+    body: 'buff', skin: '#ebba95', hair: '#a855f7', hairStyle: 'spiky',
+    coat: '#7e22ce', outfit: '#eab308', pants: '#4c1d95', shoes: '#18181b', weapon: 'katana'
+  },
+  smoothie: {
+    body: 'tall', skin: '#f5cbb0', hair: '#f8fafc', hairStyle: 'long_silver',
+    coat: '#be185d', outfit: '#9d174d', pants: '#4a044e', shoes: '#18181b', weapon: 'katana'
+  },
+  who_s_who: {
+    body: 'tall', skin: '#e8b48a', hair: '#ec4899', hairStyle: 'wild',
+    hat: 'helmet_steel', coat: '#7f1d1d', outfit: '#18181b', pants: '#1e293b',
+    shoes: '#09090b', weapon: 'katana'
+  },
+  queen_plague: {
+    body: 'buff', skin: '#e8b48a', hair: '#facc15', hairStyle: 'ponytail_long',
+    outfit: '#dc2626', pants: '#18181b', belt: '#eab308', shoes: '#0f172a',
+    face: 'shades', weapon: 'bazooka'
+  },
+  king_wildfire: {
+    body: 'tall', skin: '#18181b', hair: '#f8fafc', hairStyle: 'short',
+    coat: '#18181b', outfit: '#27272a', pants: '#09090b', shoes: '#09090b',
+    face: 'shades_red', weapon: 'katana', aura: 'fire'
+  },
+  saturn: {
+    body: 'buff', skin: '#f1c29b', hair: '#e2e8f0', hairStyle: 'dreads',
+    coat: '#18181b', outfit: '#334155', pants: '#0f172a', shoes: '#09090b',
+    face: 'beard_white_scar', weapon: 'staff', aura: 'shadow'
   }
 };
 
@@ -1103,7 +1211,30 @@ export const PNG_SPRITE_MAP = {
   caesar: 'caesar',
   cavendish: 'cavendish',
   jozu: 'jozu',
-  killer: 'killer'
+  killer: 'killer',
+  // Wave 3: Rival aliases for existing MUGEN/JUS sprites
+  kizaru_sabaody: 'kizaru_ally',
+  kizaru_mf: 'kizaru_ally',
+  boa_hancock_enemy: 'hancock',
+  akainu: 'akainu_ally',
+  aokiji_enemy: 'aokiji_ally',
+  hody_jones: 'hody',
+  caesar_clown: 'caesar',
+  lucci_awakened: 'lucci_ally',
+  pacifista: 'kuma',
+  s_bear: 'kuma',
+  s_hawk: 'mihawk',
+  // Wave 3: Official Bandai DS/3DS (spritedatabase.net) rival sprites
+  sentomaru: 'sentomaru',
+  hannyabal: 'hannyabal',
+  shiryu_enemy: 'shiryu_enemy',
+  hyozo: 'hyozo',
+  vander_decken: 'vander_decken',
+  x_drake_enemy: 'x_drake_enemy',
+  diamante: 'diamante',
+  trebol: 'trebol',
+  vergo: 'vergo',
+  pica: 'pica'
 };
 
 export function getCharacterSpriteImages(entry) {

@@ -15,24 +15,24 @@ export const BACK_LINE_SIZE = 2;
 export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark']);
 
 export const MAYHEM_RARITY_WEIGHTS = {
-  Comum: 28,
-  Rara: 26,
-  'Épica': 22,
-  'Ultra Rara': 14,
-  'Lendária': 10
+  Comum: 48,
+  Rara: 30,
+  'Épica': 15,
+  'Ultra Rara': 5.5,
+  'Lendária': 1.5
 };
 
 export const MOVE_LEVEL_MILESTONES = [
-  { level: 7, tier: 1 },
-  { level: 13, tier: 2 },
-  { level: 20, tier: 3 },
-  { level: 28, tier: 4 }
+  { level: 10, tier: 1 },
+  { level: 20, tier: 2 },
+  { level: 32, tier: 3 },
+  { level: 46, tier: 4 }
 ];
 
-const MOVE_TIER_COSTS = [180, 340, 560, 820];
+const MOVE_TIER_COSTS = [320, 680, 1250, 2100];
 const HAKI_COSTS = {
-  armament: 300,
-  observation: 300
+  armament: 650,
+  observation: 650
 };
 
 let uidCounter = 1;
@@ -378,9 +378,9 @@ export function getShipRepairCost(run) {
   const missingHp = Math.max(0, (ship.maxHp || 70) - (ship.hp || 0));
   if (missingHp <= 0) return 0;
   const synergies = computeCrewSynergies(run.crew || [], run.bench || []);
-  const tierMult = 1 + (ship.tier || 0) * 0.25;
-  const roleMult = synergies.helmsman ? 1.7 : 2.5;
-  return Math.max(25, Math.round(missingHp * roleMult * tierMult));
+  const tierMult = 1 + (ship.tier || 0) * 0.30;
+  const roleMult = synergies.helmsman ? 3.4 : 5.0;
+  return Math.max(120, Math.round(missingHp * roleMult * tierMult));
 }
 
 export function repairShipHull(run) {
@@ -500,7 +500,7 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     berriesBonusPct: navCount >= 1 ? 0.25 : 0,
     spdBonusPct: (navCount >= 1 ? 0.08 : 0) + (helmsmanCount >= 1 ? 0.08 : 0),
     shipHullMitigationBonus: helmsmanCount >= 1 ? 0.25 : 0,
-    cookHealPct: cookCount >= 2 ? 0.15 : cookCount >= 1 ? 0.10 : 0,
+    cookHealPct: cookCount >= 2 ? 0.07 : cookCount >= 1 ? 0.04 : 0,
     tavernDiscountPct: cookCount >= 2 ? 0.20 : cookCount >= 1 ? 0.10 : 0,
     healMult: doctorCount >= 1 ? 1.15 : 1.0,
     hpBonusPct: doctorCount >= 1 ? 0.10 : 0,
@@ -521,8 +521,8 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
       name: cookCount >= 2 ? 'Cozinha do Baratie (2+)' : 'Cozinheiro de Bordo',
       description:
         cookCount >= 2
-          ? 'Restaura +15% de HP apos batalhas e garante desconto na Taverna.'
-          : 'Restaura +10% de HP da equipe ao fim de cada batalha e desconto na Taverna.',
+          ? 'Restaura +7% de HP apos batalhas e garante desconto na Taverna.'
+          : 'Restaura +4% de HP da equipe ao fim de cada batalha e desconto na Taverna.',
       active: true,
       count: cookCount,
       fromBench: counts.cook.bench > 0
@@ -1085,8 +1085,8 @@ function pickWeightedChars(pool, count, rng = Math.random, islandIdx = 0) {
     const weights = remaining.map((c) => {
       const rar = c.rarity || 'Comum';
       let w = MAYHEM_RARITY_WEIGHTS[rar] || 25;
-      if (rar === 'Ultra Rara') w += 1.5 * idxBoost;
-      if (rar === 'Lendária') w += 1.2 * idxBoost;
+      if (rar === 'Ultra Rara') w += 0.35 * idxBoost;
+      if (rar === 'Lendária') w += 0.18 * idxBoost;
       totalW += w;
       return w;
     });
@@ -1831,7 +1831,7 @@ export function grantXpToCrew(run, totalXp) {
       member.maxHp = stats.maxHp;
       const hpDiff = Math.max(0, member.maxHp - oldMaxHp);
       if (member.hp > 0) {
-        member.hp = Math.min(member.maxHp, member.hp + hpDiff + Math.round(member.maxHp * 0.1));
+        member.hp = Math.min(member.maxHp, member.hp + Math.round(hpDiff * 0.6));
       }
       const tree = tpl?.moveTree;
       if (Array.isArray(tree) && tree.length > 0) {

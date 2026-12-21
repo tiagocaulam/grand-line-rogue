@@ -39,7 +39,7 @@ export function renderShipyardPanel(run, options = {}) {
   const unlocksProa = Boolean(nextSpec && !curSpec.hasFigurehead && nextSpec.hasFigurehead);
   const shipImgSrc = curSpec.hullTier === 0
     ? 'assets/pixel/ship_tier_0.svg'
-    : `assets/pixel/ship_tier_${curSpec.hullTier}.png`;
+    : `assets/pixel/ship_tier_${Math.min(5, curSpec.hullTier)}.png`;
   const lastReport = ship.lastAttackReport || null;
 
   const seenCrewUids = new Set();
@@ -110,6 +110,7 @@ export function renderShipyardPanel(run, options = {}) {
         <div class="shipyard-stats-col">
           <div class="shipyard-ship-name">${esc(ship.name || curSpec.name)}</div>
           <div class="shipyard-stat-pills">
+            <span class="ship-stat-chip">Nível ${curSpec.tier}/${SHIP_TIERS.length - 1}</span>
             <span class="ship-stat-chip">${esc(curSpec.name)}</span>
             <span class="ship-stat-chip">Capacidade: <strong>${totalCrew}/${curSpec.maxCrew}</strong></span>
           </div>

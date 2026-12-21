@@ -4,9 +4,9 @@ export const SHIP_STATIONS = {
     name: 'Cozinha',
     iconKind: 'kitchen',
     preferredRoles: ['Cozinheiro'],
-    shortBonus: '+14% HP pós-luta (Dobro c/ Cozinheiro)',
+    shortBonus: '+6% HP pós-luta (Dobro c/ Cozinheiro)',
     description: 'Prepara refeições após cada vitória para recuperar o HP do bando (100% de eficácia com Cozinheiro; 45% com outras classes).',
-    bonus: { healAfterBattlePct: 0.14 }
+    bonus: { healAfterBattlePct: 0.06 }
   },
   crow_nest: {
     id: 'crow_nest',
@@ -64,7 +64,7 @@ export const SHIP_TIERS = [
     name: 'Canoa Improvisada',
     hullTier: 0,
     hasFigurehead: false,
-    maxHullHp: 70,
+    maxHullHp: 60,
     price: 0,
     maxCrew: 3,
     stations: [],
@@ -76,8 +76,8 @@ export const SHIP_TIERS = [
     name: 'Caravela Pequena',
     hullTier: 1,
     hasFigurehead: true,
-    maxHullHp: 110,
-    price: 180,
+    maxHullHp: 95,
+    price: 450,
     maxCrew: 5,
     stations: ['kitchen'],
     description: '5 vagas, proa com carranca e Cozinha.'
@@ -88,11 +88,11 @@ export const SHIP_TIERS = [
     name: 'Escuna dos Mares',
     hullTier: 2,
     hasFigurehead: true,
-    maxHullHp: 160,
-    price: 1100,
-    maxCrew: 7,
+    maxHullHp: 140,
+    price: 1800,
+    maxCrew: 6,
     stations: ['kitchen', 'crow_nest'],
-    description: '7 vagas, Cozinha e Canhões.'
+    description: '6 vagas, Cozinha e Canhões.'
   },
   {
     tier: 3,
@@ -100,35 +100,59 @@ export const SHIP_TIERS = [
     name: 'Brigantim da Grand Line',
     hullTier: 3,
     hasFigurehead: true,
-    maxHullHp: 220,
-    price: 2600,
+    maxHullHp: 190,
+    price: 4200,
+    maxCrew: 8,
+    stations: ['kitchen', 'crow_nest', 'infirmary'],
+    description: '8 vagas, Cozinha, Canhões e Enfermaria.'
+  },
+  {
+    tier: 4,
+    id: 'fragata_pirata',
+    name: 'Fragata Pirata',
+    hullTier: 4,
+    hasFigurehead: true,
+    maxHullHp: 250,
+    price: 7800,
     maxCrew: 9,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm'],
     description: '9 vagas, Enfermaria e Leme.'
   },
   {
-    tier: 4,
+    tier: 5,
     id: 'galeao_real',
     name: 'Galeão Real',
     hullTier: 4,
     hasFigurehead: true,
-    maxHullHp: 290,
-    price: 5200,
+    maxHullHp: 320,
+    price: 13500,
     maxCrew: 11,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck'],
     description: '11 vagas e Convés de Treino.'
   },
   {
-    tier: 5,
-    id: 'couracado_lendario',
-    name: 'Couraçado Lendário',
+    tier: 6,
+    id: 'couracado_novo_mundo',
+    name: 'Couraçado do Novo Mundo',
     hullTier: 5,
     hasFigurehead: true,
-    maxHullHp: 380,
-    price: 9500,
-    maxCrew: 14,
+    maxHullHp: 400,
+    price: 22000,
+    maxCrew: 13,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck', 'armory'],
-    description: '14 vagas e todas as 6 cabines.'
+    description: '13 vagas e todas as 6 cabines.'
+  },
+  {
+    tier: 7,
+    id: 'nau_lendaria',
+    name: 'Nau Lendária dos Mares',
+    hullTier: 5,
+    hasFigurehead: true,
+    maxHullHp: 500,
+    price: 36000,
+    maxCrew: 15,
+    stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck', 'armory'],
+    description: '15 vagas, casco colossal e todas as 6 cabines.'
   }
 ];
 

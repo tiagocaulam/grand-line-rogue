@@ -1,6 +1,17 @@
+import { PNG_SPRITE_MAP, getCharacterSpriteImages } from '../data/character_sprites.js';
+
 const TRIM_CACHE = new Map();
 
 export function getUnitBattleSpriteUrl(unit) {
+  if (!unit?.isGeneric) {
+    const id = unit?.charId || unit?.id;
+    if (id && PNG_SPRITE_MAP[id]) {
+      return `assets/sprites/${PNG_SPRITE_MAP[id]}.png`;
+    }
+    if (id) {
+      return getCharacterSpriteImages({ id, type: unit?.type, role: unit?.role }).full;
+    }
+  }
   return unit?.battleSprite || unit?.images?.full || unit?.images?.thumb || '';
 }
 
