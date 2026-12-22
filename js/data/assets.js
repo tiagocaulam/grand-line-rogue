@@ -71,8 +71,8 @@ export const PIXEL_ARENAS = {
   marineford: 'assets/pixel/arena_marineford.jpg',
   fishman_island: 'assets/pixel/arena_fishman_island.jpg',
   punk_hazard: 'assets/pixel/arena_punk_hazard.jpg',
-  dressrosa: 'assets/pixel/arena_dressrosa.svg',
-  zou: 'assets/pixel/arena_zou.svg',
+  dressrosa: 'assets/pixel/arena_dressrosa.jpg',
+  zou: 'assets/pixel/arena_zou.jpg',
   whole_cake: 'assets/pixel/arena_whole_cake.jpg',
   wano: 'assets/pixel/arena_wano.jpg',
   egghead: 'assets/pixel/arena_egghead.jpg'
