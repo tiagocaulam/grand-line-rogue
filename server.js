@@ -33,6 +33,13 @@ function safeResolve(urlPath) {
 }
 
 const server = http.createServer((req, res) => {
+  const cleanUrl = String(req.url || '/').split('?')[0];
+  if (cleanUrl === '/favicon.ico') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
   const filePath = safeResolve(req.url);
   if (!filePath) {
     res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });

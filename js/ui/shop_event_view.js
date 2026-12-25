@@ -13,8 +13,21 @@ import {
   getOwnedFruitIds,
   addFruitToBagUnique,
   getSellPrice,
-  sellBagItem
+  sellBagItem,
+  buyWardrobeItem,
+  updateProtagonistAppearance
 } from '../core/state.js';
+import { getMarineRankForRenown, MARINE_RANKS } from '../data/factions.js';
+import {
+  CLOTH_PALETTES,
+  getTailorCatalogForIsland,
+  getCosmeticById
+} from '../data/customizer_catalog.js';
+import {
+  preloadCustomizerSheets,
+  composeAvatarSync,
+  composeAvatarAsync
+} from './avatar_composer.js';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
   esc,
@@ -98,7 +111,9 @@ function anyoneNeedsHeal(run) {
 }
 
 export function renderShopView(container, run, node, state, actions) {
-  const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
+  const island = (node?.payload?.islandId && ISLAND_LIST.find((i) => i.id === node.payload.islandId))
+    || ISLAND_LIST[run.islandIndex]
+    || ISLAND_LIST[0];
   if (!node.payload) node.payload = {};
   const stock = ensureShopStock(node, island, run);
   const tab = state.shopTab === 'dojo' ? 'tavern' : (state.shopTab || 'tavern');
@@ -319,11 +334,124 @@ export function renderShopView(container, run, node, state, actions) {
     `;
   }
 
+  const isChronicle = run.mode === 'chronicle' && Boolean(run.protagonist);
+  const ownedSet = new Set(run.wardrobe?.ownedIds || []);
+  const SLOT_LABELS = {
+    hat: 'Chapéu',
+    accessory: 'Acessório',
+    top: 'Camisa',
+    bottom: 'Calça',
+    coat: 'Casaco / Capa',
+    weapon: 'Arma Visual'
+  };
+  const SLOT_TO_KEY = {
+    hat: 'hatId',
+    accessory: 'accessoryId',
+    top: 'topId',
+    bottom: 'bottomId',
+    coat: 'coatId',
+    weapon: 'weaponId'
+  };
+
+  function renderWardrobeTab() {
+    if (!isChronicle) return '';
+    const marineRank = run.faction === 'marine' ? getMarineRankForRenown(run.marineRenown || 0) : null;
+    const effOrder = (typeof run?.map?.effectiveIslandIndex === 'number' ? run.map.effectiveIslandIndex : (run.islandIndex || 0)) + 1;
+    const rawCatalog = getTailorCatalogForIsland(Math.max(island.order || 1, effOrder), run.faction || 'pirate', marineRank?.index || 0);
+    const catalog = rawCatalog.filter((item) => item.slot !== 'weapon' || !item.classId || item.classId === run.protagonist.classId);
+    const tryId = state.tailorTryItemId || null;
+    const tryItem = tryId ? getCosmeticById(tryId) : null;
+    const baseApp = run.protagonist.appearance || {};
+    const previewApp = tryItem && SLOT_TO_KEY[tryItem.slot]
+      ? { ...baseApp, [SLOT_TO_KEY[tryItem.slot]]: tryItem.id }
+      : baseApp;
+    const preview = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
+
+    const cardsHtml = catalog.map((item) => {
+      const owned = ownedSet.has(item.id);
+      const appKey = SLOT_TO_KEY[item.slot];
+      const equipped = appKey && baseApp[appKey] === item.id;
+      const isTried = tryId === item.id;
+      const cantAfford = !owned && (run.berries || 0) < item.price;
+      const reqRankName = typeof item.rankIdxReq === 'number' ? (MARINE_RANKS[item.rankIdxReq]?.title || 'Oficial') : '';
+      const isWrongClassWeapon = item.slot === 'weapon' && item.classId && item.classId !== run.protagonist.classId;
+      if (isWrongClassWeapon) return '';
+
+      return `
+        <article class="tailor-card pixel-panel ${equipped ? 'is-equipped' : ''} ${isTried ? 'is-trying' : ''} ${item.lockedByRank ? 'is-rank-locked' : ''}">
+          <div class="tailor-card-top">
+            <span class="tailor-slot-badge">${esc(SLOT_LABELS[item.slot] || item.slot)}</span>
+            ${equipped ? '<span class="tailor-owned-tag is-eq">Equipado</span>' : owned ? '<span class="tailor-owned-tag">No Guarda-Roupa</span>' : `<strong class="tailor-price">${esc(formatBerries(item.price))}</strong>`}
+          </div>
+          <h4>${esc(item.label)}</h4>
+          ${item.lockedByRank ? `<p class="tailor-lock-note">⚖ Requer patente: <strong>${esc(reqRankName)}</strong></p>` : ''}
+          <div class="tailor-card-btns">
+            <button type="button" class="btn btn-xs btn-secondary" data-tailor-try="${esc(item.id)}">
+              ${isTried ? 'Provando' : 'Provar'}
+            </button>
+            <button
+              type="button"
+              class="btn btn-xs ${equipped ? 'btn-secondary' : 'btn-gold'}"
+              data-tailor-buy="${esc(item.id)}"
+              ${equipped || item.lockedByRank || cantAfford ? 'disabled' : ''}
+            >
+              ${equipped ? 'Em Uso' : owned ? 'Vestir' : item.lockedByRank ? 'Bloqueado' : 'Comprar'}
+            </button>
+          </div>
+        </article>
+      `;
+    }).join('');
+
+    return `
+      <div class="tailor-layout">
+        <aside class="tailor-preview-box pixel-panel">
+          <div class="tailor-preview-stage">
+            <img class="tailor-preview-sprite pixel-art" data-tailor-preview-img src="${esc(preview.full)}" alt="${esc(run.protagonist.name)}" />
+          </div>
+          <div class="tailor-preview-caption">
+            <strong>${tryItem ? `Provando: ${esc(tryItem.label)}` : 'Visual Atual'}</strong>
+            <span>${tryItem ? 'Clique em Comprar para levar e vestir!' : 'Escolha uma peça para experimentar ao vivo'}</span>
+          </div>
+          <div class="tailor-color-pick">
+            <small>Cor Primária</small>
+            <div class="creator-swatches is-mini">
+              ${CLOTH_PALETTES.map((p) => `
+                <button
+                  type="button"
+                  class="creator-swatch is-mini ${baseApp.primaryColorId === p.id ? 'is-active' : ''}"
+                  style="background:rgb(${p.ramp[1].join(',')})"
+                  title="${esc(p.label)}"
+                  data-tailor-pri="${esc(p.id)}"
+                ></button>
+              `).join('')}
+            </div>
+            <small>Cor Secundária</small>
+            <div class="creator-swatches is-mini">
+              ${CLOTH_PALETTES.map((p) => `
+                <button
+                  type="button"
+                  class="creator-swatch is-mini ${baseApp.secondaryColorId === p.id ? 'is-active' : ''}"
+                  style="background:rgb(${p.ramp[1].join(',')})"
+                  title="${esc(p.label)}"
+                  data-tailor-sec="${esc(p.id)}"
+                ></button>
+              `).join('')}
+            </div>
+          </div>
+        </aside>
+        <div class="tailor-grid">${cardsHtml || '<p class="muted-note">Todas as peças deste porto já foram desbloqueadas!</p>'}</div>
+      </div>
+    `;
+  }
+
   let bodyHtml = '';
   if (tab === 'arsenal') bodyHtml = renderArsenalTab();
   else if (tab === 'blackmarket') bodyHtml = renderBlackMarketTab();
   else if (tab === 'sell') bodyHtml = renderSellTab();
+  else if (tab === 'wardrobe' && isChronicle) bodyHtml = renderWardrobeTab();
   else bodyHtml = renderTavernTab();
+
+  const leaveLabel = state.portTailorReturnToWorld ? '← Voltar à Carta Náutica' : 'Voltar ao Mapa';
 
   container.innerHTML = `
     <div class="decision-screen shop-screen">
@@ -334,6 +462,7 @@ export function renderShopView(container, run, node, state, actions) {
 
       <div class="subtab-bar">
         <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna</button>
+        ${isChronicle ? `<button type="button" class="subtab-btn ${tab === 'wardrobe' ? 'is-active' : ''}" data-shop-tab="wardrobe">🧵 Alfaiate</button>` : ''}
         <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal</button>
         <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Frutas</button>
         <button type="button" class="subtab-btn ${tab === 'sell' ? 'is-active' : ''}" data-shop-tab="sell">Vender</button>
@@ -344,10 +473,77 @@ export function renderShopView(container, run, node, state, actions) {
       </div>
 
       <div class="decision-footer-actions">
-        <button type="button" class="btn btn-secondary" data-leave-shop="1">Voltar ao Mapa</button>
+        <button type="button" class="btn btn-secondary" data-leave-shop="1">${esc(leaveLabel)}</button>
       </div>
     </div>
   `;
+
+  if (tab === 'wardrobe' && isChronicle) {
+    preloadCustomizerSheets().then((ok) => {
+      if (!ok || !container.isConnected) return;
+      const imgEl = container.querySelector('[data-tailor-preview-img]');
+      if (!imgEl) return;
+      const tryItem = state.tailorTryItemId ? getCosmeticById(state.tailorTryItemId) : null;
+      const baseApp = run.protagonist.appearance || {};
+      const previewApp = tryItem && SLOT_TO_KEY[tryItem.slot]
+        ? { ...baseApp, [SLOT_TO_KEY[tryItem.slot]]: tryItem.id }
+        : baseApp;
+      const p = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
+      if (p.full) imgEl.src = p.full;
+    });
+  }
+
+  container.querySelectorAll('[data-tailor-try]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      const id = btn.dataset.tailorTry;
+      state.tailorTryItemId = state.tailorTryItemId === id ? null : id;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-tailor-buy]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.tailorBuy;
+      const item = getCosmeticById(id);
+      if (!item) return;
+      const appKey = SLOT_TO_KEY[item.slot];
+      const nextApp = { ...(run.protagonist.appearance || {}), ...(appKey ? { [appKey]: id } : {}) };
+      const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+      const res = buyWardrobeItem(run, id, composed);
+      if (res.ok) {
+        playCoin();
+        state.tailorTryItemId = null;
+        actions.onSave();
+        showToast(res.alreadyOwned ? `${item.label} equipado!` : `${item.label} comprado e vestido!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-tailor-pri]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      playClick();
+      const nextApp = { ...(run.protagonist.appearance || {}), primaryColorId: btn.dataset.tailorPri };
+      const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+      updateProtagonistAppearance(run, { primaryColorId: btn.dataset.tailorPri }, composed);
+      actions.onSave();
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-tailor-sec]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      playClick();
+      const nextApp = { ...(run.protagonist.appearance || {}), secondaryColorId: btn.dataset.tailorSec };
+      const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+      updateProtagonistAppearance(run, { secondaryColorId: btn.dataset.tailorSec }, composed);
+      actions.onSave();
+      actions.onRefresh();
+    });
+  });
 
   container.querySelectorAll('[data-shop-tab]').forEach((btn) => {
     btn.addEventListener('click', () => {

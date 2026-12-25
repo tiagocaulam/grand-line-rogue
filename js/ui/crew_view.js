@@ -4,6 +4,21 @@ import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_STATIONS } from '../data/ships.js';
 import { SHIP_STATION_SCENES } from '../data/assets.js';
+import { getMarineRankForRenown, getNextMarineRank } from '../data/factions.js';
+import {
+  CLOTH_PALETTES,
+  HAIR_PALETTES,
+  EYE_PALETTES,
+  HAIRS_CATALOG,
+  BEARDS_CATALOG,
+  HATS_CATALOG,
+  ACCESSORIES_CATALOG,
+  TOPS_CATALOG,
+  BOTTOMS_CATALOG,
+  COATS_CATALOG,
+  WEAPONS_CATALOG
+} from '../data/customizer_catalog.js';
+import { composeAvatarSync, composeAvatarAsync, preloadCustomizerSheets } from './avatar_composer.js';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,
@@ -23,6 +38,7 @@ import {
   getTotalCrewCount,
   ensureShipState,
   computeShipDefense,
+  updateProtagonistAppearance,
   getShipStationBonuses,
   assignBenchToStation,
   swapCrewMember,
@@ -860,17 +876,82 @@ export function renderWantedView(container, run) {
   const allMembers = [...(run.crew || []), ...(run.bench || [])];
   const captain = run.crew?.[0] || allMembers[0];
   const capTpl = captain ? CREW_POOL[captain.charId] : null;
-  const crewTitle = capTpl?.id === 'luffy'
-    ? 'Bando do Chapéu de Palha'
-    : `Bando de ${capTpl?.shortName || 'Piratas'}`;
+  const isChronicle = run.mode === 'chronicle';
+  const isMarine = isChronicle && run.faction === 'marine';
 
-  const conqueredIslands = ISLAND_LIST.filter((_, idx) => run.status === 'victory' || idx < (run.islandIndex || 0));
+  const conqueredSet = new Set(run.world?.completedIslandIds || []);
+  const conqueredIslands = isChronicle
+    ? ISLAND_LIST.filter((isl) => conqueredSet.has(isl.id))
+    : ISLAND_LIST.filter((_, idx) => run.status === 'victory' || idx < (run.islandIndex || 0));
+
   const stamps = conqueredIslands.map((isl) => `
     <div class="wanted-stamp is-conquered">
       <span class="wanted-stamp-icon">${iconSvg('check', 14)}</span>
       <strong>${esc(isl.name)}</strong>
     </div>
   `).join('');
+
+  if (isMarine) {
+    const rank = getMarineRankForRenown(run.marineRenown || 0);
+    const nextRank = getNextMarineRank(run.marineRenown || 0);
+    const renown = Math.round(run.marineRenown || 0);
+    const prevFloor = rank.minRenown || 0;
+    const progressPct = nextRank
+      ? Math.min(100, Math.round(((renown - prevFloor) / Math.max(1, nextRank.minRenown - prevFloor)) * 100))
+      : 100;
+    const captures = run.capturedPirates || [];
+    const recentCaptures = [...captures].reverse().slice(0, 12);
+    const bonusPct = Math.round((rank.statBonusPct || 0) * 100);
+
+    container.innerHTML = `
+      <div class="marine-record-view">
+        <div class="marine-record-banner pixel-panel">
+          <img class="marine-record-photo pixel-art" ${getPortraitAttrs(capTpl?.images?.thumb, capTpl?.shortName || 'Oficial', capTpl?.type)} alt="" />
+          <div class="marine-record-meta">
+            <span class="marine-record-kicker">⚖ COMENDA OFICIAL DA MARINHA</span>
+            <h2>${esc(capTpl?.name || 'Oficial Naval')}</h2>
+            <div class="marine-record-rank-row">
+              <strong>Patente: ${esc(rank.title)}</strong>
+              <span class="marine-bonus-tag">+${bonusPct}% Todos Atributos</span>
+            </div>
+            <div class="marine-renown-bar-wrap">
+              <div class="marine-renown-bar" style="width:${progressPct}%"></div>
+            </div>
+            <small>${nextRank ? `Renome: ${renown} / ${nextRank.minRenown} para ${nextRank.title}` : `Patente Máxima Alcançada · Renome: ${renown}`}</small>
+          </div>
+        </div>
+
+        <div class="marine-record-stats">
+          <div><span>Piratas Capturados</span><strong>${captures.length}</strong></div>
+          <div><span>Ilhas Pacificadas</span><strong>${conqueredIslands.length}/26</strong></div>
+          <div><span>Batalhas</span><strong>${run.stats?.battlesWon || 0}</strong></div>
+          <div><span>Chefes Capturados</span><strong>${run.stats?.bossesDefeated || 0}</strong></div>
+        </div>
+
+        ${recentCaptures.length > 0 ? `
+          <div class="marine-captures-panel pixel-panel">
+            <h3>Últimas Capturas Registradas</h3>
+            <div class="marine-capture-list">
+              ${recentCaptures.map((c) => `
+                <span class="marine-capture-chip is-${esc(c.tier || 'common')}">
+                  ${esc(c.name)} <b>+${esc(formatBerries(c.berries))}</b> <em>+${c.renown} Ren.</em>
+                </span>
+              `).join('')}
+            </div>
+          </div>
+        ` : '<p class="muted-note">Capture piratas nas ilhas para ganhar pagamento e subir de patente na Marinha!</p>'}
+
+        <div class="wanted-progress">
+          ${conqueredIslands.length > 0 ? `<div class="wanted-stamps-list">${stamps}</div>` : ''}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  const crewTitle = capTpl?.id === 'luffy'
+    ? 'Bando do Chapéu de Palha'
+    : `Bando de ${capTpl?.shortName || 'Piratas'}`;
 
   const individualPostersHtml = allMembers.map((m) => {
     const tpl = CREW_POOL[m.charId];
@@ -1237,6 +1318,14 @@ export function renderCrewDetailModal(container, run, state, actions) {
           </div>
         ` : ''}
 
+        ${run.mode === 'chronicle' && member.charId === 'custom_hero' ? `
+          <div class="crew-wardrobe-cta">
+            <button type="button" class="btn btn-xs btn-gold" data-open-hero-wardrobe="1">
+              🧵 Abrir Guarda-Roupa & Estilo
+            </button>
+          </div>
+        ` : ''}
+
         <div class="crew-card-actions">
           ${canSwapTarget
             ? `<button type="button" class="btn btn-xs btn-gold" data-detail-swap-with="${esc(member.uid)}">Trocar com Selecionado</button>`
@@ -1375,6 +1464,106 @@ export function renderCrewDetailModal(container, run, state, actions) {
     }
     actions.onRefresh();
   });
+  container.querySelector('[data-open-hero-wardrobe]')?.addEventListener('click', () => {
+    playClick();
+    state.selectedCrewUid = null;
+    if (actions.onOpenWardrobe) {
+      actions.onOpenWardrobe();
+    } else {
+      state.activeModal = 'wardrobe';
+      actions.onRefresh();
+    }
+  });
+}
+
+export function renderWardrobeModal(container, run, state, actions) {
+  if (!container || !run || run.mode !== 'chronicle' || !run.protagonist) return;
+  const app = run.protagonist.appearance || {};
+  const owned = new Set(run.wardrobe?.ownedIds || []);
+
+  const ownedOr = (list) => list.filter((it) => it.col === -1 || it.starter || owned.has(it.id));
+  const preview = composeAvatarSync(app, { name: run.protagonist.name, type: run.protagonist.type });
+
+  const chipRow = (label, items, selId, attr) => `
+    <div class="creator-field">
+      <div class="creator-field-label">${esc(label)}</div>
+      <div class="creator-chips">
+        ${items.map((it) => `<button type="button" class="creator-chip ${it.id === selId ? 'is-active' : ''}" data-wd-${attr}="${esc(it.id)}">${esc(it.label)}</button>`).join('')}
+      </div>
+    </div>
+  `;
+  const swatchRow = (label, palettes, selId, attr) => `
+    <div class="creator-field">
+      <div class="creator-field-label">${esc(label)}</div>
+      <div class="creator-swatches is-mini">
+        ${palettes.map((p) => `<button type="button" class="creator-swatch is-mini ${p.id === selId ? 'is-active' : ''}" style="background:rgb(${p.ramp[1].join(',')})" title="${esc(p.label)}" data-wd-${attr}="${esc(p.id)}"></button>`).join('')}
+      </div>
+    </div>
+  `;
+
+  container.innerHTML = `
+    <div class="wardrobe-layout">
+      <aside class="tailor-preview-box pixel-panel">
+        <div class="tailor-preview-stage">
+          <img class="tailor-preview-sprite pixel-art" data-wd-preview src="${esc(preview.full)}" alt="${esc(run.protagonist.name)}" />
+        </div>
+        <div class="tailor-preview-caption">
+          <strong>${esc(run.protagonist.name)}</strong>
+          <span>Troque suas peças e cores livremente</span>
+        </div>
+        ${swatchRow('Cor Primária', CLOTH_PALETTES, app.primaryColorId, 'primary')}
+        ${swatchRow('Cor Secundária', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+        ${swatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'haircolor')}
+        ${swatchRow('Cor dos Olhos', EYE_PALETTES, app.eyeColorId, 'eyecolor')}
+      </aside>
+      <div class="wardrobe-options">
+        ${chipRow('Chapéu / Elmo', ownedOr(HATS_CATALOG), app.hatId, 'hat')}
+        ${chipRow('Acessório / Cicatriz', ownedOr(ACCESSORIES_CATALOG), app.accessoryId, 'accessory')}
+        ${chipRow('Camisa / Uniforme', ownedOr(TOPS_CATALOG), app.topId, 'top')}
+        ${chipRow('Calça & Calçado', ownedOr(BOTTOMS_CATALOG), app.bottomId, 'bottom')}
+        ${chipRow('Casaco / Capa', ownedOr(COATS_CATALOG), app.coatId, 'coat')}
+        ${chipRow('Arma Visual', WEAPONS_CATALOG.filter((w) => w.classId === run.protagonist.classId && (w.starter || owned.has(w.id))), app.weaponId, 'weapon')}
+        ${chipRow('Cabelo', HAIRS_CATALOG, app.hairId, 'hair')}
+        ${chipRow('Barba / Bigode', BEARDS_CATALOG, app.beardId, 'beard')}
+      </div>
+    </div>
+  `;
+
+  preloadCustomizerSheets().then((ok) => {
+    if (!ok || !container.isConnected) return;
+    const imgEl = container.querySelector('[data-wd-preview]');
+    if (!imgEl) return;
+    const p = composeAvatarSync(run.protagonist.appearance || {}, { name: run.protagonist.name, type: run.protagonist.type });
+    if (p.full) imgEl.src = p.full;
+  });
+
+  const binds = [
+    ['hat', 'hatId'],
+    ['accessory', 'accessoryId'],
+    ['top', 'topId'],
+    ['bottom', 'bottomId'],
+    ['coat', 'coatId'],
+    ['weapon', 'weaponId'],
+    ['hair', 'hairId'],
+    ['beard', 'beardId'],
+    ['primary', 'primaryColorId'],
+    ['secondary', 'secondaryColorId'],
+    ['haircolor', 'hairColorId'],
+    ['eyecolor', 'eyeColorId']
+  ];
+  for (const [attr, key] of binds) {
+    container.querySelectorAll(`[data-wd-${attr}]`).forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        playClick();
+        const val = btn.dataset[`wd${attr.charAt(0).toUpperCase()}${attr.slice(1)}`];
+        const nextApp = { ...(run.protagonist.appearance || {}), [key]: val };
+        const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+        updateProtagonistAppearance(run, { [key]: val }, composed);
+        actions.onSave();
+        actions.onRefresh();
+      });
+    });
+  }
 }
 
 export function renderBagDetailModal(container, run, state, actions) {

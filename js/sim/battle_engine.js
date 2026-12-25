@@ -2,6 +2,7 @@ import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
 import { CONSUMABLES, EQUIPMENT_LIST, EQUIPMENTS } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
+import { computeMarineCaptureRewards, applyMarineRenown } from '../data/factions.js';
 import {
   FRONT_LINE_SIZE,
   RANGED_DMG_KINDS,
@@ -299,6 +300,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     rewardBerries: Math.round((tpl.rewardBerries || 30) * (1 + (level - 1) * 0.08)),
     rewardXp: Math.round((tpl.rewardXp || 20) * (1 + (level - 1) * 0.1)),
     rewardBounty: tpl.rewardBounty || 20000,
+    bounty: tpl.bounty || tpl.rewardBounty || 0,
     statuses: {},
     damageDealt: 0,
     tempAtkBonus: 0,
@@ -602,7 +604,11 @@ function promoteBacklineIfFrontFell(battle, side) {
  */
 export function createBattleState(run, enemySpecs, opts = {}) {
   const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
-  const islandIndex = typeof opts.islandIndex === 'number' ? opts.islandIndex : (run?.islandIndex || 0);
+  const islandIndex = typeof opts.islandIndex === 'number'
+    ? opts.islandIndex
+    : (run?.mode === 'chronicle' && typeof run?.map?.effectiveIslandIndex === 'number'
+      ? run.map.effectiveIslandIndex
+      : (run?.islandIndex || 0));
   const activeCrew = (run?.crew || []).filter((m) => m.hp > 0);
   const synergies = computeCrewSynergies(run?.crew || [], run?.bench || []);
   const shipBonuses = getShipStationBonuses(run);
@@ -1378,7 +1384,24 @@ export function finalizeBattleToRun(run, battle) {
     equipBerryBonus += stats.berryBonus || 0;
   }
   const navBonus = (synergies.summary.berriesBonusPct || 0) + (shipBonuses.berriesPct || 0);
-  const berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus));
+  let berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus));
+
+  let captureReport = null;
+  let marinePromotion = null;
+  if (run.mode === 'chronicle' && run.faction === 'marine') {
+    const effIdx = typeof run?.map?.effectiveIslandIndex === 'number' ? run.map.effectiveIslandIndex : (battle.islandIndex || 0);
+    captureReport = computeMarineCaptureRewards(battle.enemies, effIdx);
+    berriesGained += captureReport.totalCaptureBerries;
+    if (!Array.isArray(run.capturedPirates)) run.capturedPirates = [];
+    for (const cap of captureReport.captured) {
+      run.capturedPirates.push(cap);
+    }
+    const promo = applyMarineRenown(run, captureReport.totalRenown);
+    if (promo?.promoted) {
+      marinePromotion = promo;
+      battle.log.push(`PROMOÇÃO NA MARINHA! Agora você é ${promo.toRank.title}!`);
+    }
+  }
 
   run.berries += berriesGained;
   run.stats.battlesWon += 1;
@@ -1467,7 +1490,9 @@ export function finalizeBattleToRun(run, battle) {
     drops,
     cookHealApplied,
     doctorCuredDots,
-    shipReport
+    shipReport,
+    captureReport,
+    marinePromotion
   };
   battle.finalized = true;
   battle.finalizeResult = result;

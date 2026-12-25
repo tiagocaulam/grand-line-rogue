@@ -3,9 +3,26 @@ import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEADS } from '../data/ships.js';
+import { PROTAGONIST_CLASSES } from '../data/classes.js';
+import { isCrewAllowedForFaction, getMarineRankForRenown, applyMarineRenown } from '../data/factions.js';
+import {
+  WORLD_NODES,
+  createInitialWorldState,
+  getAvailableWorldIslandIds,
+  getChronicleEffectiveIslandIndex,
+  isSeaUnlocked
+} from '../data/world_graph.js';
+import {
+  DEFAULT_PROTAGONIST_APPEARANCE,
+  getCosmeticById,
+  getStarterOwnedCosmeticIds,
+  getWeaponIdForClass
+} from '../data/customizer_catalog.js';
+import { createFallbackAvatar } from '../data/assets.js';
 import { generateIslandMap } from './map_gen.js';
 
 export const SAVE_KEY = 'glr_save_v1';
+export const CHRONICLE_SAVE_KEY = 'glr_save_chronicle_v1';
 export const SAVE_VERSION = 1;
 export const BOUNTY_RANK_KEY = 'glr_bounty_rank_v1';
 export const MAYHEM_STARTERS_KEY = 'glr_mayhem_starters_v1';
@@ -776,6 +793,17 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   if (shipBonuses.defPct) def *= 1 + shipBonuses.defPct;
   if (shipBonuses.spdPct) spd *= 1 + shipBonuses.spdPct;
 
+  // Bônus passivo de Patente da Marinha (Modo Crônica - Marinheiro)
+  const marinePct = Number(member?.marineRankBonusPct || 0);
+  if (marinePct > 0) {
+    const mm = 1 + marinePct;
+    hp *= mm;
+    atk *= mm;
+    def *= mm;
+    spd *= mm;
+    wil *= mm;
+  }
+
   const maxHp = Math.max(1, Math.round(hp));
   const finalAtk = Math.max(1, Math.round(atk));
   const finalDef = Math.max(1, Math.round(def));
@@ -1105,8 +1133,57 @@ function pickWeightedChars(pool, count, rng = Math.random, islandIdx = 0) {
   return picked;
 }
 
+export function syncCustomHeroTemplate(protagonist, images = null) {
+  if (!protagonist) return null;
+  const cls = PROTAGONIST_CLASSES[protagonist.classId] || PROTAGONIST_CLASSES.lutador;
+  const cleanName = String(protagonist.name || '').trim() || 'Viajante';
+  const shortName = cleanName.split(/\s+/)[0].slice(0, 14) || 'Herói';
+  const faction = protagonist.faction === 'marine' ? 'marine' : 'pirate';
+  const type = ['STR', 'DEX', 'QCK', 'PSY', 'INT'].includes(protagonist.type)
+    ? protagonist.type
+    : cls.defaultType;
+  const fallbackSvg = createFallbackAvatar(shortName, type);
+  const resolvedImages = images && images.full && images.thumb
+    ? images
+    : (CREW_POOL.custom_hero?.images?.full && !CREW_POOL.custom_hero?.images?.isFallback
+      ? CREW_POOL.custom_hero.images
+      : { full: fallbackSvg, thumb: fallbackSvg, isFallback: true });
+
+  CREW_POOL.custom_hero = {
+    id: 'custom_hero',
+    isCustomHero: true,
+    name: cleanName,
+    shortName,
+    epithet: String(protagonist.epithet || '').trim() || (faction === 'marine' ? 'Recruta da Justiça' : 'Novato dos Mares'),
+    type,
+    role: cls.role,
+    classId: cls.id,
+    className: faction === 'marine' ? `${cls.name} da Marinha` : cls.className,
+    faction,
+    rarity: 'Especial',
+    minIsland: 1,
+    recruitCost: 0,
+    baseStats: { ...cls.baseStats },
+    growth: { ...cls.growth },
+    boardPassive: cls.boardPassive,
+    basicMove: { ...cls.basicMove },
+    moveTree: cls.moveTree.map((mv) => ({ ...mv })),
+    specialMove: { ...cls.moveTree[0] },
+    quote: cls.quote,
+    images: resolvedImages
+  };
+  return CREW_POOL.custom_hero;
+}
+
+export function clearCustomHeroTemplate() {
+  if (CREW_POOL.custom_hero) {
+    delete CREW_POOL.custom_hero;
+  }
+}
+
 export function rollMayhemStarters(rng = Math.random) {
-  const picked = pickWeightedChars(Object.values(CREW_POOL), 3, rng);
+  const pool = Object.values(CREW_POOL).filter((c) => !c.isCustomHero);
+  const picked = pickWeightedChars(pool, 3, rng);
   return picked.map((c) => c.id);
 }
 
@@ -1116,7 +1193,7 @@ export function loadOrInitMayhemStarters(rng = Math.random) {
       const raw = localStorage.getItem(MAYHEM_STARTERS_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length === 3 && parsed.every((id) => Boolean(CREW_POOL[id]))) {
+        if (Array.isArray(parsed) && parsed.length === 3 && parsed.every((id) => Boolean(CREW_POOL[id] && !CREW_POOL[id].isCustomHero))) {
           return parsed;
         }
       }
@@ -1147,12 +1224,89 @@ export function clearMayhemStarters() {
 export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybeOpts = {}) {
   const rng = typeof rngOrOpts === 'function' ? rngOrOpts : Math.random;
   const opts = (rngOrOpts && typeof rngOrOpts === 'object') ? rngOrOpts : (maybeOpts || {});
-  const mode = opts.mode === 'mayhem' ? 'mayhem' : 'story';
+  const mode = opts.mode === 'chronicle' ? 'chronicle' : (opts.mode === 'mayhem' ? 'mayhem' : 'story');
+
+  if (mode === 'chronicle') {
+    const rawProt = opts.protagonist || {};
+    const cls = PROTAGONIST_CLASSES[rawProt.classId] || PROTAGONIST_CLASSES.lutador;
+    const faction = rawProt.faction === 'marine' ? 'marine' : 'pirate';
+    const protagonist = {
+      name: String(rawProt.name || '').trim() || (faction === 'marine' ? 'Recruta' : 'Viajante'),
+      epithet: String(rawProt.epithet || '').trim() || (faction === 'marine' ? 'Justiça nas Águas' : 'Sem Bandeira'),
+      faction,
+      classId: cls.id,
+      type: ['STR', 'DEX', 'QCK', 'PSY', 'INT'].includes(rawProt.type) ? rawProt.type : cls.defaultType,
+      appearance: {
+        ...DEFAULT_PROTAGONIST_APPEARANCE,
+        ...(rawProt.appearance || {}),
+        weaponId: rawProt.appearance?.weaponId || getWeaponIdForClass(cls.id, 0)
+      }
+    };
+    const heroTpl = syncCustomHeroTemplate(protagonist, opts.avatarImages || null);
+    const map = generateIslandMap(0, rng, { faction, effectiveIslandIndex: 0 });
+    const starter = createCrewMember('custom_hero', 1);
+    starter.marineRankBonusPct = 0;
+    const startShipSpec = SHIP_TIERS[0];
+    const defaultShipName = faction === 'marine'
+      ? `Navio Patrulha de ${heroTpl.shortName}`
+      : `Navio de ${heroTpl.shortName}`;
+
+    return {
+      version: SAVE_VERSION,
+      runId: nextUid('run'),
+      mode: 'chronicle',
+      faction,
+      protagonist,
+      marineRenown: 0,
+      marineRankId: 'recruta',
+      capturedPirates: [],
+      wardrobe: {
+        ownedIds: getStarterOwnedCosmeticIds(cls.id)
+      },
+      world: createInitialWorldState(),
+      starterId: 'custom_hero',
+      islandIndex: 0,
+      map,
+      currentNodeId: map.currentNodeId,
+      crew: [starter],
+      bench: [],
+      ship: {
+        tier: 0,
+        name: defaultShipName,
+        figurehead: 'ram',
+        hp: startShipSpec.maxHullHp,
+        maxHp: startShipSpec.maxHullHp,
+        assignments: {},
+        lastAttackReport: null
+      },
+      berries: 160,
+      bounty: 0,
+      bountyHistory: [],
+      rankRecorded: false,
+      islandBonusClaimed: {},
+      bag: {
+        fruits: [],
+        equips: [],
+        consumables: { carne_osso: 2 }
+      },
+      seenEventIds: [],
+      seenRecruitsOnIsland: {},
+      defeatedEnemies: [],
+      stats: {
+        battlesWon: 0,
+        bossesDefeated: 0,
+        enemiesDefeated: 0,
+        totalDamage: 0,
+        totalBerriesEarned: 0
+      },
+      status: 'playing'
+    };
+  }
 
   let validStarter = starterId;
   if (mode === 'story') {
     validStarter = STARTER_IDS.includes(starterId) ? starterId : 'luffy';
-  } else if (!CREW_POOL[validStarter]) {
+  } else if (!CREW_POOL[validStarter] || CREW_POOL[validStarter].isCustomHero) {
     validStarter = 'luffy';
   }
 
@@ -1636,16 +1790,40 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
   const islandIdx = run?.islandIndex || 0;
   const maxIsland = islandIdx + 1;
   const isMayhem = run?.mode === 'mayhem';
+  const isChronicle = run?.mode === 'chronicle';
   const ownedIds = new Set([...(run?.crew || []), ...(run?.bench || [])].map((m) => m.charId));
   const seenOnceIds = new Set(run?.seenRecruitsOnIsland?.[String(islandIdx)] || []);
   const defeatedSet = new Set(run?.defeatedEnemies || []);
 
+  if (isChronicle) {
+    const effIdx = typeof run?.map?.effectiveIslandIndex === 'number'
+      ? run.map.effectiveIslandIndex
+      : islandIdx;
+    const faction = run?.faction === 'marine' ? 'marine' : 'pirate';
+    const eligibleChronicle = Object.values(CREW_POOL).filter((char) => {
+      if (char.isCustomHero) return false;
+      if (ownedIds.has(char.id)) return false;
+      if (!isCrewAllowedForFaction(char.id, faction)) return false;
+      if (char.oncePerIsland && seenOnceIds.has(char.id)) return false;
+      if (faction === 'marine') {
+        // Garante ampla variedade de aliados navais e civis desde cedo, escalando raridade por ilha
+        return (char.minIsland || 1) <= effIdx + 4 || char.mayhemOnly;
+      }
+      if (char.requiresDefeatEnemyId && !defeatedSet.has(char.requiresDefeatEnemyId)) {
+        return false;
+      }
+      return (char.minIsland || 1) <= effIdx + 1 || (effIdx >= 6 && char.mayhemOnly);
+    });
+    return pickWeightedChars(eligibleChronicle, Math.max(0, count), rng, effIdx);
+  }
+
   if (isMayhem) {
-    const eligibleMayhem = Object.values(CREW_POOL).filter((char) => !ownedIds.has(char.id));
+    const eligibleMayhem = Object.values(CREW_POOL).filter((char) => !char.isCustomHero && !ownedIds.has(char.id));
     return pickWeightedChars(eligibleMayhem, Math.max(0, count), rng, islandIdx);
   }
 
   const eligible = Object.values(CREW_POOL).filter((char) => {
+    if (char.isCustomHero) return false;
     if (char.mayhemOnly) return false;
     if (ownedIds.has(char.id)) return false;
     if (char.oncePerIsland && seenOnceIds.has(char.id)) return false;
@@ -1665,7 +1843,7 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
   if (islandIdx >= 6 && count >= 2 && rng() < 0.22) {
     const pickedIds = new Set(res.map((c) => c.id));
     const grandLineVisitors = Object.values(CREW_POOL).filter(
-      (char) => char.mayhemOnly && !ownedIds.has(char.id) && !pickedIds.has(char.id)
+      (char) => !char.isCustomHero && char.mayhemOnly && !ownedIds.has(char.id) && !pickedIds.has(char.id)
     );
     const [visitor] = pickWeightedChars(grandLineVisitors, 1, rng, islandIdx);
     if (visitor) {
@@ -2041,10 +2219,275 @@ function migrateMember(member) {
   member.equipId = member.weaponId || member.armorId || null;
 }
 
+export function travelToWorldIsland(run, islandId, rng = Math.random) {
+  if (!run || run.mode !== 'chronicle') {
+    return { ok: false, reason: 'Disponível apenas no Modo Crônica.' };
+  }
+  run.world ??= createInitialWorldState();
+  const node = WORLD_NODES[islandId];
+  if (!node) return { ok: false, reason: 'Ilha desconhecida.' };
+  const available = getAvailableWorldIslandIds(run.world);
+  if (!available.includes(islandId) || !isSeaUnlocked(run.world, node.sea)) {
+    return { ok: false, reason: 'Rota ainda bloqueada pelo Log Pose.' };
+  }
+
+  const islandIndex = Math.max(0, ISLAND_LIST.findIndex((isl) => isl.id === islandId));
+  run.islandIndex = islandIndex;
+  run.world.currentIslandId = islandId;
+  run.world.currentSea = node.sea;
+  if (!Array.isArray(run.world.visitedIslandIds)) run.world.visitedIslandIds = [];
+  if (!run.world.visitedIslandIds.includes(islandId)) {
+    run.world.visitedIslandIds.push(islandId);
+  }
+
+  const effectiveIslandIndex = getChronicleEffectiveIslandIndex(run, islandId);
+  const faction = run.faction === 'marine' ? 'marine' : 'pirate';
+  run.map = generateIslandMap(islandIndex, rng, { faction, effectiveIslandIndex });
+  run.currentNodeId = run.map.currentNodeId;
+
+  const synergies = computeCrewSynergies(run.crew, run.bench);
+  const healPct = synergies.summary.cookCount >= 2 ? 0.85 : synergies.cook ? 0.75 : 0.50;
+  for (const member of [...(run.crew || []), ...(run.bench || [])]) {
+    const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
+    member.maxHp = stats.maxHp;
+    const minRestored = Math.max(1, Math.round(member.maxHp * 0.50));
+    const healed = member.hp + Math.round(member.maxHp * healPct);
+    member.hp = clamp(Math.max(minRestored, healed), 1, member.maxHp);
+  }
+
+  const ship = ensureShipState(run);
+  if (ship && ship.hp < ship.maxHp) {
+    const dockRepair = Math.max(1, Math.round(ship.maxHp * 0.35));
+    ship.hp = clamp(ship.hp + dockRepair, 1, ship.maxHp);
+  }
+
+  return {
+    ok: true,
+    islandId,
+    islandIndex,
+    effectiveIslandIndex,
+    map: run.map
+  };
+}
+
+export function markWorldIslandConquered(run, islandId) {
+  if (!run || run.mode !== 'chronicle') return { ok: false };
+  run.world ??= createInitialWorldState();
+  if (!Array.isArray(run.world.completedIslandIds)) run.world.completedIslandIds = [];
+  if (!Array.isArray(run.world.unlockedSeaIds)) run.world.unlockedSeaIds = ['east_blue'];
+
+  const firstTime = !run.world.completedIslandIds.includes(islandId);
+  if (firstTime) {
+    run.world.completedIslandIds.push(islandId);
+  }
+
+  const unlockedSeas = [];
+  const node = WORLD_NODES[islandId];
+  if (node?.unlocksSea && !run.world.unlockedSeaIds.includes(node.unlocksSea)) {
+    run.world.unlockedSeaIds.push(node.unlocksSea);
+    unlockedSeas.push(node.unlocksSea);
+  }
+  if (islandId === 'loguetown' && !run.world.unlockedSeaIds.includes('paradise')) {
+    run.world.unlockedSeaIds.push('paradise');
+    unlockedSeas.push('paradise');
+  }
+  if ((islandId === 'sabaody' || islandId === 'marineford') && !run.world.unlockedSeaIds.includes('new_world')) {
+    run.world.unlockedSeaIds.push('new_world');
+    unlockedSeas.push('new_world');
+  }
+
+  const victory = islandId === 'egghead';
+  if (victory) {
+    run.status = 'victory';
+  }
+  return { ok: true, firstTime, unlockedSeas, victory };
+}
+
+const SLOT_TO_APPEARANCE_KEY = {
+  hat: 'hatId',
+  accessory: 'accessoryId',
+  top: 'topId',
+  bottom: 'bottomId',
+  coat: 'coatId',
+  weapon: 'weaponId'
+};
+
+export function updateProtagonistAppearance(run, appearancePatch = {}, composedImages = null) {
+  if (!run || !run.protagonist) return { ok: false, reason: 'Protagonista inválido.' };
+  run.protagonist.appearance = {
+    ...DEFAULT_PROTAGONIST_APPEARANCE,
+    ...(run.protagonist.appearance || {}),
+    ...(appearancePatch || {})
+  };
+  syncCustomHeroTemplate(run.protagonist, composedImages);
+  return { ok: true, appearance: run.protagonist.appearance };
+}
+
+export function buyWardrobeItem(run, itemId, composedImages = null) {
+  if (!run || run.mode !== 'chronicle' || !run.protagonist) {
+    return { ok: false, reason: 'Disponível apenas no Modo Crônica.' };
+  }
+  const item = getCosmeticById(itemId);
+  if (!item) return { ok: false, reason: 'Peça de roupa inválida.' };
+  if (item.faction !== 'any' && item.faction !== run.faction) {
+    return { ok: false, reason: 'Esta peça é exclusiva da outra facção.' };
+  }
+  if (run.faction === 'marine' && typeof item.rankIdxReq === 'number') {
+    const rank = getMarineRankForRenown(run.marineRenown || 0);
+    if (rank.index < item.rankIdxReq) {
+      return { ok: false, reason: 'Patente da Marinha insuficiente para este uniforme.' };
+    }
+  }
+  run.wardrobe ??= { ownedIds: getStarterOwnedCosmeticIds(run.protagonist.classId) };
+  if (!Array.isArray(run.wardrobe.ownedIds)) run.wardrobe.ownedIds = [];
+
+  const alreadyOwned = run.wardrobe.ownedIds.includes(itemId);
+  if (!alreadyOwned) {
+    if ((run.berries || 0) < item.price) {
+      return { ok: false, reason: 'Berries insuficientes.' };
+    }
+    run.berries -= item.price;
+    run.wardrobe.ownedIds.push(itemId);
+  }
+
+  const appKey = SLOT_TO_APPEARANCE_KEY[item.slot];
+  if (appKey) {
+    updateProtagonistAppearance(run, { [appKey]: itemId }, composedImages);
+  }
+  return { ok: true, item, alreadyOwned };
+}
+
+function hydrateParsedRun(parsed, forceMode = null) {
+  if (!parsed || parsed.version !== SAVE_VERSION) return null;
+
+  parsed.runId ??= nextUid('run');
+  if (forceMode === 'chronicle' || parsed.mode === 'chronicle') {
+    parsed.mode = 'chronicle';
+    parsed.faction = parsed.faction === 'marine' ? 'marine' : 'pirate';
+    parsed.marineRenown ??= 0;
+    parsed.marineRankId = getMarineRankForRenown(parsed.marineRenown).id;
+    parsed.capturedPirates = Array.isArray(parsed.capturedPirates) ? parsed.capturedPirates : [];
+    parsed.world ??= createInitialWorldState();
+    parsed.protagonist ??= {
+      name: parsed.faction === 'marine' ? 'Recruta' : 'Viajante',
+      epithet: parsed.faction === 'marine' ? 'Justiça nas Águas' : 'Sem Bandeira',
+      faction: parsed.faction,
+      classId: 'lutador',
+      type: 'STR',
+      appearance: { ...DEFAULT_PROTAGONIST_APPEARANCE }
+    };
+    parsed.wardrobe ??= { ownedIds: getStarterOwnedCosmeticIds(parsed.protagonist.classId) };
+    if (!Array.isArray(parsed.wardrobe.ownedIds)) {
+      parsed.wardrobe.ownedIds = getStarterOwnedCosmeticIds(parsed.protagonist.classId);
+    }
+    syncCustomHeroTemplate(parsed.protagonist, null);
+    if (parsed.faction === 'marine') {
+      applyMarineRenown(parsed, 0);
+    }
+  } else {
+    parsed.mode = parsed.mode === 'mayhem' ? 'mayhem' : 'story';
+  }
+
+  parsed.bounty ??= 0;
+  parsed.bountyHistory ??= [];
+  parsed.rankRecorded ??= false;
+  parsed.islandBonusClaimed ??= {};
+
+  if (!parsed.ship || typeof parsed.ship !== 'object') {
+    const capTpl = CREW_POOL[parsed.starterId];
+    const baseShipHp = SHIP_TIERS[0]?.maxHullHp || 70;
+    parsed.ship = {
+      tier: 0,
+      name: parsed.starterId === 'luffy' ? 'Going Merry' : `Navio de ${capTpl?.shortName || 'Piratas'}`,
+      figurehead: 'ram',
+      hp: baseShipHp,
+      maxHp: baseShipHp,
+      assignments: {},
+      lastAttackReport: null
+    };
+  }
+
+  ensureShipState(parsed);
+
+  for (const member of [...(parsed.crew || []), ...(parsed.bench || [])]) {
+    migrateMember(member);
+  }
+
+  autoAssignShipStations(parsed);
+
+  if (Array.isArray(parsed.bag?.equips)) {
+    let convertedArm = 0;
+    parsed.bag.equips = parsed.bag.equips.filter((id) => {
+      if (id === 'manual_haki') {
+        convertedArm += 1;
+        return false;
+      }
+      return true;
+    });
+    if (convertedArm > 0) {
+      parsed.bag.consumables ??= {};
+      parsed.bag.consumables.manual_armamento = (parsed.bag.consumables.manual_armamento || 0) + convertedArm;
+    }
+  }
+
+  if (!parsed.seenRecruitsOnIsland || typeof parsed.seenRecruitsOnIsland !== 'object') {
+    parsed.seenRecruitsOnIsland = {};
+  }
+  if (!Array.isArray(parsed.defeatedEnemies)) {
+    parsed.defeatedEnemies = [];
+  }
+  if (!parsed.stats || typeof parsed.stats !== 'object') {
+    parsed.stats = { battlesWon: 0, bossesDefeated: 0, enemiesDefeated: 0, totalDamage: 0, totalBerriesEarned: 0 };
+  } else {
+    parsed.stats.enemiesDefeated ??= 0;
+    parsed.stats.totalBerriesEarned ??= 0;
+  }
+  if (Array.isArray(parsed.crew) && parsed.crew.length > MAX_ACTIVE_CREW) {
+    const overflow = parsed.crew.splice(MAX_ACTIVE_CREW);
+    parsed.bench = [...(parsed.bench || []), ...overflow];
+  }
+  if (parsed.map) {
+    rehydrateMapReferences(parsed.map);
+  }
+  return parsed;
+}
+
+export function saveChronicleRun(run) {
+  if (typeof localStorage === 'undefined' || !run) return false;
+  try {
+    localStorage.setItem(CHRONICLE_SAVE_KEY, JSON.stringify(run));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadChronicleRun() {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(CHRONICLE_SAVE_KEY);
+    if (!raw) return null;
+    return hydrateParsedRun(JSON.parse(raw), 'chronicle');
+  } catch {
+    return null;
+  }
+}
+
+export function clearChronicleRun() {
+  if (typeof localStorage === 'undefined') return false;
+  try {
+    localStorage.removeItem(CHRONICLE_SAVE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function saveRun(run) {
   if (typeof localStorage === 'undefined' || !run) return false;
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify(run));
+    const key = run.mode === 'chronicle' ? CHRONICLE_SAVE_KEY : SAVE_KEY;
+    localStorage.setItem(key, JSON.stringify(run));
     return true;
   } catch {
     return false;
@@ -2056,73 +2499,7 @@ export function loadRun() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || parsed.version !== SAVE_VERSION) return null;
-
-    parsed.runId ??= nextUid('run');
-    parsed.mode = parsed.mode === 'mayhem' ? 'mayhem' : 'story';
-    parsed.bounty ??= 0;
-    parsed.bountyHistory ??= [];
-    parsed.rankRecorded ??= false;
-    parsed.islandBonusClaimed ??= {};
-
-    if (!parsed.ship || typeof parsed.ship !== 'object') {
-      const capTpl = CREW_POOL[parsed.starterId];
-      const baseShipHp = SHIP_TIERS[0]?.maxHullHp || 70;
-      parsed.ship = {
-        tier: 0,
-        name: parsed.starterId === 'luffy' ? 'Going Merry' : `Navio de ${capTpl?.shortName || 'Piratas'}`,
-        figurehead: 'ram',
-        hp: baseShipHp,
-        maxHp: baseShipHp,
-        assignments: {},
-        lastAttackReport: null
-      };
-    }
-
-    ensureShipState(parsed);
-
-    for (const member of [...(parsed.crew || []), ...(parsed.bench || [])]) {
-      migrateMember(member);
-    }
-
-    autoAssignShipStations(parsed);
-
-    if (Array.isArray(parsed.bag?.equips)) {
-      let convertedArm = 0;
-      parsed.bag.equips = parsed.bag.equips.filter((id) => {
-        if (id === 'manual_haki') {
-          convertedArm += 1;
-          return false;
-        }
-        return true;
-      });
-      if (convertedArm > 0) {
-        parsed.bag.consumables ??= {};
-        parsed.bag.consumables.manual_armamento = (parsed.bag.consumables.manual_armamento || 0) + convertedArm;
-      }
-    }
-
-    if (!parsed.seenRecruitsOnIsland || typeof parsed.seenRecruitsOnIsland !== 'object') {
-      parsed.seenRecruitsOnIsland = {};
-    }
-    if (!Array.isArray(parsed.defeatedEnemies)) {
-      parsed.defeatedEnemies = [];
-    }
-    if (!parsed.stats || typeof parsed.stats !== 'object') {
-      parsed.stats = { battlesWon: 0, bossesDefeated: 0, enemiesDefeated: 0, totalDamage: 0, totalBerriesEarned: 0 };
-    } else {
-      parsed.stats.enemiesDefeated ??= 0;
-      parsed.stats.totalBerriesEarned ??= 0;
-    }
-    if (Array.isArray(parsed.crew) && parsed.crew.length > MAX_ACTIVE_CREW) {
-      const overflow = parsed.crew.splice(MAX_ACTIVE_CREW);
-      parsed.bench = [...(parsed.bench || []), ...overflow];
-    }
-    if (parsed.map) {
-      rehydrateMapReferences(parsed.map);
-    }
-    return parsed;
+    return hydrateParsedRun(JSON.parse(raw), null);
   } catch {
     return null;
   }
@@ -2190,14 +2567,23 @@ export function recordRunToBountyRank(run) {
     (run.bench || [])[0] ||
     null;
   const captainId = captain?.charId || run.starterId || 'luffy';
-  const captainName = CREW_POOL[captainId]?.shortName || CREW_POOL[captainId]?.name || captainId;
+  const captainName = run.mode === 'chronicle' && run.protagonist?.name
+    ? run.protagonist.name
+    : (CREW_POOL[captainId]?.shortName || CREW_POOL[captainId]?.name || captainId);
+  const marineRankTitle = run.mode === 'chronicle' && run.faction === 'marine'
+    ? getMarineRankForRenown(run.marineRenown || 0).title
+    : null;
 
   const entry = {
     runId: run.runId || nextUid('run'),
+    mode: run.mode || 'story',
+    faction: run.mode === 'chronicle' ? (run.faction || 'pirate') : null,
     captainId,
     captainName,
+    marineRankTitle,
+    marineRenown: run.mode === 'chronicle' && run.faction === 'marine' ? Math.round(run.marineRenown || 0) : 0,
     crewSize: (run.crew?.length || 0) + (run.bench?.length || 0),
-    islandReached: idx + 1,
+    islandReached: run.mode === 'chronicle' ? Math.max(1, (run.world?.completedIslandIds?.length || 0) + 1) : (idx + 1),
     victory: run.status === 'victory',
     bounty: Math.round(run.bounty || 0),
     battlesWon,
