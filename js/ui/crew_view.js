@@ -1511,8 +1511,9 @@ export function renderWardrobeModal(container, run, state, actions) {
           <strong>${esc(run.protagonist.name)}</strong>
           <span>Troque suas peças e cores livremente</span>
         </div>
-        ${swatchRow('Cor Primária', CLOTH_PALETTES, app.primaryColorId, 'primary')}
-        ${swatchRow('Cor Secundária', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+        ${swatchRow('Cor da Camisa', CLOTH_PALETTES, app.primaryColorId, 'primary')}
+        ${swatchRow('Cor da Calça', CLOTH_PALETTES, app.bottomColorId || 'azul', 'bottomcolor')}
+        ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
         ${swatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'haircolor')}
         ${swatchRow('Cor dos Olhos', EYE_PALETTES, app.eyeColorId, 'eyecolor')}
       </aside>
@@ -1547,6 +1548,7 @@ export function renderWardrobeModal(container, run, state, actions) {
     ['hair', 'hairId'],
     ['beard', 'beardId'],
     ['primary', 'primaryColorId'],
+    ['bottomcolor', 'bottomColorId'],
     ['secondary', 'secondaryColorId'],
     ['haircolor', 'hairColorId'],
     ['eyecolor', 'eyeColorId']
