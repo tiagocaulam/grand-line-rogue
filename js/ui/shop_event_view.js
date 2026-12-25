@@ -25,8 +25,10 @@ import {
 } from '../data/customizer_catalog.js';
 import {
   preloadCustomizerSheets,
+  areCustomizerSheetsLoaded,
   composeAvatarSync,
-  composeAvatarAsync
+  composeAvatarAsync,
+  composePartThumbSync
 } from './avatar_composer.js';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
@@ -365,6 +367,7 @@ export function renderShopView(container, run, node, state, actions) {
     const previewApp = tryItem && SLOT_TO_KEY[tryItem.slot]
       ? { ...baseApp, [SLOT_TO_KEY[tryItem.slot]]: tryItem.id }
       : baseApp;
+    const sheetsReady = areCustomizerSheetsLoaded();
     const preview = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
 
     const cardsHtml = catalog.map((item) => {
@@ -376,6 +379,7 @@ export function renderShopView(container, run, node, state, actions) {
       const reqRankName = typeof item.rankIdxReq === 'number' ? (MARINE_RANKS[item.rankIdxReq]?.title || 'Oficial') : '';
       const isWrongClassWeapon = item.slot === 'weapon' && item.classId && item.classId !== run.protagonist.classId;
       if (isWrongClassWeapon) return '';
+      const thumbUrl = sheetsReady ? composePartThumbSync(item.slot, item.id, previewApp) : null;
 
       return `
         <article class="tailor-card pixel-panel ${equipped ? 'is-equipped' : ''} ${isTried ? 'is-trying' : ''} ${item.lockedByRank ? 'is-rank-locked' : ''}">
@@ -383,7 +387,10 @@ export function renderShopView(container, run, node, state, actions) {
             <span class="tailor-slot-badge">${esc(SLOT_LABELS[item.slot] || item.slot)}</span>
             ${equipped ? '<span class="tailor-owned-tag is-eq">Equipado</span>' : owned ? '<span class="tailor-owned-tag">No Guarda-Roupa</span>' : `<strong class="tailor-price">${esc(formatBerries(item.price))}</strong>`}
           </div>
-          <h4>${esc(item.label)}</h4>
+          <div class="tailor-card-head">
+            ${thumbUrl ? `<img class="tailor-card-thumb pixel-art" src="${esc(thumbUrl)}" alt="" />` : '<div class="tailor-card-thumb is-placeholder">···</div>'}
+            <h4>${esc(item.label)}</h4>
+          </div>
           ${item.lockedByRank ? `<p class="tailor-lock-note">⚖ Requer patente: <strong>${esc(reqRankName)}</strong></p>` : ''}
           <div class="tailor-card-btns">
             <button type="button" class="btn btn-xs btn-secondary" data-tailor-try="${esc(item.id)}">
@@ -413,7 +420,7 @@ export function renderShopView(container, run, node, state, actions) {
             <span>${tryItem ? 'Clique em Comprar para levar e vestir!' : 'Escolha uma peça para experimentar ao vivo'}</span>
           </div>
           <div class="tailor-color-pick">
-            <small>Cor Primária</small>
+            <small>Cor da Camisa</small>
             <div class="creator-swatches is-mini">
               ${CLOTH_PALETTES.map((p) => `
                 <button
@@ -425,7 +432,19 @@ export function renderShopView(container, run, node, state, actions) {
                 ></button>
               `).join('')}
             </div>
-            <small>Cor Secundária</small>
+            <small>Cor da Calça</small>
+            <div class="creator-swatches is-mini">
+              ${CLOTH_PALETTES.map((p) => `
+                <button
+                  type="button"
+                  class="creator-swatch is-mini ${(baseApp.bottomColorId || 'azul') === p.id ? 'is-active' : ''}"
+                  style="background:rgb(${p.ramp[1].join(',')})"
+                  title="${esc(p.label)}"
+                  data-tailor-bot="${esc(p.id)}"
+                ></button>
+              `).join('')}
+            </div>
+            <small>Cor de Detalhe</small>
             <div class="creator-swatches is-mini">
               ${CLOTH_PALETTES.map((p) => `
                 <button
@@ -478,18 +497,10 @@ export function renderShopView(container, run, node, state, actions) {
     </div>
   `;
 
-  if (tab === 'wardrobe' && isChronicle) {
+  if (tab === 'wardrobe' && isChronicle && !areCustomizerSheetsLoaded()) {
     preloadCustomizerSheets().then((ok) => {
-      if (!ok || !container.isConnected) return;
-      const imgEl = container.querySelector('[data-tailor-preview-img]');
-      if (!imgEl) return;
-      const tryItem = state.tailorTryItemId ? getCosmeticById(state.tailorTryItemId) : null;
-      const baseApp = run.protagonist.appearance || {};
-      const previewApp = tryItem && SLOT_TO_KEY[tryItem.slot]
-        ? { ...baseApp, [SLOT_TO_KEY[tryItem.slot]]: tryItem.id }
-        : baseApp;
-      const p = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
-      if (p.full) imgEl.src = p.full;
+      if (!ok || !container.isConnected || !areCustomizerSheetsLoaded()) return;
+      actions.onRefresh();
     });
   }
 
@@ -529,6 +540,17 @@ export function renderShopView(container, run, node, state, actions) {
       const nextApp = { ...(run.protagonist.appearance || {}), primaryColorId: btn.dataset.tailorPri };
       const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
       updateProtagonistAppearance(run, { primaryColorId: btn.dataset.tailorPri }, composed);
+      actions.onSave();
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-tailor-bot]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      playClick();
+      const nextApp = { ...(run.protagonist.appearance || {}), bottomColorId: btn.dataset.tailorBot };
+      const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+      updateProtagonistAppearance(run, { bottomColorId: btn.dataset.tailorBot }, composed);
       actions.onSave();
       actions.onRefresh();
     });

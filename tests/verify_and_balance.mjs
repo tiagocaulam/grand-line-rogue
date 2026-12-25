@@ -1970,9 +1970,19 @@ function testV6ChronicleCustomMode() {
     assert.equal(sailSyrup.ok, true);
     assert.equal(marRun.world.currentIslandId, 'syrup_village');
 
-    // 6) Todas as 6 classes: criação, moveTree 5 tiers, batalha auto, compra de cosmético e save/load
+    // 6) Todas as 6 classes: criação, shortSummary conciso, moveTree 5 tiers, batalha auto, compra de cosmético e save/load
+    assert.ok(DEFAULT_PROTAGONIST_APPEARANCE.bottomColorId, 'DEFAULT_PROTAGONIST_APPEARANCE deve ter bottomColorId');
+    assert.notEqual(
+      DEFAULT_PROTAGONIST_APPEARANCE.bottomColorId,
+      DEFAULT_PROTAGONIST_APPEARANCE.primaryColorId,
+      'bottomColorId padrão deve contrastar com primaryColorId'
+    );
     for (let ci = 0; ci < PROTAGONIST_CLASS_LIST.length; ci += 1) {
       const cls = PROTAGONIST_CLASS_LIST[ci];
+      assert.ok(
+        typeof cls.shortSummary === 'string' && cls.shortSummary.trim().length > 0 && cls.shortSummary.length <= 48,
+        `Classe ${cls.id} deve ter shortSummary não vazio (<= 48 chars)`
+      );
       assert.equal(cls.moveTree.length, 5, `Classe ${cls.id} deve ter moveTree de 5 tiers`);
       const cRun = createNewRun('custom_hero', makeRng(16000 + ci), {
         mode: 'chronicle',
@@ -1995,12 +2005,14 @@ function testV6ChronicleCustomMode() {
       assert.ok(cRun.berries < 2000, 'Berries devem ser descontados na compra de roupa');
       assert.equal(cRun.protagonist.appearance.hatId, 'hat_straw_hat');
 
-      const appRes = updateProtagonistAppearance(cRun, { hairColorId: 'azul_noite' });
+      const appRes = updateProtagonistAppearance(cRun, { hairColorId: 'azul_noite', bottomColorId: 'preto' });
       assert.equal(appRes.ok, true);
       assert.equal(cRun.protagonist.appearance.hairColorId, 'azul_noite');
+      assert.equal(cRun.protagonist.appearance.bottomColorId, 'preto');
     }
 
-    // 7) Persistência saveChronicleRun / loadChronicleRun
+    // 7) Persistência saveChronicleRun / loadChronicleRun (inclui bottomColorId)
+    updateProtagonistAppearance(marRun, { bottomColorId: 'preto' });
     withMockLocalStorage(() => {
       assert.equal(saveChronicleRun(marRun), true);
       const loaded = loadChronicleRun();
@@ -2008,6 +2020,7 @@ function testV6ChronicleCustomMode() {
       assert.equal(loaded.mode, 'chronicle');
       assert.equal(loaded.faction, 'marine');
       assert.equal(loaded.protagonist.name, 'Kaito Test');
+      assert.equal(loaded.protagonist.appearance.bottomColorId, 'preto');
       assert.equal(loaded.world.currentIslandId, 'syrup_village');
       assert.ok(loaded.wardrobe.ownedIds.includes('coat_marine_justice'));
       clearChronicleRun();

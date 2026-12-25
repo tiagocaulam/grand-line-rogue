@@ -91,11 +91,11 @@ export const CLOTH_PALETTES = [
 export const EYES_CATALOG = [
   { id: 'eye_0', col: 0, label: 'Determinado' },
   { id: 'eye_1', col: 1, label: 'Feroz' },
-  { id: 'eye_2', col: 2, label: 'Frio / Calmo' },
+  { id: 'eye_2', col: 2, label: 'Falcão' },
   { id: 'eye_3', col: 3, label: 'Sorridente' },
   { id: 'eye_4', col: 4, label: 'Brilhante' },
   { id: 'eye_5', col: 5, label: 'Malandro' },
-  { id: 'eye_6', col: 6, label: 'Veterano' },
+  { id: 'eye_6', col: 6, label: 'Furioso' },
   { id: 'eye_7', col: 7, label: 'Sereno' }
 ];
 
@@ -258,12 +258,13 @@ export const DEFAULT_PROTAGONIST_APPEARANCE = {
   beardColorId: 'preto',
   hatId: 'hat_none',
   accessoryId: 'acc_none',
-  topId: 'top_basic_shirt',
+  topId: 'top_open_shirt',
   bottomId: 'bottom_cuffed_boots',
   coatId: 'coat_none',
   weaponId: 'wpn_lutador_0',
   primaryColorId: 'vermelho',
-  secondaryColorId: 'azul'
+  bottomColorId: 'azul',
+  secondaryColorId: 'amarelo'
 };
 
 export function getStarterOwnedCosmeticIds(classId = 'lutador') {
@@ -304,7 +305,10 @@ export function randomizeAppearance(classId = 'lutador', faction = 'pirate', rng
   const hair = pick(HAIRS_CATALOG);
   const beard = rng() < 0.45 ? pick(BEARDS_CATALOG) : BEARDS_CATALOG[0];
   const pri = faction === 'marine' ? pick(CLOTH_PALETTES.filter((c) => ['branco', 'azul', 'cinza'].includes(c.id))) : pick(CLOTH_PALETTES);
-  const sec = pick(CLOTH_PALETTES.filter((c) => c.id !== pri.id));
+  const bot = faction === 'marine'
+    ? pick(CLOTH_PALETTES.filter((c) => ['branco', 'preto', 'azul'].includes(c.id) && c.id !== pri.id))
+    : pick(CLOTH_PALETTES.filter((c) => c.id !== pri.id));
+  const sec = pick(CLOTH_PALETTES.filter((c) => c.id !== pri.id && c.id !== bot.id));
 
   return {
     bodyId: pick(BODY_TYPES).id,
@@ -323,6 +327,7 @@ export function randomizeAppearance(classId = 'lutador', faction = 'pirate', rng
     coatId: 'coat_none',
     weaponId: getWeaponIdForClass(classId, 0),
     primaryColorId: pri.id,
+    bottomColorId: bot.id,
     secondaryColorId: sec.id
   };
 }

@@ -27,6 +27,7 @@ const CELL = CUSTOMIZER_CELL_SIZE;
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
+const PART_THUMB_CACHE = new Map();
 let preloadPromise = null;
 
 function byId(list, id, fallback = null) {
@@ -39,7 +40,7 @@ export function serializeAppearance(app = {}) {
     a.bodyId, a.skinColorId, a.eyeId, a.eyeColorId,
     a.hairId, a.hairColorId, a.beardId, a.beardMatchHair ? 1 : 0, a.beardColorId,
     a.hatId, a.accessoryId, a.topId, a.bottomId, a.coatId, a.weaponId,
-    a.primaryColorId, a.secondaryColorId
+    a.primaryColorId, a.bottomColorId || 'azul', a.secondaryColorId
   ].join('|');
 }
 
@@ -179,7 +180,45 @@ function applyOuterOutline(src) {
 
 export function getFallbackAvatarPair(name = 'H', type = 'STR') {
   const svg = createFallbackAvatar(name, type);
-  return { full: svg, thumb: svg, isFallback: true };
+  return { full: svg, thumb: svg, faceCloseUp: svg, isFallback: true };
+}
+
+function renderCroppedCanvas(buf, bx, by, bw, bh, outW, outH) {
+  const nativeCanvas = document.createElement('canvas');
+  nativeCanvas.width = CELL;
+  nativeCanvas.height = CELL;
+  const nCtx = nativeCanvas.getContext('2d');
+  nCtx.imageSmoothingEnabled = false;
+  nCtx.putImageData(new ImageData(buf, CELL, CELL), 0, 0);
+
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const oCtx = outCanvas.getContext('2d');
+  oCtx.imageSmoothingEnabled = false;
+  oCtx.drawImage(nativeCanvas, bx, by, bw, bh, 0, 0, outW, outH);
+  return outCanvas.toDataURL('image/png');
+}
+
+function getBufBounds(buf) {
+  let minX = CELL;
+  let maxX = -1;
+  let minY = CELL;
+  let maxY = -1;
+  for (let y = 0; y < CELL; y += 1) {
+    for (let x = 0; x < CELL; x += 1) {
+      if (buf[(y * CELL + x) * 4 + 3] >= 128) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  if (maxX < minX || maxY < minY) {
+    return { minX: 0, maxX: CELL - 1, minY: 0, maxY: CELL - 1, empty: true };
+  }
+  return { minX, maxX, minY, maxY, empty: false };
 }
 
 export function composeAvatarSync(appearance = {}, opts = {}) {
@@ -201,6 +240,7 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   const hairRamp = byId(HAIR_PALETTES, a.hairColorId).ramp;
   const beardRamp = a.beardMatchHair ? hairRamp : byId(HAIR_PALETTES, a.beardColorId).ramp;
   const priRamp = byId(CLOTH_PALETTES, a.primaryColorId).ramp;
+  const botRamp = byId(CLOTH_PALETTES, a.bottomColorId || 'azul').ramp;
   const secRamp = byId(CLOTH_PALETTES, a.secondaryColorId).ramp;
 
   const eye = byId(EYES_CATALOG, a.eyeId);
@@ -221,105 +261,66 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
     [SOURCE_RAMPS.primary, priRamp],
     [SOURCE_RAMPS.secondary, secRamp]
   ]);
+  const bottomMap = buildSwapMap([
+    [SOURCE_RAMPS.primary, botRamp],
+    [SOURCE_RAMPS.secondary, secRamp]
+  ]);
   const secMap = buildSwapMap([[SOURCE_RAMPS.secondary, secRamp]]);
 
   const rawBuf = new Uint8ClampedArray(CELL * CELL * 4);
 
   // Z-Order das 12 camadas:
-  // 1. Capa/Casaco traseiro
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coatsBack', coat.col, bi, 0, 0, clothMap);
-  // 2. Cabelo traseiro (estilos longos)
   if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, hdx, hdy, hairMap);
-  // 3. Corpo base masculino neutro
   blitCell(rawBuf, 'bodies', bi, 0, 0, 0, skinMap);
-  // 4. Olhos e expressão
   if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, hdx, hdy, eyeMap);
-  // 5. Calça e calçado
-  if (bottom && bottom.col >= 0) blitCell(rawBuf, 'bottoms', bottom.col, bi, 0, 0, clothMap);
-  // 6. Camisa / tronco
+  if (bottom && bottom.col >= 0) blitCell(rawBuf, 'bottoms', bottom.col, bi, 0, 0, bottomMap);
   if (top && top.col >= 0) blitCell(rawBuf, 'tops', top.col, bi, 0, 0, clothMap);
-  // 7. Barba / bigode
   if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, hdx, hdy, beardMap);
-  // 8. Cabelo frontal (com corte no topo quando usando chapéu/boné)
   if (hair && hair.col >= 0) {
-    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? 9 : -1;
+    // Clip top hair above row 8 when wearing a hat on the 13x13 head (hy0=5..17)
+    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? 8 : -1;
     blitCell(rawBuf, 'hairs', hair.col, 0, hdx, hdy, hairMap, clipTop);
   }
-  // 9. Casaco / sobretudo / capa frontal
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, bi, 0, 0, clothMap);
-  // 10. Acessório facial / cicatriz / óculos
   if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, hdx, hdy, secMap);
-  // 11. Chapéu / boné / elmo
   if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, hdx, hdy, null);
-  // 12. Arma de classe (bota flamejante permanece ancorada no pé)
   if (wpn && wpn.col >= 0) {
     const isBoot = wpn.id === 'wpn_cozinheiro_1';
     blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, isBoot ? 0 : wdx, isBoot ? 0 : wdy, null);
   }
 
-  // Passe final unificado de contorno #101014 4-conectado
   const outlined = applyOuterOutline(rawBuf);
+  const { minX, maxX, minY, maxY } = getBufBounds(outlined);
 
-  // Canvas nativo 64x64
-  const nativeCanvas = document.createElement('canvas');
-  nativeCanvas.width = CELL;
-  nativeCanvas.height = CELL;
-  const nCtx = nativeCanvas.getContext('2d');
-  nCtx.imageSmoothingEnabled = false;
-  nCtx.putImageData(new ImageData(outlined, CELL, CELL), 0, 0);
-
-  // Encontra bounding box horizontal para trim justo (pés SEMPRE ancorados em y=63!)
-  let minX = CELL;
-  let maxX = -1;
-  let minY = CELL;
-  let maxY = -1;
-  for (let y = 0; y < CELL; y += 1) {
-    for (let x = 0; x < CELL; x += 1) {
-      if (outlined[(y * CELL + x) * 4 + 3] >= 128) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
-    }
-  }
-  if (maxX < minX || maxY < minY) {
-    minX = 0; maxX = CELL - 1; minY = 0; maxY = CELL - 1;
-  }
-
-  // Upscale 3x Nearest-Neighbor mantendo pés no rodapé exato (0px padding inferior)
   const cropX = Math.max(0, minX - 1);
   const cropY = Math.max(0, minY - 1);
   const cropW = Math.min(CELL - cropX, (maxX - minX + 1) + 2);
   const cropH = Math.min(CELL - cropY, (maxY - cropY + 1));
 
-  const fullCanvas = document.createElement('canvas');
-  fullCanvas.width = cropW * 3;
-  fullCanvas.height = cropH * 3;
-  const fCtx = fullCanvas.getContext('2d');
-  fCtx.imageSmoothingEnabled = false;
-  fCtx.drawImage(nativeCanvas, cropX, cropY, cropW, cropH, 0, 0, fullCanvas.width, fullCanvas.height);
+  const fullUrl = renderCroppedCanvas(outlined, cropX, cropY, cropW, cropH, cropW * 3, cropH * 3);
 
-  // Thumb 128x128 recortado do busto/rosto Nearest-Neighbor
-  const bustSize = 28;
+  // Thumb 128x128 recortado do busto/rosto 13x13 Nearest-Neighbor
+  const bustSize = 24;
   const headCenterX = 32 + hdx;
-  const headTopY = Math.max(0, (7 + hdy) - 4);
+  const headTopY = Math.max(0, 4 + hdy);
   const bx = Math.max(0, Math.min(CELL - bustSize, Math.round(headCenterX - bustSize / 2)));
   const by = Math.max(0, Math.min(CELL - bustSize, Math.round(headTopY)));
+  const thumbUrl = renderCroppedCanvas(outlined, bx, by, bustSize, bustSize, 128, 128);
 
-  const thumbCanvas = document.createElement('canvas');
-  thumbCanvas.width = 128;
-  thumbCanvas.height = 128;
-  const tCtx = thumbCanvas.getContext('2d');
-  tCtx.imageSmoothingEnabled = false;
-  tCtx.drawImage(nativeCanvas, bx, by, bustSize, bustSize, 0, 0, 128, 128);
+  // Close-Up 128x128 super nítido focado exatamente no rosto/expressão/barba/chapéu
+  const faceSize = 22;
+  const fx = Math.max(0, Math.min(CELL - faceSize, Math.round((32 + hdx) - faceSize / 2)));
+  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((12 + hdy) - faceSize / 2)));
+  const faceCloseUp = renderCroppedCanvas(outlined, fx, fy, faceSize, faceSize, 128, 128);
 
   const result = {
     key,
-    full: fullCanvas.toDataURL('image/png'),
-    thumb: thumbCanvas.toDataURL('image/png'),
-    width: fullCanvas.width,
-    height: fullCanvas.height,
+    full: fullUrl,
+    thumb: thumbUrl,
+    faceCloseUp,
+    width: cropW * 3,
+    height: cropH * 3,
     isFallback: false
   };
 
@@ -329,6 +330,142 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   }
   COMPOSE_CACHE.set(key, result);
   return result;
+}
+
+/**
+ * Generates a crisp 48x48 Nearest-Neighbor pixel-art thumbnail for a single part option
+ * (used in the Creator visual grids, Tailor cards, and Wardrobe modal).
+ */
+export function composePartThumbSync(kind, itemId, appearance = {}) {
+  if (typeof document === 'undefined' || !areCustomizerSheetsLoaded()) {
+    return null;
+  }
+  const a = { ...DEFAULT_PROTAGONIST_APPEARANCE, ...(appearance || {}) };
+  const beardColId = a.beardMatchHair ? a.hairColorId : a.beardColorId;
+  const cacheKey = [
+    kind,
+    itemId,
+    kind === 'body' || kind === 'eye' || kind === 'hair' || kind === 'beard' || kind === 'hat' || kind === 'accessory' || kind === 'top' || kind === 'bottom' ? a.skinColorId : '-',
+    kind === 'eye' ? a.eyeColorId : '-',
+    kind === 'hair' ? a.hairColorId : '-',
+    kind === 'beard' ? beardColId : '-',
+    kind === 'top' || kind === 'coat' ? a.primaryColorId : '-',
+    kind === 'bottom' ? (a.bottomColorId || 'azul') : '-',
+    kind === 'top' || kind === 'bottom' || kind === 'coat' || kind === 'accessory' ? a.secondaryColorId : '-'
+  ].join('|');
+
+  if (PART_THUMB_CACHE.has(cacheKey)) return PART_THUMB_CACHE.get(cacheKey);
+
+  const skinRamp = byId(SKIN_PALETTES, a.skinColorId).ramp;
+  const eyeRamp = byId(EYE_PALETTES, a.eyeColorId).ramp;
+  const hairRamp = byId(HAIR_PALETTES, a.hairColorId).ramp;
+  const beardRamp = byId(HAIR_PALETTES, beardColId).ramp;
+  const priRamp = byId(CLOTH_PALETTES, a.primaryColorId).ramp;
+  const botRamp = byId(CLOTH_PALETTES, a.bottomColorId || 'azul').ramp;
+  const secRamp = byId(CLOTH_PALETTES, a.secondaryColorId).ramp;
+
+  const skinMap = buildSwapMap([[SOURCE_RAMPS.skin, skinRamp]]);
+  const eyeMap = buildSwapMap([[SOURCE_RAMPS.primary, eyeRamp]]);
+  const hairMap = buildSwapMap([[SOURCE_RAMPS.primary, hairRamp]]);
+  const beardMap = buildSwapMap([[SOURCE_RAMPS.primary, beardRamp]]);
+  const clothMap = buildSwapMap([[SOURCE_RAMPS.primary, priRamp], [SOURCE_RAMPS.secondary, secRamp]]);
+  const bottomMap = buildSwapMap([[SOURCE_RAMPS.primary, botRamp], [SOURCE_RAMPS.secondary, secRamp]]);
+  const secMap = buildSwapMap([[SOURCE_RAMPS.secondary, secRamp]]);
+
+  const rawBuf = new Uint8ClampedArray(CELL * CELL * 4);
+  let cx = 32;
+  let cy = 32;
+  let size = 28;
+  let tightFit = false;
+
+  if (kind === 'body') {
+    const body = byId(BODY_TYPES, itemId);
+    blitCell(rawBuf, 'bodies', body.index, 0, 0, 0, skinMap);
+    blitCell(rawBuf, 'eyes', 0, 0, body.headOffset[0], body.headOffset[1], eyeMap);
+    tightFit = true;
+  } else if (kind === 'eye') {
+    const eye = byId(EYES_CATALOG, itemId);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, 0, 0, eyeMap);
+    cx = 32; cy = 11; size = 18;
+  } else if (kind === 'hair') {
+    const hair = byId(HAIRS_CATALOG, itemId);
+    if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, 0, 0, hairMap);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 0, 0, 0, hairMap);
+    cx = 32; cy = 11; size = 24;
+  } else if (kind === 'beard') {
+    const beard = byId(BEARDS_CATALOG, itemId);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
+    if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, 0, 0, beardMap);
+    cx = 33; cy = 14; size = 20;
+  } else if (kind === 'hat') {
+    const hat = byId(HATS_CATALOG, itemId);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, 0, 0, null);
+    cx = 32; cy = 9; size = 26;
+  } else if (kind === 'accessory') {
+    const acc = byId(ACCESSORIES_CATALOG, itemId);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
+    if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, 0, 0, secMap);
+    cx = 33; cy = 12; size = 20;
+  } else if (kind === 'top') {
+    const top = byId(TOPS_CATALOG, itemId);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    if (top && top.col >= 0) blitCell(rawBuf, 'tops', top.col, 1, 0, 0, clothMap);
+    cx = 32; cy = 27; size = 26;
+  } else if (kind === 'bottom') {
+    const bottom = byId(BOTTOMS_CATALOG, itemId);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    if (bottom && bottom.col >= 0) blitCell(rawBuf, 'bottoms', bottom.col, 1, 0, 0, bottomMap);
+    cx = 32; cy = 48; size = 29;
+  } else if (kind === 'coat') {
+    const coat = byId(COATS_CATALOG, itemId);
+    if (coat && coat.col >= 0) blitCell(rawBuf, 'coatsBack', coat.col, 1, 0, 0, clothMap);
+    blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
+    if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, 1, 0, 0, clothMap);
+    cx = 32; cy = 33; size = 32;
+  } else if (kind === 'weapon') {
+    const wpn = byId(WEAPONS_CATALOG, itemId);
+    if (wpn && wpn.col >= 0) blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, 0, 0, null);
+    tightFit = true;
+  } else {
+    return null;
+  }
+
+  const outlined = applyOuterOutline(rawBuf);
+  let bx;
+  let by;
+  let bw;
+  let bh;
+  if (tightFit) {
+    const b = getBufBounds(outlined);
+    if (b.empty) return null;
+    const rawW = b.maxX - b.minX + 1;
+    const rawH = b.maxY - b.minY + 1;
+    const sq = Math.max(rawW, rawH) + 4;
+    const midX = (b.minX + b.maxX) / 2;
+    const midY = (b.minY + b.maxY) / 2;
+    bx = Math.max(0, Math.min(CELL - Math.min(CELL, sq), Math.round(midX - sq / 2)));
+    by = Math.max(0, Math.min(CELL - Math.min(CELL, sq), Math.round(midY - sq / 2)));
+    bw = Math.min(CELL - bx, sq);
+    bh = Math.min(CELL - by, sq);
+  } else {
+    bx = Math.max(0, Math.min(CELL - size, Math.round(cx - size / 2)));
+    by = Math.max(0, Math.min(CELL - size, Math.round(cy - size / 2)));
+    bw = size;
+    bh = size;
+  }
+
+  const url = renderCroppedCanvas(outlined, bx, by, bw, bh, 48, 48);
+  if (PART_THUMB_CACHE.size > 400) {
+    const firstKey = PART_THUMB_CACHE.keys().next().value;
+    PART_THUMB_CACHE.delete(firstKey);
+  }
+  PART_THUMB_CACHE.set(cacheKey, url);
+  return url;
 }
 
 export async function composeAvatarAsync(appearance = {}, opts = {}) {
@@ -341,4 +478,5 @@ export async function composeAvatarAsync(appearance = {}, opts = {}) {
 
 export function clearAvatarCache() {
   COMPOSE_CACHE.clear();
+  PART_THUMB_CACHE.clear();
 }

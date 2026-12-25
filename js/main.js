@@ -73,10 +73,13 @@ import { composeAvatarAsync } from './ui/avatar_composer.js';
 
 const appRoot = document.getElementById('app');
 let lastRenderedScreen = null;
+let lastCreatorPaneKey = null;
 
 function createDefaultCreatorDraft() {
   return {
-    activeTab: 'identity',
+    activeTab: 'faction',
+    hairSubTab: 'hair',
+    styleSubTab: 'top',
     faction: 'pirate',
     name: '',
     epithet: '',
@@ -1223,6 +1226,10 @@ function render() {
 
   if (appState.screen === 'creator') {
     appState.activeModal = null;
+    const prevScroll = appRoot.querySelector('.creator-step-body')?.scrollTop || 0;
+    const paneKey = `${appState.creatorDraft.activeTab || 'faction'}|${appState.creatorDraft.hairSubTab || 'hair'}|${appState.creatorDraft.styleSubTab || 'top'}`;
+    const samePane = !screenChanged && paneKey === lastCreatorPaneKey;
+    lastCreatorPaneKey = paneKey;
     appRoot.innerHTML = `<main class="app-main"></main>`;
     const mainEl = appRoot.querySelector('.app-main');
     renderCharacterCreatorView(mainEl, appState.creatorDraft, {
@@ -1254,9 +1261,14 @@ function render() {
         render();
       }
     });
+    const nextStepBody = appRoot.querySelector('.creator-step-body');
+    if (nextStepBody && samePane && prevScroll > 0) {
+      nextStepBody.scrollTop = prevScroll;
+    }
     if (screenChanged) resetViewportScroll();
     return;
   }
+  lastCreatorPaneKey = null;
 
   if (!appState.run || appState.screen === 'home') {
     appState.activeModal = null;

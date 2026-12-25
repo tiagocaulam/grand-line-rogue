@@ -8428,70 +8428,82 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   margin-bottom: 2px;
 }
 
-/* --- Character Creator --- */
+/* --- Character Creator (Fixed-Viewport 5-Step Visual Studio) --- */
 .creator-screen {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding-bottom: 24px;
+  gap: 10px;
+  height: calc(100vh - 44px);
+  min-height: 540px;
+  max-height: 820px;
+  overflow: hidden;
 }
 
 .creator-topbar {
+  flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 12px 16px;
+  gap: 10px;
+  padding: 8px 14px;
   border-color: rgba(45, 212, 191, 0.35);
 }
 
 .creator-title-wrap {
-  flex: 1 1 260px;
-  text-align: center;
+  flex: 1 1 auto;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .creator-title-wrap h1 {
   margin: 0;
   font-family: var(--font-pixel);
-  font-size: clamp(0.95rem, 2.2vw, 1.35rem);
+  font-size: clamp(0.85rem, 1.8vw, 1.15rem);
   color: #fde68a;
+  white-space: nowrap;
 }
 
-.creator-title-wrap p {
-  margin: 4px 0 0;
-  font-size: 0.82rem;
-  color: var(--text-muted);
+.creator-step-indicator {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #99f6e4;
+  white-space: nowrap;
 }
 
 .creator-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
+  grid-template-columns: 312px minmax(0, 1fr);
+  gap: 12px;
+  align-items: stretch;
 }
 
 .creator-preview-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  position: sticky;
-  top: 14px;
+  gap: 8px;
+  padding: 10px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .creator-stage {
   position: relative;
-  height: 236px;
+  flex: 1;
+  min-height: 210px;
   border-radius: 10px;
-  border: 1.5px solid rgba(250, 204, 21, 0.35);
+  border: 1.5px solid rgba(250, 204, 21, 0.38);
   background-size: cover;
   background-position: center;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   overflow: hidden;
-  padding: 36px 12px 16px;
+  padding: 34px 72px 16px 12px;
 }
 
 .creator-stage.is-marine {
@@ -8500,12 +8512,12 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 
 .creator-stage-badge {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: 9px;
+  left: 9px;
   z-index: 4;
   padding: 3px 9px;
   border-radius: 999px;
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 800;
   letter-spacing: 0.05em;
   background: rgba(15, 23, 42, 0.9);
@@ -8521,63 +8533,83 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 .creator-sprite-big {
   position: relative;
   z-index: 2;
-  height: 176px;
+  height: min(230px, 100%);
   max-height: 100%;
   width: auto;
   object-fit: contain;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.55));
+  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.58));
 }
 
 .creator-stage-floor {
   position: absolute;
   bottom: 10px;
-  width: 110px;
+  left: calc(50% - 30px);
+  transform: translateX(-50%);
+  width: 112px;
   height: 18px;
   border-radius: 50%;
-  background: rgba(0, 0, 0, 0.48);
+  background: rgba(0, 0, 0, 0.5);
   z-index: 1;
 }
 
-.creator-id-card {
+.creator-face-closeup {
+  position: absolute;
+  right: 9px;
+  bottom: 9px;
+  z-index: 4;
+  width: 82px;
+  padding: 4px;
+  border-radius: 9px;
+  background: rgba(8, 16, 30, 0.92);
+  border: 1.5px solid rgba(45, 212, 191, 0.62);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.62);
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  padding: 10px;
+  gap: 2px;
+}
+
+.creator-face-closeup img {
+  width: 72px;
+  height: 72px;
+  border-radius: 5px;
+  background: #0d1b2e;
+  object-fit: contain;
+}
+
+.creator-face-closeup span {
+  font-size: 0.58rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #99f6e4;
+}
+
+.creator-id-bar {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
   border-radius: 9px;
   background: rgba(15, 27, 45, 0.9);
   border: 1.5px solid rgba(248, 113, 113, 0.38);
 }
 
-.creator-id-card.is-marine {
-  border-color: rgba(56, 189, 248, 0.45);
-}
-
-.creator-thumb {
-  width: 64px;
-  height: 64px;
-  border-radius: 8px;
-  object-fit: contain;
-  background: rgba(9, 17, 30, 0.9);
-  border: 1px solid rgba(250, 204, 21, 0.35);
-  flex-shrink: 0;
+.creator-id-bar.is-marine {
+  border-color: rgba(56, 189, 248, 0.48);
 }
 
 .creator-id-meta {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
 }
 
-.creator-id-tag {
-  font-size: 0.62rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: var(--gold);
-}
-
 .creator-id-meta strong {
-  font-size: 1rem;
+  font-size: 0.95rem;
   color: #fff8e7;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8585,26 +8617,41 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 }
 
 .creator-id-meta > span {
-  font-size: 0.76rem;
+  font-size: 0.72rem;
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .creator-id-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 3px;
+  gap: 5px;
 }
 
 .badge-mini {
   display: inline-flex;
   align-items: center;
-  padding: 1px 6px;
+  gap: 4px;
+  padding: 2px 6px;
   border-radius: 4px;
-  font-size: 0.66rem;
+  font-size: 0.65rem;
   font-weight: 800;
   background: #1e3a5f;
   color: #f8fafc;
+}
+
+.creator-id-class .role-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.creator-nav-btns {
+  flex-shrink: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
 }
 
 .creator-stat-grid {
@@ -8614,31 +8661,37 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 }
 
 .creator-start-btn {
-  padding: 12px 14px;
-  font-size: 1rem;
+  flex-shrink: 0;
+  padding: 10px 14px;
+  font-size: 0.96rem;
 }
 
 .creator-editor-col {
   display: flex;
   flex-direction: column;
+  min-height: 0;
   overflow: hidden;
 }
 
 .creator-tabs {
+  flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   border-bottom: 1px solid rgba(229, 179, 66, 0.22);
-  background: rgba(9, 18, 34, 0.75);
+  background: rgba(9, 18, 34, 0.82);
 }
 
 .creator-tab {
-  padding: 12px 8px;
+  padding: 10px 6px;
   border: none;
   border-bottom: 3px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  font-size: 0.82rem;
+  font-size: 0.78rem;
   font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
@@ -8650,20 +8703,68 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 .creator-tab.is-active {
   color: #fef08a;
   border-bottom-color: #2dd4bf;
-  background: rgba(13, 148, 136, 0.16);
+  background: rgba(13, 148, 136, 0.18);
 }
 
-.creator-tab-body {
-  padding: 16px;
+.creator-step-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 12px 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(45, 212, 191, 0.45) rgba(10, 20, 36, 0.5);
+}
+
+.creator-step-body::-webkit-scrollbar {
+  width: 7px;
+}
+
+.creator-step-body::-webkit-scrollbar-track {
+  background: rgba(10, 20, 36, 0.4);
+}
+
+.creator-step-body::-webkit-scrollbar-thumb {
+  background: rgba(45, 212, 191, 0.42);
+  border-radius: 999px;
+}
+
+.creator-subtabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.creator-subtab {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1.5px solid #2e4c72;
+  background: #0e1e34;
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.creator-subtab:hover {
+  border-color: #5eead4;
+  color: #f8fafc;
+}
+
+.creator-subtab.is-active {
+  border-color: #2dd4bf;
+  background: rgba(20, 184, 166, 0.25);
+  color: #fef08a;
 }
 
 .creator-faction-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .creator-faction-card {
@@ -8685,13 +8786,13 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 
 .creator-faction-card.is-pirate.is-active {
   border-color: #f87171;
-  background: linear-gradient(155deg, rgba(127, 29, 29, 0.38), rgba(15, 23, 42, 0.9));
+  background: linear-gradient(155deg, rgba(127, 29, 29, 0.42), rgba(15, 23, 42, 0.92));
   box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.35);
 }
 
 .creator-faction-card.is-marine.is-active {
   border-color: #38bdf8;
-  background: linear-gradient(155deg, rgba(12, 74, 110, 0.48), rgba(15, 23, 42, 0.9));
+  background: linear-gradient(155deg, rgba(12, 74, 110, 0.5), rgba(15, 23, 42, 0.92));
   box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
 }
 
@@ -8699,52 +8800,54 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
-.creator-faction-tag {
-  font-size: 0.7rem;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.38);
+.creator-faction-icon {
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.creator-faction-head strong {
+  font-size: 1rem;
+  color: #fff8e7;
 }
 
 .creator-faction-card p {
   margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  font-size: 0.78rem;
+  line-height: 1.38;
   color: #cbd5e1;
 }
 
 .creator-inputs-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
 }
 
 .creator-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .creator-field-label {
-  font-size: 0.78rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 800;
   color: #fde68a;
   letter-spacing: 0.03em;
+  text-transform: uppercase;
 }
 
 .creator-input {
   width: 100%;
-  padding: 9px 12px;
+  padding: 8px 11px;
   border-radius: 7px;
   border: 1.5px solid #355883;
   background: #0b1829;
   color: #f8fafc;
   font-family: var(--font-ui);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 
 .creator-input:focus {
@@ -8752,23 +8855,153 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   border-color: #2dd4bf;
 }
 
-.creator-swatches {
+.creator-body-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.creator-body-card {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 9px;
+  border: 1.5px solid #2b4a73;
+  background: #0d1d33;
+  color: #dbeafe;
+  font-size: 0.76rem;
+  font-weight: 700;
+  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.1s ease;
+}
+
+.creator-body-card:hover {
+  border-color: #5eead4;
+}
+
+.creator-body-card.is-active {
+  border-color: #2dd4bf;
+  background: rgba(20, 184, 166, 0.22);
+  color: #fef08a;
+  box-shadow: 0 0 0 1px rgba(45, 212, 191, 0.45);
+}
+
+.creator-body-thumb {
+  width: 56px;
+  height: 56px;
+  border-radius: 7px;
+  background: rgba(8, 16, 28, 0.9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.creator-body-thumb img {
+  width: 52px;
+  height: 52px;
+  object-fit: contain;
+}
+
+.creator-visual-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
   gap: 7px;
 }
 
+.creator-visual-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.creator-visual-grid.cols-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.creator-visual-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border-radius: 8px;
+  border: 1.5px solid #29466d;
+  background: #0d1d33;
+  color: #dce9fa;
+  text-align: center;
+  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.1s ease;
+}
+
+.creator-visual-tile:hover {
+  border-color: #5eead4;
+  transform: translateY(-1px);
+}
+
+.creator-visual-tile.is-active {
+  border-color: #facc15;
+  background: rgba(20, 184, 166, 0.24);
+  color: #fef08a;
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.45);
+}
+
+.creator-tile-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 6px;
+  background: rgba(8, 15, 28, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.creator-tile-img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+
+.creator-tile-none {
+  font-size: 0.64rem;
+  font-weight: 800;
+  color: #94a3b8;
+  text-transform: uppercase;
+  padding: 0 4px;
+}
+
+.creator-tile-placeholder {
+  font-size: 0.9rem;
+  color: #64748b;
+  letter-spacing: 2px;
+}
+
+.creator-tile-label {
+  font-size: 0.66rem;
+  font-weight: 700;
+  line-height: 1.15;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.creator-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .creator-swatch {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   border: 2px solid rgba(255, 255, 255, 0.25);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   transition: transform 0.1s ease, border-color 0.12s ease;
 }
 
 .creator-swatch:hover {
-  transform: scale(1.08);
+  transform: scale(1.1);
 }
 
 .creator-swatch.is-active {
@@ -8782,8 +9015,8 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 }
 
 .creator-swatch.is-mini {
-  width: 22px;
-  height: 22px;
+  width: 21px;
+  height: 21px;
   border-radius: 5px;
 }
 
@@ -8794,12 +9027,12 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 }
 
 .creator-chip {
-  padding: 6px 11px;
+  padding: 6px 10px;
   border-radius: 7px;
   border: 1.5px solid #2e4c72;
   background: #102238;
   color: #dce9fa;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 600;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
@@ -8824,102 +9057,151 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   color: #dbeafe;
   cursor: pointer;
 }
 
-.creator-note {
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(14, 116, 144, 0.18);
-  border: 1px solid rgba(56, 189, 248, 0.35);
-  font-size: 0.8rem;
-  line-height: 1.45;
-  color: #e0f2fe;
+.creator-tip-line {
+  margin-top: auto;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: rgba(14, 116, 144, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  font-size: 0.74rem;
+  color: #bae6fd;
 }
 
 .creator-class-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
 }
 
-.creator-class-card {
+.creator-class-mini {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px;
+  align-items: center;
+  gap: 9px;
+  padding: 10px;
   text-align: left;
   border-radius: 9px;
   border: 1.5px solid #2c4a70;
-  background: #0f2036;
+  background: #0d1d33;
   color: var(--text-main);
+  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.1s ease;
 }
 
-.creator-class-card:hover {
+.creator-class-mini:hover {
   border-color: #5eead4;
+  transform: translateY(-1px);
 }
 
-.creator-class-card.is-active {
+.creator-class-mini.is-active {
   border-color: #facc15;
-  background: linear-gradient(145deg, rgba(17, 68, 78, 0.55), rgba(14, 28, 48, 0.95));
+  background: linear-gradient(145deg, rgba(17, 68, 78, 0.62), rgba(14, 28, 48, 0.96));
+  box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.4);
 }
 
-.creator-class-top {
+.creator-class-mini-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 7px;
+  background: rgba(8, 16, 28, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.2);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.creator-class-badge {
-  font-size: 0.68rem;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(15, 23, 42, 0.72);
-  color: #99f6e4;
+.creator-class-mini-icon img {
+  width: 38px;
+  height: 38px;
+  object-fit: contain;
 }
 
-.creator-class-card p {
-  margin: 0;
-  font-size: 0.76rem;
-  color: #cbd5e1;
-  line-height: 1.38;
-}
-
-.creator-class-stats {
+.creator-class-mini-text {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #fde68a;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
-.creator-move-preview {
+.creator-class-mini-text strong {
+  font-size: 0.86rem;
+  color: #fff8e7;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.creator-class-mini-text span {
+  font-size: 0.68rem;
+  color: #99f6e4;
+  line-height: 1.25;
+}
+
+.creator-class-detail {
   padding: 12px;
+  border-radius: 9px;
+  background: rgba(10, 22, 38, 0.88);
+  border: 1.5px solid rgba(45, 212, 191, 0.3);
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.creator-move-head {
+.creator-class-detail-head {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
 }
 
-.creator-move-head span {
-  font-size: 0.78rem;
+.creator-class-detail-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.95rem;
+  color: #fef08a;
+}
+
+.creator-class-subname {
+  font-size: 0.72rem;
   color: var(--text-muted);
+  font-weight: 600;
+}
+
+.creator-class-badge {
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.82);
+  color: #99f6e4;
+}
+
+.creator-class-desc {
+  margin: 0;
+  font-size: 0.78rem;
+  line-height: 1.38;
+  color: #dbeafe;
+}
+
+.creator-class-passive {
+  font-size: 0.74rem;
+  color: #fde68a;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(146, 64, 14, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.28);
 }
 
 .creator-move-list {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .creator-move-pill {
@@ -8927,9 +9209,10 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   border-radius: 6px;
   background: #142c49;
   border: 1px solid #355883;
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: #e0f2fe;
 }
+
 
 /* --- World Map (Carta Náutica) --- */
 .wmap-screen {
@@ -9377,10 +9660,36 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   opacity: 0.78;
 }
 
+.tailor-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tailor-card-thumb {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  background: rgba(8, 15, 28, 0.92);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.tailor-card-thumb.is-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  font-size: 0.78rem;
+  letter-spacing: 2px;
+}
+
 .tailor-card h4 {
   margin: 0;
-  font-size: 0.9rem;
+  font-size: 0.86rem;
   color: #f8fafc;
+  line-height: 1.25;
 }
 
 .tailor-card-top {
@@ -9634,27 +9943,63 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 }
 
 @media (max-width: 860px) {
+  .creator-screen {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow: visible;
+  }
+
   .creator-layout,
   .tailor-layout,
   .wardrobe-layout {
     grid-template-columns: 1fr;
   }
 
-  .creator-preview-col,
+  .creator-preview-col {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+  }
+
+  .creator-stage {
+    flex: none;
+    min-height: 185px;
+    height: 185px;
+  }
+
+  .creator-step-body {
+    overflow: visible;
+  }
+
   .tailor-preview-box {
     position: static;
   }
 }
 
 @media (max-width: 640px) {
+  .creator-title-wrap {
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
   .creator-tabs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .creator-faction-grid,
-  .creator-inputs-row,
-  .creator-class-grid {
+  .creator-inputs-row {
     grid-template-columns: 1fr;
+  }
+
+  .creator-class-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .creator-visual-grid.cols-4,
+  .creator-visual-grid.cols-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .wmap-sea-tabs {
