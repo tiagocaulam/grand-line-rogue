@@ -20,10 +20,11 @@ import {
   COATS_CATALOG,
   WEAPONS_CATALOG,
   DEFAULT_PROTAGONIST_APPEARANCE
-} from '../data/customizer_catalog.js';
+} from '../data/customizer_catalog.js?v=2';
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
+const CUSTOMIZER_ASSET_VERSION = '2';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -52,7 +53,7 @@ function loadImage(url) {
     }
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`Falha ao carregar sprite sheet: ${url}`));
-    img.src = url;
+    img.src = `${url}${url.includes('?') ? '&' : '?'}v=${CUSTOMIZER_ASSET_VERSION}`;
   });
 }
 

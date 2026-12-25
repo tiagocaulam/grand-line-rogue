@@ -12,7 +12,7 @@ import {
   iconSvg,
   mapSpriteSvg
 } from './helpers.js';
-import { renderCrewView, renderBagView } from './crew_view.js';
+import { renderCrewView, renderBagView } from './crew_view.js?v=2';
 
 function getLeadEnemy(node, island) {
   if (!node) return null;
