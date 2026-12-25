@@ -27,7 +27,7 @@ export const SOURCE_RAMPS = {
 export const BODY_TYPES = [
   { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 2],  handOffset: [-1, 1] },
   { id: 'medium', index: 1, label: 'Atlético / Médio',  headOffset: [0, 0],  handOffset: [0, 0] },
-  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [0, -2], handOffset: [3, -1] }
+  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [0, -2], handOffset: [2, -1] }
 ];
 
 export const SKIN_PALETTES = [

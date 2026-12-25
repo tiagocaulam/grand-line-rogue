@@ -20,11 +20,11 @@ import {
   COATS_CATALOG,
   WEAPONS_CATALOG,
   DEFAULT_PROTAGONIST_APPEARANCE
-} from '../data/customizer_catalog.js?v=2';
+} from '../data/customizer_catalog.js?v=3';
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '2';
+const CUSTOMIZER_ASSET_VERSION = '3';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -309,10 +309,10 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   const by = Math.max(0, Math.min(CELL - bustSize, Math.round(headTopY)));
   const thumbUrl = renderCroppedCanvas(outlined, bx, by, bustSize, bustSize, 128, 128);
 
-  // Close-Up 128x128 super nítido focado exatamente no rosto/expressão/barba/chapéu
-  const faceSize = 22;
+  // Close-Up 128x128 super nítido focado exatamente no rosto/expressão/barba/chapéu (cabeça 11x12 MUGEN)
+  const faceSize = 20;
   const fx = Math.max(0, Math.min(CELL - faceSize, Math.round((32 + hdx) - faceSize / 2)));
-  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((12 + hdy) - faceSize / 2)));
+  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((11 + hdy) - faceSize / 2)));
   const faceCloseUp = renderCroppedCanvas(outlined, fx, fy, faceSize, faceSize, 128, 128);
 
   const result = {
@@ -388,7 +388,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     const eye = byId(EYES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, 0, 0, eyeMap);
-    cx = 32; cy = 11; size = 18;
+    cx = 33; cy = 11; size = 16;
   } else if (kind === 'hair') {
     const hair = byId(HAIRS_CATALOG, itemId);
     if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, 0, 0, hairMap);
@@ -400,7 +400,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
     if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, 0, 0, beardMap);
-    cx = 33; cy = 14; size = 20;
+    cx = 33; cy = 14; size = 18;
   } else if (kind === 'hat') {
     const hat = byId(HATS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
