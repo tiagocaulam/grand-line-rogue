@@ -2,6 +2,7 @@ import { optcPaths } from './assets.js';
 import { getCharacterSpriteImages, PNG_SPRITE_MAP } from './character_sprites.js';
 import { RAW_ENEMY_POOL_EXT } from './enemies_ext.js';
 import { RAW_MAYHEM_CREW } from './mayhem_crew.js';
+import { EXTRA_PIRATE_ENEMIES } from './factions.js';
 
 export const STARTER_IDS = ['luffy', 'zoro', 'sanji'];
 
@@ -2254,5 +2255,5 @@ const RAW_ENEMY_POOL = {
 };
 
 export const ENEMY_POOL = Object.fromEntries(
-  Object.entries({ ...RAW_ENEMY_POOL, ...RAW_ENEMY_POOL_EXT }).map(([id, data]) => [id, withOptc(data)])
+  Object.entries({ ...RAW_ENEMY_POOL, ...RAW_ENEMY_POOL_EXT, ...EXTRA_PIRATE_ENEMIES }).map(([id, data]) => [id, withOptc(data)])
 );

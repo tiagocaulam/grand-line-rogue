@@ -9,7 +9,27 @@ import { EQUIPMENTS, EQUIPMENT_LIST, CONSUMABLES, CONSUMABLE_LIST } from '../js/
 import { ISLANDS, ISLAND_LIST } from '../js/data/islands.js';
 import { EVENTS } from '../js/data/events.js';
 import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEADS } from '../js/data/ships.js';
-import { PIXEL_MAPS, PIXEL_ARENAS } from '../js/data/assets.js';
+import { PIXEL_MAPS, PIXEL_ARENAS, WORLD_CHARTS, MARINE_SHIP_SPRITES } from '../js/data/assets.js';
+import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../js/data/classes.js';
+import {
+  FACTIONS,
+  MARINE_RANKS,
+  isEnemyMarineOrWG,
+  computeMarineCaptureRewards,
+  applyMarineRenown,
+  getMarineRankForRenown
+} from '../js/data/factions.js';
+import {
+  WORLD_NODES,
+  WORLD_SEAS,
+  getAvailableWorldIslandIds,
+  getMarineSanitizedIsland
+} from '../js/data/world_graph.js';
+import {
+  CUSTOMIZER_SHEETS,
+  DEFAULT_PROTAGONIST_APPEARANCE,
+  getWeaponIdForClass
+} from '../js/data/customizer_catalog.js';
 import {
   BOUNTY_RANK_KEY,
   MAX_ACTIVE_CREW,
@@ -60,7 +80,15 @@ import {
   sellBagItem,
   loadBountyRank,
   recordRunToBountyRank,
-  advanceToNextIsland
+  advanceToNextIsland,
+  travelToWorldIsland,
+  markWorldIslandConquered,
+  buyWardrobeItem,
+  updateProtagonistAppearance,
+  saveChronicleRun,
+  loadChronicleRun,
+  clearChronicleRun,
+  clearCustomHeroTemplate
 } from '../js/core/state.js';
 import { generateIslandMap, getAccessibleNodeIds } from '../js/core/map_gen.js';
 import { createBattleState, stepBattle, runAutoBattle, finalizeBattleToRun } from '../js/sim/battle_engine.js';
@@ -1822,6 +1850,177 @@ function testV5ShipAndModes() {
   console.log('   OK: Navio, Estacoes, Conves Neutro, Equipamento Duplo e Modo Mayhem validados.');
 }
 
+function testV6ChronicleCustomMode() {
+  console.log('15. Testando Modo Crônica (assets, grafo 26 ilhas, Marinha sem fogo amigo, capturas, 6 classes, guarda-roupa)...');
+
+  // 1) Assets customizer, anchors, cartas náuticas e navios da Marinha
+  for (const [k, relPath] of Object.entries(CUSTOMIZER_SHEETS)) {
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, relPath)), `CUSTOMIZER_SHEETS.${k} ausente: ${relPath}`);
+  }
+  assert.ok(fs.existsSync(path.join(ROOT_DIR, 'assets', 'customizer', 'anchors.json')), 'anchors.json ausente');
+  for (const [k, relPath] of Object.entries(WORLD_CHARTS)) {
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, relPath)), `WORLD_CHARTS.${k} ausente: ${relPath}`);
+  }
+  for (const [k, relPath] of Object.entries(MARINE_SHIP_SPRITES)) {
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, relPath)), `MARINE_SHIP_SPRITES.${k} ausente: ${relPath}`);
+  }
+
+  // 2) Alcançabilidade BFS a partir de shells_town cobre todas as 26 ilhas
+  const visited = new Set(['shells_town']);
+  const queue = ['shells_town'];
+  while (queue.length > 0) {
+    const cur = queue.shift();
+    const node = WORLD_NODES[cur];
+    assert.ok(node, `Nó ausente em WORLD_NODES: ${cur}`);
+    for (const nextId of node.neighbors || []) {
+      if (!visited.has(nextId)) {
+        visited.add(nextId);
+        queue.push(nextId);
+      }
+    }
+  }
+  assert.equal(visited.size, 26, `BFS deve alcançar todas as 26 ilhas (alcançou ${visited.size})`);
+
+  // 3) 26 ilhas × 5 seeds = 130 mapas na rota Marinha: ZERO inimigos Marinha/GM
+  for (let idx = 0; idx < ISLAND_LIST.length; idx += 1) {
+    const rawIsl = ISLAND_LIST[idx];
+    const san = getMarineSanitizedIsland(rawIsl);
+    assert.equal(isEnemyMarineOrWG(san.bossId), false, `bossId sanitizado ainda é Marinha/GM em ${rawIsl.id}: ${san.bossId}`);
+    for (const encList of [san.earlyEncounters || [], san.commonEncounters || [], san.eliteEncounters || [], [san.bossEncounter || []]]) {
+      for (const enc of encList) {
+        for (const eid of enc) {
+          assert.equal(isEnemyMarineOrWG(eid), false, `Encontro sanitizado vazou Marinha/GM em ${rawIsl.id}: ${eid}`);
+        }
+      }
+    }
+    for (let s = 0; s < 5; s += 1) {
+      const m = generateIslandMap(idx, makeRng(12000 + idx * 100 + s), { faction: 'marine', effectiveIslandIndex: idx });
+      for (const n of m.nodes) {
+        if (n.type === 'battle' || n.type === 'elite' || n.type === 'boss') {
+          for (const eid of n.payload?.enemyIds || []) {
+            assert.equal(isEnemyMarineOrWG(eid), false, `Mapa Marinha (${rawIsl.id} seed=${s} node=${n.id}) vazou Marinha/GM: ${eid}`);
+          }
+        }
+      }
+    }
+  }
+
+  try {
+    // 4) Capturas remuneradas da Marinha, promoção até Capitão e bônus de patente
+    const marRun = createNewRun('custom_hero', makeRng(15001), {
+      mode: 'chronicle',
+      protagonist: {
+        name: 'Kaito Test',
+        epithet: 'Justiça',
+        faction: 'marine',
+        classId: 'espadachim',
+        type: 'DEX',
+        appearance: { ...DEFAULT_PROTAGONIST_APPEARANCE, weaponId: getWeaponIdForClass('espadachim', 0) }
+      }
+    });
+    assert.equal(marRun.mode, 'chronicle');
+    assert.equal(marRun.faction, 'marine');
+    const heroMember = marRun.crew[0];
+    const statsBeforePromo = computeCharacterStats(heroMember, { crew: marRun.crew, bench: marRun.bench });
+
+    const capBattle = createBattleState(marRun, ['alvida_iron', 'buggy_thug'], { islandIndex: 0, rng: makeRng(15002) });
+    // Garantir vitória rápida para testar pagamento de captura
+    capBattle.allies[0].atk = 9999;
+    capBattle.allies[0].spd = 9999;
+    runAutoBattle(capBattle, 40);
+    assert.equal(capBattle.winner, 'allies', 'Batalha de captura deve terminar com vitória dos aliados');
+    const fin = finalizeBattleToRun(marRun, capBattle);
+    assert.ok(fin.captureReport && fin.captureReport.totalCaptureBerries > 0, 'Marinha deve receber Berries por captura');
+    assert.ok(fin.captureReport.totalRenown > 0, 'Marinha deve receber Renome por captura');
+    assert.ok(marRun.capturedPirates.length >= 2, 'capturedPirates deve registrar os piratas derrotados');
+
+    // Promoção até Capitão (índice 6) -> desbloqueia coat_marine_justice e aumenta atributos
+    const captainRank = MARINE_RANKS[6];
+    assert.equal(captainRank.title, 'Capitão', 'Rank[6] deve ser Capitão');
+    const needed = Math.max(0, captainRank.minRenown - (marRun.marineRenown || 0));
+    const promo = applyMarineRenown(marRun, needed);
+    assert.equal(promo.promoted, true, 'Deve promover ao alcançar renome de Capitão');
+    assert.equal(getMarineRankForRenown(marRun.marineRenown).index >= 6, true, 'Patente deve ser >= Capitão');
+    assert.ok(marRun.wardrobe.ownedIds.includes('coat_marine_justice'), 'Capitão deve desbloquear coat_marine_justice');
+
+    heroMember.marineRankBonusPct = getMarineRankForRenown(marRun.marineRenown).statBonusPct;
+    const statsAfterPromo = computeCharacterStats(heroMember, { crew: marRun.crew, bench: marRun.bench });
+    assert.ok(statsAfterPromo.atk > statsBeforePromo.atk, 'Promoção de patente deve elevar ATQ via marineRankBonusPct');
+    assert.ok(statsAfterPromo.maxHp > statsBeforePromo.maxHp, 'Promoção de patente deve elevar HP via marineRankBonusPct');
+
+    // 5) Recrutamento filtrado por facção + viagem não-linear
+    const pirateCands = new Set();
+    for (let i = 0; i < 15; i += 1) {
+      for (const c of getRecruitCandidates(marRun, 4, makeRng(15200 + i))) {
+        pirateCands.add(c.id);
+      }
+    }
+    assert.ok(pirateCands.size > 0, 'Rota Marinha deve encontrar recrutas elegíveis');
+
+    const worldDone = markWorldIslandConquered(marRun, 'shells_town');
+    assert.equal(worldDone.ok, true);
+    assert.equal(worldDone.firstTime, true);
+    const available = getAvailableWorldIslandIds(marRun.world);
+    assert.ok(available.includes('orange_town'), 'Após Shells Town, Orange Town deve estar acessível');
+    assert.ok(available.includes('syrup_village'), 'Após Shells Town, Syrup Village deve estar acessível');
+    const sailOrange = travelToWorldIsland(marRun, 'orange_town', makeRng(15300));
+    assert.equal(sailOrange.ok, true);
+    assert.equal(marRun.world.currentIslandId, 'orange_town');
+    const sailSyrup = travelToWorldIsland(marRun, 'syrup_village', makeRng(15301));
+    assert.equal(sailSyrup.ok, true);
+    assert.equal(marRun.world.currentIslandId, 'syrup_village');
+
+    // 6) Todas as 6 classes: criação, moveTree 5 tiers, batalha auto, compra de cosmético e save/load
+    for (let ci = 0; ci < PROTAGONIST_CLASS_LIST.length; ci += 1) {
+      const cls = PROTAGONIST_CLASS_LIST[ci];
+      assert.equal(cls.moveTree.length, 5, `Classe ${cls.id} deve ter moveTree de 5 tiers`);
+      const cRun = createNewRun('custom_hero', makeRng(16000 + ci), {
+        mode: 'chronicle',
+        protagonist: {
+          name: `Heroi ${cls.id}`,
+          epithet: cls.name,
+          faction: 'pirate',
+          classId: cls.id,
+          type: cls.defaultType,
+          appearance: { ...DEFAULT_PROTAGONIST_APPEARANCE, weaponId: getWeaponIdForClass(cls.id, 0) }
+        }
+      });
+      const b = createBattleState(cRun, ['mountain_bandit'], { islandIndex: 0, rng: makeRng(16100 + ci) });
+      const resBattle = runAutoBattle(b, 60);
+      assert.ok(resBattle.winner === 'allies' || resBattle.winner === 'enemies' || b.turns > 0, `Batalha da classe ${cls.id} deve executar sem erro`);
+
+      cRun.berries = 2000;
+      const buyRes = buyWardrobeItem(cRun, 'hat_straw_hat');
+      assert.equal(buyRes.ok, true, `Compra no alfaiate deve funcionar para classe ${cls.id}`);
+      assert.ok(cRun.berries < 2000, 'Berries devem ser descontados na compra de roupa');
+      assert.equal(cRun.protagonist.appearance.hatId, 'hat_straw_hat');
+
+      const appRes = updateProtagonistAppearance(cRun, { hairColorId: 'azul_noite' });
+      assert.equal(appRes.ok, true);
+      assert.equal(cRun.protagonist.appearance.hairColorId, 'azul_noite');
+    }
+
+    // 7) Persistência saveChronicleRun / loadChronicleRun
+    withMockLocalStorage(() => {
+      assert.equal(saveChronicleRun(marRun), true);
+      const loaded = loadChronicleRun();
+      assert.ok(loaded, 'loadChronicleRun deve restaurar save');
+      assert.equal(loaded.mode, 'chronicle');
+      assert.equal(loaded.faction, 'marine');
+      assert.equal(loaded.protagonist.name, 'Kaito Test');
+      assert.equal(loaded.world.currentIslandId, 'syrup_village');
+      assert.ok(loaded.wardrobe.ownedIds.includes('coat_marine_justice'));
+      clearChronicleRun();
+      assert.equal(loadChronicleRun(), null);
+    });
+  } finally {
+    clearCustomHeroTemplate();
+  }
+
+  assert.equal(CREW_POOL.custom_hero, undefined, 'clearCustomHeroTemplate deve remover custom_hero do CREW_POOL');
+  console.log('   OK: Modo Crônica validado (130 mapas Marinha limpos, 26 ilhas alcançáveis, capturas, promoções, 6 classes, alfaiate e save).');
+}
+
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
@@ -1837,3 +2036,4 @@ testBacklineFormation();
 testBenchHalfXpAndThirdAttack();
 testV5ShipAndModes();
 runStatisticalSimulation();
+testV6ChronicleCustomMode();

@@ -1,5 +1,7 @@
 import { ISLAND_LIST } from '../data/islands.js';
 import { ENEMY_POOL } from '../data/characters.js';
+import { getMarineSanitizedIsland } from '../data/world_graph.js';
+import { isEnemyMarineOrWG } from '../data/factions.js';
 
 const Y_BY_LAYER = [92, 78, 64, 50, 36, 22, 9];
 
@@ -120,22 +122,30 @@ function isNamedEnemy(enemyId) {
   return Boolean(tpl && tpl.isGeneric === false);
 }
 
-function getGenericPoolForIsland(island) {
+function getGenericPoolForIsland(island, faction = 'pirate') {
   const genericIds = new Set();
   for (const list of [island.earlyEncounters || [], island.commonEncounters || []]) {
     for (const enc of list) {
       for (const eid of enc) {
-        if (!isNamedEnemy(eid)) genericIds.add(eid);
+        if (!isNamedEnemy(eid) && (faction !== 'marine' || !isEnemyMarineOrWG(eid))) {
+          genericIds.add(eid);
+        }
       }
     }
   }
   const arr = [...genericIds];
-  return arr.length > 0 ? arr : ['marine_fist', 'marine_sword', 'marine_gun'];
+  if (arr.length > 0) return arr;
+  return faction === 'marine'
+    ? ['mountain_bandit', 'buggy_thug', 'buggy_bearded']
+    : ['marine_fist', 'marine_sword', 'marine_gun'];
 }
 
-function pickUniqueEncounter(pool, usedNamedEnemies, island, tier, layer, rng) {
+function pickUniqueEncounter(pool, usedNamedEnemies, island, tier, layer, rng, faction = 'pirate') {
   const candidates = (pool || []).filter((enc) =>
-    enc.every((eid) => !isNamedEnemy(eid) || !usedNamedEnemies.has(eid))
+    enc.every((eid) =>
+      (!isNamedEnemy(eid) || !usedNamedEnemies.has(eid)) &&
+      (faction !== 'marine' || !isEnemyMarineOrWG(eid))
+    )
   );
 
   let chosen = null;
@@ -147,8 +157,7 @@ function pickUniqueEncounter(pool, usedNamedEnemies, island, tier, layer, rng) {
     }
     chosen = [...(pickRandom(ordered, rng) || ordered[0])];
   } else {
-    // Fallback com capangas genéricos da ilha (garante no máximo 1 aparição por inimigo nomeado no mapa)
-    const generics = getGenericPoolForIsland(island);
+    const generics = getGenericPoolForIsland(island, faction);
     const targetCount = tier === 'elite'
       ? Math.min(5, (island.order || 1) + 2)
       : Math.min(5, (island.order || 1) + 1);
@@ -166,15 +175,15 @@ function pickUniqueEncounter(pool, usedNamedEnemies, island, tier, layer, rng) {
   return chosen;
 }
 
-function buildPayload(type, island, rng, layer = 2, usedNamedEnemies = new Set()) {
+function buildPayload(type, island, rng, layer = 2, usedNamedEnemies = new Set(), faction = 'pirate') {
   if (type === 'battle') {
     const useEarly = layer === 1 && Array.isArray(island.earlyEncounters) && island.earlyEncounters.length > 0;
     const pool = useEarly ? island.earlyEncounters : island.commonEncounters;
-    const enemyIds = pickUniqueEncounter(pool, usedNamedEnemies, island, 'common', layer, rng);
+    const enemyIds = pickUniqueEncounter(pool, usedNamedEnemies, island, 'common', layer, rng, faction);
     return { enemyIds, tier: 'common' };
   }
   if (type === 'elite') {
-    const enemyIds = pickUniqueEncounter(island.eliteEncounters, usedNamedEnemies, island, 'elite', layer, rng);
+    const enemyIds = pickUniqueEncounter(island.eliteEncounters, usedNamedEnemies, island, 'elite', layer, rng, faction);
     return { enemyIds, tier: 'elite' };
   }
   if (type === 'boss') {
@@ -247,9 +256,7 @@ function connectLayersPlanar(prevLayer, nextLayer, rng) {
       const distAdvanceJ = Math.abs(prevLayer[i].x - nextLayer[j + 1].x);
       const distBoth = Math.abs(prevLayer[i + 1].x - nextLayer[j + 1].x);
 
-      // Escolhe passo que evita cruzamento e oferece ramificacao organica
       if (rng() < 0.35 && distBoth <= Math.min(distAdvanceI, distAdvanceJ) + 12) {
-        // Ramifica por um lado antes de fechar a diagonal para criar escolha real sem cruzar
         if (distAdvanceJ <= distAdvanceI) {
           j += 1;
           addEdge(prevLayer[i], nextLayer[j]);
@@ -276,10 +283,16 @@ function connectLayersPlanar(prevLayer, nextLayer, rng) {
  * Gera um mapa DAG vertical de 7 camadas (0 a 6) para a ilha informada.
  * @param {number} islandIndex Indice da ilha (0 a ISLAND_LIST.length - 1)
  * @param {Function} rng Gerador pseudoaleatorio [0,1)
+ * @param {object} opts Opcoes do Modo Cronica ({ faction, effectiveIslandIndex })
  */
-export function generateIslandMap(islandIndex = 0, rng = Math.random) {
+export function generateIslandMap(islandIndex = 0, rng = Math.random, opts = {}) {
   const safeIndex = Math.max(0, Math.min(ISLAND_LIST.length - 1, islandIndex));
-  const island = ISLAND_LIST[safeIndex];
+  const faction = opts?.faction === 'marine' ? 'marine' : 'pirate';
+  const effectiveIslandIndex = typeof opts?.effectiveIslandIndex === 'number'
+    ? Math.max(0, Math.min(ISLAND_LIST.length - 1, opts.effectiveIslandIndex))
+    : safeIndex;
+  const rawIsland = ISLAND_LIST[safeIndex];
+  const island = faction === 'marine' ? getMarineSanitizedIsland(rawIsland) : rawIsland;
   const layers = [];
   const nodes = [];
   const nodeById = {};
@@ -321,7 +334,7 @@ export function generateIslandMap(islandIndex = 0, rng = Math.random) {
         completed: layer === 0,
         nextIds: [],
         prevIds: [],
-        payload: buildPayload(type, island, rng, layer, usedNamedEnemies)
+        payload: buildPayload(type, island, rng, layer, usedNamedEnemies, faction)
       };
 
       layerNodes.push(node);
@@ -338,6 +351,8 @@ export function generateIslandMap(islandIndex = 0, rng = Math.random) {
 
   return {
     islandIndex: safeIndex,
+    effectiveIslandIndex,
+    faction,
     islandId: island.id,
     islandName: island.name,
     layers,

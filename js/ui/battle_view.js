@@ -852,11 +852,35 @@ export function renderBattleView(container, run, node, battle, actions) {
             </div>`)
       : '';
     const isBoss = node?.type === 'boss';
+    const isChronicle = run.mode === 'chronicle';
     const nextBtnLabel = !isVictory
       ? 'Ver Resumo'
       : isBoss
-        ? (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Conquista Final!' : 'Próxima Ilha!')
+        ? (isChronicle
+          ? (island?.id === 'egghead' ? 'Conquista Final!' : 'Carta Náutica!')
+          : (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Conquista Final!' : 'Próxima Ilha!'))
         : 'Mapa';
+
+    const captureHtml = result?.captureReport ? `
+      <div class="marine-capture-report">
+        <div class="marine-capture-head">
+          <strong>⚖ Relatório de Captura da Marinha</strong>
+          <span>+${result.captureReport.totalRenown} Renome · +${esc(formatBerries(result.captureReport.totalCaptureBerries))}</span>
+        </div>
+        <div class="marine-capture-list">
+          ${result.captureReport.captured.slice(0, 6).map((c) => `
+            <span class="marine-capture-chip">${esc(c.name)} <b>+${esc(formatBerries(c.berries))}</b></span>
+          `).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    const promoHtml = result?.marinePromotion?.promoted ? `
+      <div class="marine-promo-banner">
+        ⭐ <strong>PROMOÇÃO OFICIAL!</strong> Você agora é <strong>${esc(result.marinePromotion.toRank.title)}</strong>!
+        ${result.marinePromotion.newlyUnlocked?.length ? `<div class="marine-promo-unlock">Novo uniforme desbloqueado no Guarda-Roupa!</div>` : ''}
+      </div>
+    ` : '';
 
     resultSlot.innerHTML = `
       <div class="battle-result-panel pixel-panel ${isVictory ? 'is-victory' : 'is-defeat'}">
@@ -874,6 +898,8 @@ export function renderBattleView(container, run, node, battle, actions) {
             </div>
           </div>
 
+          ${promoHtml}
+          ${captureHtml}
           ${result.cookHealApplied ? `<p class="cook-heal-note">Cozinha: +${cookPctVal}% HP</p>` : ''}
           ${result.doctorCuredDots ? `<p class="doctor-cure-note">Enfermaria: status limpos</p>` : ''}
           ${shipStatusHtml}

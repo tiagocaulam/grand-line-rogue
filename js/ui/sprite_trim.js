@@ -1,10 +1,14 @@
 import { PNG_SPRITE_MAP, getCharacterSpriteImages } from '../data/character_sprites.js';
+import { CREW_POOL } from '../data/characters.js';
 
 const TRIM_CACHE = new Map();
 
 export function getUnitBattleSpriteUrl(unit) {
+  const id = unit?.charId || unit?.id;
+  if (id === 'custom_hero') {
+    return CREW_POOL.custom_hero?.images?.full || unit?.images?.full || unit?.images?.thumb || '';
+  }
   if (!unit?.isGeneric) {
-    const id = unit?.charId || unit?.id;
     if (id && PNG_SPRITE_MAP[id]) {
       return `assets/sprites/${PNG_SPRITE_MAP[id]}.png`;
     }
@@ -17,7 +21,11 @@ export function getUnitBattleSpriteUrl(unit) {
 
 export function getTrimmedSpriteUrl(url) {
   if (!url) return Promise.resolve('');
-  if (url.startsWith('data:image/svg+xml') || url.startsWith('assets/sprites/')) {
+  if (
+    url.startsWith('data:image/svg+xml') ||
+    url.startsWith('data:image/png') ||
+    url.startsWith('assets/sprites/')
+  ) {
     return Promise.resolve(url);
   }
   if (TRIM_CACHE.has(url)) return TRIM_CACHE.get(url);

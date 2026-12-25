@@ -15,15 +15,22 @@ import {
   getTotalCrewCount,
   useConsumableOutOfBattle,
   advanceToNextIsland,
+  travelToWorldIsland,
+  markWorldIslandConquered,
   saveRun,
   loadRun,
   clearSavedRun,
+  loadChronicleRun,
+  clearChronicleRun,
   computeCharacterStats,
   awardIslandBounties,
   awardIslandClearReward,
   loadBountyRank,
   recordRunToBountyRank
 } from './core/state.js';
+import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js';
+import { WORLD_NODES, getMarineSanitizedIsland } from './data/world_graph.js';
+import { getMarineRankForRenown, getNextMarineRank } from './data/factions.js';
 import { createBattleState } from './sim/battle_engine.js';
 import {
   isMuted,
@@ -55,14 +62,32 @@ import {
 import { renderMapView } from './ui/map_view.js';
 import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
-import { renderCrewView, renderBagView, renderWantedView, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
+import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js';
 import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js';
 import { renderShipyardPanel, bindShipyardEvents } from './ui/shipyard_view.js';
 import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
+import { renderCharacterCreatorView } from './ui/character_creator_view.js';
+import { renderWorldMapView } from './ui/world_map_view.js';
+import { composeAvatarAsync } from './ui/avatar_composer.js';
 
 const appRoot = document.getElementById('app');
 let lastRenderedScreen = null;
+
+function createDefaultCreatorDraft() {
+  return {
+    activeTab: 'identity',
+    faction: 'pirate',
+    name: '',
+    epithet: '',
+    classId: 'lutador',
+    type: 'STR',
+    appearance: {
+      ...DEFAULT_PROTAGONIST_APPEARANCE,
+      weaponId: getWeaponIdForClass('lutador', 0)
+    }
+  };
+}
 
 function resetViewportScroll() {
   if (typeof window === 'undefined') return;
@@ -78,8 +103,8 @@ function resetViewportScroll() {
 
 const appState = {
   run: null,
-  screen: 'home', // 'home' | 'map' | 'recruit' | 'battle' | 'shop' | 'event' | 'treasure' | 'island_victory' | 'campaign_victory' | 'run_defeat'
-  activeModal: null, // null | 'crew' | 'bag'
+  screen: 'home', // 'home' | 'creator' | 'world_map' | 'map' | 'recruit' | 'battle' | 'shop' | 'event' | 'treasure' | 'island_victory' | 'campaign_victory' | 'run_defeat'
+  activeModal: null, // null | 'crew' | 'bag' | 'wanted' | 'wardrobe'
   activeNodeId: null,
   activeBattle: null,
   battleController: null,
@@ -87,6 +112,12 @@ const appState = {
   autoSpecial: true,
   selectedMode: 'story',
   homeStep: 'modes', // 'modes' | 'starters'
+  creatorDraft: createDefaultCreatorDraft(),
+  worldSeaId: 'east_blue',
+  selectedWorldIslandId: 'shells_town',
+  tailorTryItemId: null,
+  portTailorNode: null,
+  portTailorReturnToWorld: false,
   selectedNodeId: null,
   selectedCrewUid: null,
   selectedSynergyId: null,
@@ -116,17 +147,27 @@ function renderBountyRankBoard(rankList, highlightRunId = null, title = 'Mural d
     const statusLabel = entry.victory ? 'Campeão' : 'Derrotado';
     const statusCls = entry.victory ? 'is-champion' : 'is-defeated';
 
+    const isChronicleEntry = entry.mode === 'chronicle';
+    const isMarineEntry = isChronicleEntry && entry.faction === 'marine';
+    const factionBadge = isChronicleEntry
+      ? `<span class="faction-pill is-${esc(entry.faction || 'pirate')}">${isMarineEntry ? 'MARINHA' : 'CRÔNICA'}</span>`
+      : '';
+    const scoreText = isMarineEntry
+      ? `⚖ ${esc(entry.marineRankTitle || 'Marinha')} (${entry.marineRenown || 0} Ren.)`
+      : formatBounty(entry.bounty);
+
     return `
       <tr class="rank-row ${isCurrent ? 'is-current-run' : ''}">
         <td class="rank-pos">#${index + 1}</td>
         <td class="rank-captain">
-          <img class="rank-avatar" ${getPortraitAttrs(capTpl?.images?.thumb, entry.captainName || 'Pirata', capTpl?.type)} alt="" />
+          <img class="rank-avatar ${isChronicleEntry ? 'pixel-art' : ''}" ${getPortraitAttrs(capTpl?.images?.thumb, entry.captainName || 'Pirata', capTpl?.type)} alt="" />
           <span>${esc(entry.captainName || capTpl?.shortName || 'Pirata')}</span>
+          ${factionBadge}
           ${isCurrent ? `<span class="rank-you-badge">Atual</span>` : ''}
         </td>
         <td class="rank-island">${islandNum}/${ISLAND_LIST.length} (${esc(islandName)})</td>
         <td class="rank-status"><span class="rank-status-pill ${statusCls}">${esc(statusLabel)}</span></td>
-        <td class="rank-bounty">${esc(formatBounty(entry.bounty))}</td>
+        <td class="rank-bounty">${isMarineEntry ? scoreText : esc(scoreText)}</td>
       </tr>
     `;
   }).join('');
@@ -192,6 +233,7 @@ function renderTopBar() {
             <span class="top-ship-name">${esc(shipName)}</span>
           </span>
           ${run.mode === 'mayhem' ? `<span class="mode-badge-mayhem">MAYHEM</span>` : ''}
+          ${run.mode === 'chronicle' ? `<span class="faction-pill is-${esc(run.faction || 'pirate')}">${run.faction === 'marine' ? 'CRÔNICA · MARINHA' : 'CRÔNICA · PIRATA'}</span>` : ''}
         </div>
 
         <div class="top-bar-nav">
@@ -213,13 +255,14 @@ function renderTopBar() {
 
 function renderHomeView(container) {
   const saved = loadRun();
+  const savedChronicle = loadChronicleRun();
   const hasActiveSave = Boolean(saved && saved.status === 'playing');
+  const hasActiveChronicle = Boolean(savedChronicle && savedChronicle.status === 'playing');
   const savedIsland = hasActiveSave ? (ISLAND_LIST[saved.islandIndex] || ISLAND_LIST[0]) : null;
   const savedCaptain = hasActiveSave && saved.crew?.[0] ? CREW_POOL[saved.crew[0].charId] : null;
   const muted = isMuted();
 
-  const continueBannerHtml = hasActiveSave
-    ? `
+  const continueBannerHtml = (hasActiveSave ? `
       <section class="continue-banner pixel-panel">
         <div class="continue-info">
           <div class="continue-kicker">
@@ -235,8 +278,24 @@ function renderHomeView(container) {
         </div>
         <button type="button" class="btn btn-gold" data-continue-run="1">Continuar Viagem</button>
       </section>
-    `
-    : '';
+    ` : '') + (hasActiveChronicle ? `
+      <section class="continue-banner pixel-panel is-chronicle is-${esc(savedChronicle.faction || 'pirate')}">
+        <div class="continue-info">
+          <div class="continue-kicker">
+            Modo Crônica Salvo
+            <span class="faction-pill is-${esc(savedChronicle.faction || 'pirate')}">${savedChronicle.faction === 'marine' ? 'MARINHA' : 'PIRATA'}</span>
+          </div>
+          <h2 class="continue-title">${esc(savedChronicle.protagonist?.name || 'Herói')} — ${(savedChronicle.world?.completedIslandIds || []).length}/26 ilhas</h2>
+          <div class="continue-meta">
+            ${savedChronicle.faction === 'marine'
+              ? `<span>Patente: ${esc(getMarineRankForRenown(savedChronicle.marineRenown || 0).title)} · Renome ${savedChronicle.marineRenown || 0}</span>`
+              : `<span>Recompensa: ${esc(formatBounty(savedChronicle.bounty || 0))}</span>`}
+            <span>Berries: ${esc(formatBerries(savedChronicle.berries || 0))}</span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-gold" data-continue-chronicle="1">Continuar Crônica</button>
+      </section>
+    ` : '');
 
   const isMayhem = appState.selectedMode === 'mayhem';
   const showStarters = appState.homeStep === 'starters';
@@ -390,6 +449,20 @@ function renderHomeView(container) {
               </p>
               <span class="mode-card-cta is-mayhem">Iniciar Modo Mayhem →</span>
             </button>
+
+            <button type="button" class="mode-card-btn is-chronicle" data-enter-mode="chronicle">
+              <div class="mode-card-head">
+                <span class="mode-card-icon">🧭</span>
+                <div class="mode-card-title-wrap">
+                  <span class="mode-card-title">Modo Crônica</span>
+                  <span class="mode-card-pill is-chronicle">Novo · Custom</span>
+                </div>
+              </div>
+              <p class="mode-card-desc">
+                Crie seu próprio personagem em pixel art (Pirata ou Marinheiro), navegue livremente pelas 26 ilhas e compre roupas nas tavernas!
+              </p>
+              <span class="mode-card-cta is-chronicle">Criar Personagem →</span>
+            </button>
           </div>
         </section>
       ` : `
@@ -439,10 +512,39 @@ function renderHomeView(container) {
     render();
   });
 
+  container.querySelector('[data-continue-chronicle]')?.addEventListener('click', async () => {
+    playClick();
+    if (!savedChronicle) return;
+    appState.run = savedChronicle;
+    appState.worldSeaId = savedChronicle.world?.currentSea || 'east_blue';
+    appState.selectedWorldIslandId = savedChronicle.world?.currentIslandId || 'shells_town';
+    appState.selectedNodeId = null;
+    appState.activeNodeId = null;
+    if (savedChronicle.protagonist?.appearance) {
+      const composed = await composeAvatarAsync(savedChronicle.protagonist.appearance, {
+        name: savedChronicle.protagonist.name,
+        type: savedChronicle.protagonist.type
+      });
+      if (CREW_POOL.custom_hero && composed && !composed.isFallback) {
+        CREW_POOL.custom_hero.images = composed;
+      }
+    }
+    appState.screen = 'world_map';
+    render();
+  });
+
   container.querySelectorAll('[data-enter-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClick();
-      appState.selectedMode = btn.dataset.enterMode === 'mayhem' ? 'mayhem' : 'story';
+      const targetMode = btn.dataset.enterMode;
+      if (targetMode === 'chronicle') {
+        appState.selectedMode = 'chronicle';
+        appState.creatorDraft = createDefaultCreatorDraft();
+        appState.screen = 'creator';
+        render();
+        return;
+      }
+      appState.selectedMode = targetMode === 'mayhem' ? 'mayhem' : 'story';
       appState.homeStep = 'starters';
       render();
     });
@@ -492,8 +594,9 @@ function renderHomeView(container) {
 function renderIslandVictoryView(container, run) {
   const conqueredIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const nextIsland = ISLAND_LIST[run.islandIndex + 1];
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
 
-  const bountyReport = awardIslandBounties(run, run.islandIndex);
+  const bountyReport = isMarineChronicle ? { alreadyAwarded: true, awards: [] } : awardIslandBounties(run, run.islandIndex);
   const itemReport = awardIslandClearReward(run, run.islandIndex);
   if (!bountyReport.alreadyAwarded || !itemReport.alreadyAwarded) {
     saveRun(run);
@@ -504,33 +607,64 @@ function renderIslandVictoryView(container, run) {
   const rewardItem = CONSUMABLES[rewardItemId] || null;
   const prevTotalBounty = Math.max(0, (run.bounty || 0) - awards.reduce((s, a) => s + (a.delta || 0), 0));
 
-  const awardsHtml = awards.map((a, idx) => {
-    const tpl = CREW_POOL[a.charId];
-    return renderWantedPosterHtml({
-      name: a.name,
-      bounty: a.newBounty,
-      oldBounty: a.oldBounty,
-      imageUrl: tpl?.images?.full || tpl?.images?.thumb,
-      type: tpl?.type,
-      animate: true,
-      compact: true,
-      staggerIdx: idx
-    });
-  }).join('');
+  let ceremonyHtml = '';
+  if (isMarineChronicle) {
+    const rank = getMarineRankForRenown(run.marineRenown || 0);
+    const nextRank = getNextMarineRank(run.marineRenown || 0);
+    const renown = Math.round(run.marineRenown || 0);
+    const prevFloor = rank.minRenown || 0;
+    const progressPct = nextRank
+      ? Math.min(100, Math.round(((renown - prevFloor) / Math.max(1, nextRank.minRenown - prevFloor)) * 100))
+      : 100;
+    const capturesCount = (run.capturedPirates || []).length;
+    ceremonyHtml = `
+      <section class="marine-record-banner pixel-panel">
+        <div class="marine-record-meta">
+          <span class="marine-record-kicker">⚖ PACIFICAÇÃO CONCLUÍDA</span>
+          <h2>${esc(conqueredIsland.name)} sob proteção da Marinha</h2>
+          <div class="marine-record-rank-row">
+            <strong>Patente: ${esc(rank.title)}</strong>
+            <span class="marine-bonus-tag">+${Math.round((rank.statBonusPct || 0) * 100)}% Todos Atributos</span>
+          </div>
+          <div class="marine-renown-bar-wrap">
+            <div class="marine-renown-bar" style="width:${progressPct}%"></div>
+          </div>
+          <small>${nextRank ? `Renome: ${renown} / ${nextRank.minRenown} para ${nextRank.title}` : `Patente Máxima · Renome: ${renown}`} · Piratas Capturados: ${capturesCount}</small>
+        </div>
+      </section>
+    `;
+  } else {
+    const awardsHtml = awards.map((a, idx) => {
+      const tpl = CREW_POOL[a.charId];
+      return renderWantedPosterHtml({
+        name: a.name,
+        bounty: a.newBounty,
+        oldBounty: a.oldBounty,
+        imageUrl: tpl?.images?.full || tpl?.images?.thumb,
+        type: tpl?.type,
+        animate: true,
+        compact: true,
+        staggerIdx: idx
+      });
+    }).join('');
+    ceremonyHtml = `
+      <section class="wanted-ceremony-box">
+        <div class="wanted-ceremony-head">
+          <h2>Recompensas</h2>
+          <span class="wanted-total-pill">Total: <strong data-bounty-from="${prevTotalBounty}" data-bounty-to="${run.bounty || 0}">${esc(formatBounty(prevTotalBounty))}</strong></span>
+        </div>
+        <div class="wanted-ceremony-posters">${awardsHtml}</div>
+      </section>
+    `;
+  }
 
   container.innerHTML = `
     <div class="victory-screen">
       <div class="victory-card pixel-panel">
-        <div class="victory-kicker">Ilha Conquistada!</div>
-        <h1 class="pixel-yellow-title">${esc(conqueredIsland.name)} Libertada!</h1>
+        <div class="victory-kicker">${isMarineChronicle ? 'Ilha Pacificada!' : 'Ilha Conquistada!'}</div>
+        <h1 class="pixel-yellow-title">${esc(conqueredIsland.name)} ${isMarineChronicle ? 'Assegurada!' : 'Libertada!'}</h1>
 
-        <section class="wanted-ceremony-box">
-          <div class="wanted-ceremony-head">
-            <h2>Recompensas</h2>
-            <span class="wanted-total-pill">Total: <strong data-bounty-from="${prevTotalBounty}" data-bounty-to="${run.bounty || 0}">${esc(formatBounty(prevTotalBounty))}</strong></span>
-          </div>
-          <div class="wanted-ceremony-posters">${awardsHtml}</div>
-        </section>
+        ${ceremonyHtml}
 
         <section class="island-bonus-section stagger-item" style="--stagger-idx:${awards.length + 1}">
           <div class="bonus-claimed-box">
@@ -553,14 +687,16 @@ function renderIslandVictoryView(container, run) {
 
         <div class="victory-footer-cta">
           <button type="button" class="btn btn-gold" data-next-island="1">
-            Navegar para ${esc(nextIsland?.name || 'a Próxima Ilha')}!
+            ${run.mode === 'chronicle' ? 'Voltar à Carta Náutica!' : `Navegar para ${esc(nextIsland?.name || 'a Próxima Ilha')}!`}
           </button>
         </div>
       </div>
     </div>
   `;
 
-  animateBountyCounters(container, 1250);
+  if (!isMarineChronicle) {
+    animateBountyCounters(container, 1250);
+  }
 
   bindShipyardEvents(container, run, (msg) => {
     saveRun(run);
@@ -570,6 +706,26 @@ function renderIslandVictoryView(container, run) {
 
   container.querySelector('[data-next-island]')?.addEventListener('click', () => {
     playClick();
+    if (run.mode === 'chronicle') {
+      const worldRes = markWorldIslandConquered(run, conqueredIsland.id);
+      saveRun(run);
+      if (worldRes.victory) {
+        recordRunToBountyRank(run);
+        saveRun(run);
+        appState.screen = 'campaign_victory';
+      } else {
+        appState.worldSeaId = WORLD_NODES[conqueredIsland.id]?.sea || 'east_blue';
+        appState.selectedWorldIslandId = conqueredIsland.id;
+        appState.selectedNodeId = null;
+        appState.activeNodeId = null;
+        appState.screen = 'world_map';
+        if (worldRes.unlockedSeas?.length) {
+          showToast('Novo Mar desbloqueado na Carta Náutica!', 'success');
+        }
+      }
+      render();
+      return;
+    }
     const res = advanceToNextIsland(run);
     saveRun(run);
     if (res.victory) {
@@ -647,29 +803,69 @@ function bindExportRunButton(container, run) {
 }
 
 function renderCampaignVictoryView(container, run) {
-  awardIslandBounties(run, run.islandIndex);
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  if (!isMarineChronicle) {
+    awardIslandBounties(run, run.islandIndex);
+  }
   const rankList = recordRunToBountyRank(run);
   saveRun(run);
 
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
   const captain = run.crew?.[0] || allCrew[0];
   const capTpl = captain ? CREW_POOL[captain.charId] : null;
-  const crewTitle = capTpl?.id === 'luffy'
-    ? 'Bando do Chapéu de Palha'
-    : `Bando de ${capTpl?.shortName || 'Piratas'}`;
+  const crewTitle = isMarineChronicle
+    ? `Divisão de ${capTpl?.shortName || 'Oficiais'}`
+    : capTpl?.id === 'luffy'
+      ? 'Bando do Chapéu de Palha'
+      : `Bando de ${capTpl?.shortName || 'Piratas'}`;
   const mvp = getRunMvpInfo(allCrew);
 
   const finalIslandName = ISLAND_LIST[ISLAND_LIST.length - 1]?.name || 'Egghead';
-  const individualPostersHtml = allCrew.map((m) => {
-    const tpl = CREW_POOL[m.charId];
-    return renderWantedPosterHtml({
-      name: tpl?.shortName || m.charId,
-      bounty: m.bounty,
-      imageUrl: tpl?.images?.full || tpl?.images?.thumb,
-      type: tpl?.type,
-      compact: true
-    });
-  }).join('');
+  const totalConquered = run.mode === 'chronicle' ? (run.world?.completedIslandIds?.length || 0) : ISLAND_LIST.length;
+  const marineRank = isMarineChronicle ? getMarineRankForRenown(run.marineRenown || 0) : null;
+
+  const summaryBannerHtml = isMarineChronicle
+    ? `
+      <div class="wanted-crew-total-banner">
+        <div>
+          <span class="wanted-total-kicker">⚖ COMENDA OFICIAL DA MARINHA</span>
+          <strong>Patente Final: ${esc(marineRank?.title || 'Recruta')}</strong>
+        </div>
+        <div class="wanted-total-amount">${Math.round(run.marineRenown || 0)} Renome</div>
+      </div>
+    `
+    : `
+      <div class="wanted-crew-total-banner">
+        <div>
+          <span class="wanted-total-kicker">${esc(crewTitle)}</span>
+          <strong>Recompensa Total do Bando</strong>
+        </div>
+        <div class="wanted-total-amount">${esc(formatBounty(run.bounty))}</div>
+      </div>
+    `;
+
+  const postersSectionHtml = isMarineChronicle
+    ? `
+      <div class="campaign-posters-section">
+        <h3>Registro de Pacificação</h3>
+        <p class="muted-note">Total de ${esc((run.capturedPirates || []).length)} piratas capturados e entregues à Justiça Mundial.</p>
+      </div>
+    `
+    : `
+      <div class="campaign-posters-section">
+        <h3>Cartazes (${allCrew.length})</h3>
+        <div class="wanted-posters-grid">${allCrew.map((m) => {
+          const tpl = CREW_POOL[m.charId];
+          return renderWantedPosterHtml({
+            name: tpl?.shortName || m.charId,
+            bounty: m.bounty,
+            imageUrl: tpl?.images?.full || tpl?.images?.thumb,
+            type: tpl?.type,
+            compact: true
+          });
+        }).join('')}</div>
+      </div>
+    `;
 
   container.innerHTML = `
     <div class="victory-screen campaign-victory-screen">
@@ -677,30 +873,23 @@ function renderCampaignVictoryView(container, run) {
         <div class="victory-kicker">Campanha Completa</div>
         <h1 class="pixel-yellow-title">Vitória até ${esc(finalIslandName)}!</h1>
         <p class="victory-desc">
-          De Shells Town até ${esc(finalIslandName)}, todos os mares se curvaram diante do ${esc(crewTitle)}!
+          ${isMarineChronicle
+            ? `De Shells Town até ${esc(finalIslandName)}, os mares foram pacificados pela ${esc(crewTitle)}!`
+            : `De Shells Town até ${esc(finalIslandName)}, todos os mares se curvaram diante do ${esc(crewTitle)}!`}
         </p>
 
         ${renderCrewGroupStageHtml(allCrew)}
 
-        <div class="wanted-crew-total-banner">
-          <div>
-            <span class="wanted-total-kicker">${esc(crewTitle)}</span>
-            <strong>Recompensa Total do Bando</strong>
-          </div>
-          <div class="wanted-total-amount">${esc(formatBounty(run.bounty))}</div>
-        </div>
+        ${summaryBannerHtml}
 
         <div class="campaign-stats-grid">
           <div class="stat-tile"><span>MVP (Maior Dano)</span><strong>${esc(mvp.name)} (${esc(formatNumber(mvp.damage))})</strong></div>
           <div class="stat-tile"><span>Adversários Vencidos</span><strong>${run.stats?.enemiesDefeated || 0} (${run.stats?.battlesWon || 0} lutas)</strong></div>
-          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${ISLAND_LIST.length}/${ISLAND_LIST.length}</strong></div>
+          <div class="stat-tile"><span>Ilhas Conquistadas</span><strong>${totalConquered}/${ISLAND_LIST.length}</strong></div>
           <div class="stat-tile"><span>Berries</span><strong>${esc(formatBerries(run.berries))}</strong></div>
         </div>
 
-        <div class="campaign-posters-section">
-          <h3>Cartazes (${allCrew.length})</h3>
-          <div class="wanted-posters-grid">${individualPostersHtml}</div>
-        </div>
+        ${postersSectionHtml}
 
         <div class="victory-actions-row">
           <button type="button" class="btn btn-secondary" data-export-run-png="1">
@@ -721,7 +910,11 @@ function renderCampaignVictoryView(container, run) {
 
   container.querySelector('[data-campaign-restart]')?.addEventListener('click', () => {
     playClick();
-    clearSavedRun();
+    if (run.mode === 'chronicle') {
+      clearChronicleRun();
+    } else {
+      clearSavedRun();
+    }
     appState.run = null;
     appState.activeNodeId = null;
     appState.activeBattle = null;
@@ -738,6 +931,8 @@ function renderRunDefeatView(container, run) {
   const reachedIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
   const mvp = getRunMvpInfo(allCrew);
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  const marineRank = isMarineChronicle ? getMarineRankForRenown(run.marineRenown || 0) : null;
 
   container.innerHTML = `
     <div class="victory-screen campaign-victory-screen">
@@ -745,7 +940,9 @@ function renderRunDefeatView(container, run) {
         <div class="victory-kicker defeat-kicker">Fim da Viagem</div>
         <h1 class="pixel-yellow-title">Derrota em ${esc(reachedIsland.name)}</h1>
         <p class="victory-desc">
-          Seu bando lutou bravamente, alcançou <strong>${esc(formatBounty(run.bounty))}</strong> de recompensa e deixou sua marca no East Blue.
+          ${isMarineChronicle
+            ? `Sua divisão lutou bravamente, alcançou a patente de <strong>${esc(marineRank?.title || 'Recruta')}</strong> (${Math.round(run.marineRenown || 0)} Renome) e defendeu a Justiça nos mares.`
+            : `Seu bando lutou bravamente, alcançou <strong>${esc(formatBounty(run.bounty))}</strong> de recompensa e deixou sua marca nos mares.`}
         </p>
 
         ${renderCrewGroupStageHtml(allCrew)}
@@ -776,7 +973,11 @@ function renderRunDefeatView(container, run) {
 
   container.querySelector('[data-defeat-home]')?.addEventListener('click', () => {
     playClick();
-    clearSavedRun();
+    if (run.mode === 'chronicle') {
+      clearChronicleRun();
+    } else {
+      clearSavedRun();
+    }
     appState.run = null;
     appState.activeNodeId = null;
     appState.activeBattle = null;
@@ -790,7 +991,9 @@ function renderRunDefeatView(container, run) {
 
 function startBattleForNode(node, enemyIdsOverride = null, tierOverride = null) {
   const run = appState.run;
-  const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
+  const rawIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  const island = isMarineChronicle ? getMarineSanitizedIsland(rawIsland) : rawIsland;
   if (!node.payload) node.payload = {};
 
   let enemyIds = enemyIdsOverride || node.payload.enemyIds;
@@ -802,15 +1005,19 @@ function startBattleForNode(node, enemyIdsOverride = null, tierOverride = null) 
       enemyIds = [...(pool[Math.floor(Math.random() * pool.length)] || ['alvida_iron'])];
     } else {
       const pool = island.commonEncounters || [];
-      enemyIds = [...(pool[Math.floor(Math.random() * pool.length)] || ['marine_fist', 'marine_sword'])];
+      const fallbackCommon = isMarineChronicle ? ['mountain_bandit', 'buggy_thug'] : ['marine_fist', 'marine_sword'];
+      enemyIds = [...(pool[Math.floor(Math.random() * pool.length)] || fallbackCommon)];
     }
     node.payload.enemyIds = enemyIds;
     saveRun(run);
   }
 
   const tier = tierOverride || node.payload.tier || (node.type === 'boss' ? 'boss' : node.type === 'elite' ? 'elite' : 'common');
+  const effectiveIslandIdx = run.mode === 'chronicle' && typeof run.map?.effectiveIslandIndex === 'number'
+    ? run.map.effectiveIslandIndex
+    : run.islandIndex;
   appState.activeNodeId = node.id;
-  appState.activeBattle = createBattleState(run, enemyIds, { tier, islandIndex: run.islandIndex });
+  appState.activeBattle = createBattleState(run, enemyIds, { tier, islandIndex: effectiveIslandIdx });
   appState.screen = 'battle';
   render();
 }
@@ -892,7 +1099,11 @@ function bindTopBarEvents() {
       cancelLabel: 'Continuar Jogando',
       onConfirm: () => {
         cleanupBattleController();
-        clearSavedRun();
+        if (appState.run?.mode === 'chronicle') {
+          clearChronicleRun();
+        } else {
+          clearSavedRun();
+        }
         appState.run = null;
         appState.activeModal = null;
         appState.activeNodeId = null;
@@ -908,7 +1119,7 @@ function bindTopBarEvents() {
 
 function renderActiveModal(modalLayer, run) {
   if (!modalLayer) return;
-  if (!appState.activeModal || appState.screen !== 'map') {
+  if (!appState.activeModal || !['map', 'world_map'].includes(appState.screen)) {
     modalLayer.innerHTML = '';
     return;
   }
@@ -922,9 +1133,11 @@ function renderActiveModal(modalLayer, run) {
   const modalTitle = modalKind === 'crew'
     ? `Bando ${totalCrew}/${shipCap}`
     : modalKind === 'wanted'
-      ? 'Cartazes WANTED'
-      : `Bolsa (${bagCount})`;
-  const modalIcon = modalKind === 'crew' ? 'crew' : modalKind === 'wanted' ? 'wanted' : 'bag';
+      ? (run.mode === 'chronicle' && run.faction === 'marine' ? 'Comenda da Marinha' : 'Cartazes WANTED')
+      : modalKind === 'wardrobe'
+        ? 'Guarda-Roupa & Estilo'
+        : `Bolsa (${bagCount})`;
+  const modalIcon = modalKind === 'crew' || modalKind === 'wardrobe' ? 'crew' : modalKind === 'wanted' ? 'wanted' : 'bag';
 
   modalLayer.innerHTML = `
     <div class="game-modal-backdrop" data-close-game-modal="1">
@@ -945,10 +1158,19 @@ function renderActiveModal(modalLayer, run) {
   if (modalKind === 'crew') {
     renderCrewView(bodyEl, run, appState, {
       onSave: () => saveRun(run),
-      onRefresh: () => render()
+      onRefresh: () => render(),
+      onOpenWardrobe: () => {
+        appState.activeModal = 'wardrobe';
+        render();
+      }
     });
   } else if (modalKind === 'wanted') {
     renderWantedView(bodyEl, run, appState, {
+      onSave: () => saveRun(run),
+      onRefresh: () => render()
+    });
+  } else if (modalKind === 'wardrobe') {
+    renderWardrobeModal(bodyEl, run, appState, {
       onSave: () => saveRun(run),
       onRefresh: () => render()
     });
@@ -993,9 +1215,48 @@ function renderActiveModal(modalLayer, run) {
 function render() {
   cleanupBattleController();
 
-  const effectiveScreen = !appState.run || appState.screen === 'home' ? 'home' : appState.screen;
+  const effectiveScreen = appState.screen === 'creator'
+    ? 'creator'
+    : (!appState.run || appState.screen === 'home' ? 'home' : appState.screen);
   const screenChanged = effectiveScreen !== lastRenderedScreen;
   lastRenderedScreen = effectiveScreen;
+
+  if (appState.screen === 'creator') {
+    appState.activeModal = null;
+    appRoot.innerHTML = `<main class="app-main"></main>`;
+    const mainEl = appRoot.querySelector('.app-main');
+    renderCharacterCreatorView(mainEl, appState.creatorDraft, {
+      onRefresh: () => render(),
+      onBack: () => {
+        appState.screen = 'home';
+        appState.homeStep = 'modes';
+        render();
+      },
+      onStart: (protagonist, avatarImages) => {
+        const newRun = createNewRun('custom_hero', Math.random, {
+          mode: 'chronicle',
+          protagonist,
+          avatarImages
+        });
+        saveRun(newRun);
+        appState.run = newRun;
+        appState.homeStep = 'modes';
+        appState.worldSeaId = newRun.world?.currentSea || 'east_blue';
+        appState.selectedWorldIslandId = newRun.world?.currentIslandId || 'shells_town';
+        appState.selectedNodeId = null;
+        appState.activeNodeId = null;
+        appState.activeBattle = null;
+        appState.activeModal = null;
+        appState.portTailorNode = null;
+        appState.portTailorReturnToWorld = false;
+        appState.tailorTryItemId = null;
+        appState.screen = 'world_map';
+        render();
+      }
+    });
+    if (screenChanged) resetViewportScroll();
+    return;
+  }
 
   if (!appState.run || appState.screen === 'home') {
     appState.activeModal = null;
@@ -1011,7 +1272,7 @@ function render() {
   const prevLeftScroll = appRoot.querySelector('.map-sidebar-left')?.scrollTop || 0;
   const prevRightScroll = appRoot.querySelector('.map-sidebar-right')?.scrollTop || 0;
   const run = appState.run;
-  const showBar = !['island_victory', 'campaign_victory', 'run_defeat'].includes(appState.screen);
+  const showBar = !['world_map', 'island_victory', 'campaign_victory', 'run_defeat'].includes(appState.screen);
   appRoot.innerHTML = `
     ${showBar ? renderTopBar() : ''}
     <main class="app-main"></main>
@@ -1025,6 +1286,86 @@ function render() {
   const modalLayer = appRoot.querySelector('#game-modal-layer');
   const detailModalLayer = appRoot.querySelector('#detail-modal-layer');
 
+  if (appState.screen === 'world_map') {
+    renderWorldMapView(mainEl, run, appState, {
+      onRefresh: () => render(),
+      onSailIsland: (islandId) => {
+        if (
+          islandId === run.world?.currentIslandId
+          && !(run.world?.completedIslandIds || []).includes(islandId)
+          && run.map
+          && ISLAND_LIST[run.map.islandIndex]?.id === islandId
+        ) {
+          appState.selectedNodeId = null;
+          appState.activeNodeId = null;
+          appState.screen = 'map';
+          render();
+          return;
+        }
+        const res = travelToWorldIsland(run, islandId);
+        if (!res.ok) {
+          showToast(res.reason || 'Rota bloqueada.', 'error');
+          return;
+        }
+        saveRun(run);
+        appState.selectedNodeId = null;
+        appState.activeNodeId = null;
+        appState.portTailorNode = null;
+        appState.portTailorReturnToWorld = false;
+        appState.screen = 'map';
+        render();
+      },
+      onOpenPortTailor: (islandId) => {
+        appState.portTailorNode = { id: 'port_tailor_' + islandId, type: 'shop', payload: { islandId } };
+        appState.portTailorReturnToWorld = true;
+        appState.tailorTryItemId = null;
+        appState.shopTab = 'wardrobe';
+        appState.activeModal = null;
+        appState.screen = 'shop';
+        render();
+      },
+      onOpenModal: (kind) => {
+        appState.activeModal = appState.activeModal === kind ? null : kind;
+        render();
+      },
+      onOpenWardrobe: () => {
+        appState.activeModal = 'wardrobe';
+        render();
+      },
+      onGoHome: () => {
+        saveRun(run);
+        appState.activeModal = null;
+        appState.selectedCrewUid = null;
+        appState.selectedBagSlot = null;
+        appState.homeStep = 'modes';
+        appState.screen = 'home';
+        render();
+      }
+    });
+    renderActiveModal(modalLayer, run);
+    if (appState.selectedCrewUid) {
+      renderCrewDetailModal(detailModalLayer, run, appState, {
+        onSave: () => saveRun(run),
+        onRefresh: () => render(),
+        onOpenWardrobe: () => {
+          appState.selectedCrewUid = null;
+          appState.activeModal = 'wardrobe';
+          render();
+        }
+      });
+    } else if (appState.selectedBagSlot) {
+      renderBagDetailModal(detailModalLayer, run, appState, {
+        onSave: () => saveRun(run),
+        onRefresh: () => render()
+      });
+    }
+    const newModalBody = modalLayer?.querySelector('.game-modal-body');
+    if (newModalBody && prevModalScroll > 0) {
+      newModalBody.scrollTop = prevModalScroll;
+    }
+    return;
+  }
+
   if (appState.screen === 'map') {
     renderMapView(mainEl, run, appState, {
       onSave: () => saveRun(run),
@@ -1034,6 +1375,16 @@ function render() {
         render();
       },
       onEnterNode: (nodeId) => enterMapNode(nodeId),
+      onOpenWorldMap: () => {
+        playClick();
+        saveRun(run);
+        appState.activeModal = null;
+        appState.selectedNodeId = null;
+        appState.worldSeaId = WORLD_NODES[run.world?.currentIslandId]?.sea || appState.worldSeaId || 'east_blue';
+        appState.selectedWorldIslandId = run.world?.currentIslandId || appState.selectedWorldIslandId;
+        appState.screen = 'world_map';
+        render();
+      },
       onOpenCrew: () => {
         playClick();
         if (appState.crewTab !== 'ship') appState.crewTab = 'combat';
@@ -1074,7 +1425,12 @@ function render() {
     if (appState.selectedCrewUid) {
       renderCrewDetailModal(detailModalLayer, run, appState, {
         onSave: () => saveRun(run),
-        onRefresh: () => render()
+        onRefresh: () => render(),
+        onOpenWardrobe: () => {
+          appState.selectedCrewUid = null;
+          appState.activeModal = 'wardrobe';
+          render();
+        }
       });
     } else if (appState.selectedBagSlot) {
       renderBagDetailModal(detailModalLayer, run, appState, {
@@ -1162,6 +1518,21 @@ function render() {
           return;
         }
         if (isBoss) {
+          if (run.mode === 'chronicle') {
+            const curIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
+            if (curIsland?.id === 'egghead') {
+              markWorldIslandConquered(run, curIsland.id);
+              if (run.faction !== 'marine') awardIslandBounties(run, run.islandIndex);
+              recordRunToBountyRank(run);
+              saveRun(run);
+              appState.screen = 'campaign_victory';
+            } else {
+              appState.islandBonusMode = null;
+              appState.screen = 'island_victory';
+            }
+            render();
+            return;
+          }
           if (run.islandIndex >= ISLAND_LIST.length - 1) {
             awardIslandBounties(run, run.islandIndex);
             advanceToNextIsland(run);
@@ -1184,12 +1555,22 @@ function render() {
   }
 
   if (appState.screen === 'shop') {
-    const node = getActiveNode();
+    const node = appState.portTailorReturnToWorld ? appState.portTailorNode : getActiveNode();
     renderShopView(mainEl, run, node, appState, {
       onSave: () => saveRun(run),
       onRefresh: () => render(),
       onCompleteShop: () => {
+        if (appState.portTailorReturnToWorld) {
+          appState.portTailorReturnToWorld = false;
+          appState.portTailorNode = null;
+          appState.tailorTryItemId = null;
+          saveRun(run);
+          appState.screen = 'world_map';
+          render();
+          return;
+        }
         completeNodeAndSave(run, node, saveRun);
+        appState.tailorTryItemId = null;
         appState.selectedNodeId = null;
         appState.activeNodeId = null;
         appState.screen = 'map';
@@ -1262,6 +1643,11 @@ if (typeof window !== 'undefined') {
       } else if (appState.activeModal) {
         playClick();
         appState.activeModal = null;
+        render();
+      } else if (appState.screen === 'creator') {
+        playClick();
+        appState.screen = 'home';
+        appState.homeStep = 'modes';
         render();
       } else if (appState.screen === 'home' && appState.homeStep === 'starters') {
         playClick();

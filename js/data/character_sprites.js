@@ -1251,7 +1251,18 @@ export const PNG_SPRITE_MAP = {
   diamante: 'diamante',
   trebol: 'trebol',
   vergo: 'vergo',
-  pica: 'pica'
+  pica: 'pica',
+  // Wave 4: Chronicle Marine-route pirate rivals reusing existing JUS/DS sprites
+  alvida_pirate_boss: 'alvida_smooth',
+  kid_enemy: 'kid_ally',
+  law_enemy: 'law',
+  killer_enemy: 'killer',
+  doc_q_enemy: 'doc_q',
+  marco_enemy: 'marco',
+  jozu_enemy: 'jozu',
+  ace_enemy: 'ace',
+  whitebeard_enemy: 'whitebeard',
+  blackbeard_enemy: 'blackbeard'
 };
 
 export function getCharacterSpriteImages(entry) {

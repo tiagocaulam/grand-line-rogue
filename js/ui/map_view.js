@@ -2,6 +2,8 @@ import { ISLAND_LIST } from '../data/islands.js';
 import { ENEMY_POOL } from '../data/characters.js';
 import { MAX_ACTIVE_CREW, getShipCapacity, getTotalCrewCount } from '../core/state.js';
 import { getAccessibleNodeIds } from '../core/map_gen.js';
+import { getMarineRankForRenown } from '../data/factions.js';
+import { getMarineSanitizedIsland } from '../data/world_graph.js';
 import {
   esc,
   formatBerries,
@@ -15,7 +17,7 @@ import { renderCrewView, renderBagView } from './crew_view.js';
 function getLeadEnemy(node, island) {
   if (!node) return null;
   if (node.type === 'boss') {
-    return ENEMY_POOL[island.bossId] || ENEMY_POOL[node.payload?.bossId] || null;
+    return ENEMY_POOL[node.payload?.bossId] || ENEMY_POOL[island.bossId] || null;
   }
   const firstId = node.payload?.enemyIds?.[0];
   return firstId ? ENEMY_POOL[firstId] || null : null;
@@ -40,7 +42,7 @@ function getNodeTooltip(node, island, leadEnemy) {
   if (node.type === 'shop') return 'Taverna e Mercador';
   if (node.type === 'event') return 'Evento Misterioso';
   if (node.type === 'start') return `Porto de ${island.name}`;
-  if (node.type === 'boss') return `Chefe: ${leadEnemy?.shortName || island.bossId}`;
+  if (node.type === 'boss') return `Chefe: ${leadEnemy?.shortName || node.payload?.bossId || island.bossId}`;
   if (node.type === 'elite') return `Elite: ${leadEnemy?.shortName || 'Desafio'}`;
   return `Batalha: ${leadEnemy?.shortName || 'Patrulha'}`;
 }
@@ -57,7 +59,7 @@ function getNodeDescription(node, island) {
     return names.length ? `Desafio forte: ${names.join(', ')}` : 'Combate de elite com recompensa maior.';
   }
   if (node.type === 'boss') {
-    const bossName = ENEMY_POOL[island.bossId]?.name || node.payload?.bossName || 'Chefe da Ilha';
+    const bossName = ENEMY_POOL[node.payload?.bossId || island.bossId]?.name || node.payload?.bossName || 'Chefe da Ilha';
     return `Chefe final da ilha: ${bossName}.`;
   }
   if (node.type === 'recruit') return 'Escolha 1 entre 3 piratas para fortalecer o bando.';
@@ -68,7 +70,10 @@ function getNodeDescription(node, island) {
 }
 
 export function renderMapView(container, run, state, actions) {
-  const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
+  const rawIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
+  const island = run.mode === 'chronicle' && run.faction === 'marine'
+    ? getMarineSanitizedIsland(rawIsland)
+    : rawIsland;
   const map = run.map;
   const accessibleIds = new Set(getAccessibleNodeIds(map, run.currentNodeId));
 
@@ -199,12 +204,18 @@ export function renderMapView(container, run, state, actions) {
       <section class="map-center-col">
         <div class="map-stage-header">
           <div class="map-stage-title-wrap">
-            <span class="map-stage-kicker">Ilha ${island.order} de ${ISLAND_LIST.length}</span>
+            ${run.mode === 'chronicle' ? `
+              <button type="button" class="btn btn-xs btn-secondary map-world-back-btn" data-open-world-map="1">
+                ← Carta Náutica
+              </button>
+            ` : `<span class="map-stage-kicker">Ilha ${island.order} de ${ISLAND_LIST.length}</span>`}
             <h1 class="map-stage-title">${esc(island.name)}</h1>
           </div>
           <div class="map-resource-pills">
             <span class="top-stat-pill top-stat-berries">${esc(formatBerries(run.berries))}</span>
-            <span class="top-stat-pill top-stat-bounty">${esc(formatBounty(run.bounty))}</span>
+            ${run.mode === 'chronicle' && run.faction === 'marine'
+              ? `<span class="top-stat-pill top-stat-marine">⚖ ${esc(getMarineRankForRenown(run.marineRenown || 0).title)} · ${run.marineRenown || 0}</span>`
+              : `<span class="top-stat-pill top-stat-bounty">${esc(formatBounty(run.bounty))}</span>`}
           </div>
         </div>
 
@@ -313,6 +324,9 @@ export function renderMapView(container, run, state, actions) {
   });
   container.querySelectorAll('[data-open-wanted]').forEach((btn) => {
     btn.addEventListener('click', () => actions.onOpenWanted());
+  });
+  container.querySelectorAll('[data-open-world-map]').forEach((btn) => {
+    btn.addEventListener('click', () => actions.onOpenWorldMap?.());
   });
   container.querySelectorAll('[data-quick-use]').forEach((btn) => {
     btn.addEventListener('click', () => actions.onQuickUseItem(btn.dataset.quickUse));

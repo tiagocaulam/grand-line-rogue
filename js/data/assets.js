@@ -18,6 +18,18 @@ export const SHIP_STATION_SCENES = {
   armory: 'assets/pixel/station_armory.jpg'
 };
 
+export const WORLD_CHARTS = {
+  east_blue: 'assets/pixel/chart_east_blue.jpg',
+  paradise: 'assets/pixel/chart_paradise.jpg',
+  new_world: 'assets/pixel/chart_new_world.jpg'
+};
+
+export const MARINE_SHIP_SPRITES = {
+  1: 'assets/pixel/marine_ship_1.png',
+  2: 'assets/pixel/marine_ship_2.png',
+  3: 'assets/pixel/marine_ship_3.png'
+};
+
 export const PIXEL_MAPS = {
   oceanBg: 'assets/pixel/ocean_sky_bg.png',
   shipDeckBg: 'assets/pixel/ship_deck_bg.jpg',

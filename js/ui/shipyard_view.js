@@ -37,9 +37,12 @@ export function renderShipyardPanel(run, options = {}) {
   const canRepair = needsRepair && (run.berries || 0) >= repairCost;
   const hasProa = Boolean(curSpec.hasFigurehead);
   const unlocksProa = Boolean(nextSpec && !curSpec.hasFigurehead && nextSpec.hasFigurehead);
+  const marineTier = Math.min(3, Math.max(1, Math.ceil((curSpec.hullTier || 1) / 2)));
   const shipImgSrc = curSpec.hullTier === 0
     ? 'assets/pixel/ship_tier_0.svg'
-    : `assets/pixel/ship_tier_${Math.min(5, curSpec.hullTier)}.png`;
+    : (run.faction === 'marine'
+      ? `assets/pixel/marine_ship_${marineTier}.png`
+      : `assets/pixel/ship_tier_${Math.min(5, curSpec.hullTier)}.png`);
   const lastReport = ship.lastAttackReport || null;
 
   const seenCrewUids = new Set();
