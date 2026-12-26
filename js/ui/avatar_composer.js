@@ -20,11 +20,11 @@ import {
   COATS_CATALOG,
   WEAPONS_CATALOG,
   DEFAULT_PROTAGONIST_APPEARANCE
-} from '../data/customizer_catalog.js?v=4';
+} from '../data/customizer_catalog.js?v=5';
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '4';
+const CUSTOMIZER_ASSET_VERSION = '5';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -388,7 +388,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     const eye = byId(EYES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, 0, 0, eyeMap);
-    cx = 41; cy = 22; size = 16;
+    cx = 40; cy = 22; size = 16;
   } else if (kind === 'hair') {
     const hair = byId(HAIRS_CATALOG, itemId);
     if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, 0, 0, hairMap);
@@ -400,7 +400,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
     if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, 0, 0, beardMap);
-    cx = 41; cy = 25; size = 18;
+    cx = 40; cy = 25; size = 18;
   } else if (kind === 'hat') {
     const hat = byId(HATS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
@@ -411,7 +411,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
     if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, 0, 0, secMap);
-    cx = 41; cy = 22; size = 20;
+    cx = 40; cy = 22; size = 20;
   } else if (kind === 'top') {
     const top = byId(TOPS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
