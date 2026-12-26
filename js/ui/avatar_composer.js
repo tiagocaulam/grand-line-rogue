@@ -1,4 +1,4 @@
-// Compositor pixel-art Paper-Doll em <canvas> 2D (64x64 nativo -> 3x Nearest-Neighbor)
+// Compositor pixel-art Paper-Doll em <canvas> 2D (80x80 nativo -> 3x Nearest-Neighbor)
 // Mantem fidelidade exata ao estilo Jump Ultimate Stars / DS do jogo (contorno #101014, alpha binario).
 
 import {
@@ -20,11 +20,11 @@ import {
   COATS_CATALOG,
   WEAPONS_CATALOG,
   DEFAULT_PROTAGONIST_APPEARANCE
-} from '../data/customizer_catalog.js?v=3';
+} from '../data/customizer_catalog.js?v=4';
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '3';
+const CUSTOMIZER_ASSET_VERSION = '4';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -279,8 +279,8 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   if (top && top.col >= 0) blitCell(rawBuf, 'tops', top.col, bi, 0, 0, clothMap);
   if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, hdx, hdy, beardMap);
   if (hair && hair.col >= 0) {
-    // Clip top hair above row 8 when wearing a hat on the 13x13 head (hy0=5..17)
-    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? 8 : -1;
+    // Clip top hair above row 21 (med_head[1] + 4 = 17 + 4) when wearing a hat in 80x80
+    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? 21 : -1;
     blitCell(rawBuf, 'hairs', hair.col, 0, hdx, hdy, hairMap, clipTop);
   }
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, bi, 0, 0, clothMap);
@@ -301,18 +301,18 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
 
   const fullUrl = renderCroppedCanvas(outlined, cropX, cropY, cropW, cropH, cropW * 3, cropH * 3);
 
-  // Thumb 128x128 recortado do busto/rosto 13x13 Nearest-Neighbor
-  const bustSize = 24;
-  const headCenterX = 32 + hdx;
-  const headTopY = Math.max(0, 4 + hdy);
+  // Thumb 128x128 recortado do busto/rosto 80x80 Nearest-Neighbor
+  const bustSize = 28;
+  const headCenterX = 40 + hdx;
+  const headTopY = Math.max(0, 12 + hdy);
   const bx = Math.max(0, Math.min(CELL - bustSize, Math.round(headCenterX - bustSize / 2)));
   const by = Math.max(0, Math.min(CELL - bustSize, Math.round(headTopY)));
   const thumbUrl = renderCroppedCanvas(outlined, bx, by, bustSize, bustSize, 128, 128);
 
-  // Close-Up 128x128 super nítido focado exatamente no rosto/expressão/barba/chapéu (cabeça 11x12 MUGEN)
-  const faceSize = 20;
-  const fx = Math.max(0, Math.min(CELL - faceSize, Math.round((32 + hdx) - faceSize / 2)));
-  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((11 + hdy) - faceSize / 2)));
+  // Close-Up 128x128 super nítido focado exatamente no rosto/expressão/barba/chapéu (cabeça MUGEN em 80x80)
+  const faceSize = 22;
+  const fx = Math.max(0, Math.min(CELL - faceSize, Math.round((40 + hdx) - faceSize / 2)));
+  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((22 + hdy) - faceSize / 2)));
   const faceCloseUp = renderCroppedCanvas(outlined, fx, fy, faceSize, faceSize, 128, 128);
 
   const result = {
@@ -374,9 +374,9 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
   const secMap = buildSwapMap([[SOURCE_RAMPS.secondary, secRamp]]);
 
   const rawBuf = new Uint8ClampedArray(CELL * CELL * 4);
-  let cx = 32;
-  let cy = 32;
-  let size = 28;
+  let cx = 40;
+  let cy = 40;
+  let size = 30;
   let tightFit = false;
 
   if (kind === 'body') {
@@ -388,46 +388,46 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     const eye = byId(EYES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, 0, 0, eyeMap);
-    cx = 33; cy = 11; size = 16;
+    cx = 41; cy = 22; size = 16;
   } else if (kind === 'hair') {
     const hair = byId(HAIRS_CATALOG, itemId);
     if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, 0, 0, hairMap);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 0, 0, 0, hairMap);
-    cx = 32; cy = 11; size = 24;
+    cx = 40; cy = 21; size = 26;
   } else if (kind === 'beard') {
     const beard = byId(BEARDS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
     if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, 0, 0, beardMap);
-    cx = 33; cy = 14; size = 18;
+    cx = 41; cy = 25; size = 18;
   } else if (kind === 'hat') {
     const hat = byId(HATS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, 0, 0, null);
-    cx = 32; cy = 9; size = 26;
+    cx = 40; cy = 17; size = 28;
   } else if (kind === 'accessory') {
     const acc = byId(ACCESSORIES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
     if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, 0, 0, secMap);
-    cx = 33; cy = 12; size = 20;
+    cx = 41; cy = 22; size = 20;
   } else if (kind === 'top') {
     const top = byId(TOPS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (top && top.col >= 0) blitCell(rawBuf, 'tops', top.col, 1, 0, 0, clothMap);
-    cx = 32; cy = 27; size = 26;
+    cx = 40; cy = 38; size = 30;
   } else if (kind === 'bottom') {
     const bottom = byId(BOTTOMS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (bottom && bottom.col >= 0) blitCell(rawBuf, 'bottoms', bottom.col, 1, 0, 0, bottomMap);
-    cx = 32; cy = 48; size = 29;
+    cx = 40; cy = 60; size = 32;
   } else if (kind === 'coat') {
     const coat = byId(COATS_CATALOG, itemId);
     if (coat && coat.col >= 0) blitCell(rawBuf, 'coatsBack', coat.col, 1, 0, 0, clothMap);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
     if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, 1, 0, 0, clothMap);
-    cx = 32; cy = 33; size = 32;
+    cx = 40; cy = 44; size = 36;
   } else if (kind === 'weapon') {
     const wpn = byId(WEAPONS_CATALOG, itemId);
     if (wpn && wpn.col >= 0) blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, 0, 0, null);

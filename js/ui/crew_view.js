@@ -17,8 +17,8 @@ import {
   BOTTOMS_CATALOG,
   COATS_CATALOG,
   WEAPONS_CATALOG
-} from '../data/customizer_catalog.js?v=3';
-import { composeAvatarSync, composeAvatarAsync, preloadCustomizerSheets } from './avatar_composer.js?v=3';
+} from '../data/customizer_catalog.js?v=4';
+import { composeAvatarSync, composeAvatarAsync, preloadCustomizerSheets } from './avatar_composer.js?v=4';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,

@@ -1,5 +1,5 @@
 {
-  "cellSize": 64,
+  "cellSize": 80,
   "ramps": {
     "skin": [
       [
@@ -71,125 +71,125 @@
   "bodies": {
     "slim": {
       "key": "slim",
-      "topY": 7,
-      "bottomY": 61,
+      "topY": 19,
+      "bottomY": 74,
       "headBox": [
-        27,
-        7,
-        37,
-        18
+        36,
+        19,
+        45,
+        28
       ],
       "headCenter": [
-        32,
-        13
+        40,
+        23
       ],
-      "faceCenterX": 33,
-      "eyeY": 13,
-      "mouthY": 16,
-      "chinY": 18,
-      "neckY": 19,
-      "shoulderY": 21,
-      "chestY": 25,
-      "waistY": 35,
+      "faceCenterX": 41,
+      "eyeY": 23,
+      "mouthY": 26,
+      "chinY": 28,
+      "neckY": 29,
+      "shoulderY": 31,
+      "chestY": 35,
+      "waistY": 46,
       "waistSpan": [
-        29,
-        35
-      ],
-      "shortsBotY": 44,
-      "ankleY": 58,
-      "rightHand": [
         38,
-        37
+        46
+      ],
+      "shortsBotY": 58,
+      "ankleY": 70,
+      "rightHand": [
+        49,
+        48
       ],
       "leftHand": [
-        23,
-        37
+        32,
+        49
       ],
       "frontFoot": [
-        38,
-        60
+        46,
+        74
       ]
     },
     "medium": {
       "key": "medium",
-      "topY": 5,
-      "bottomY": 61,
+      "topY": 17,
+      "bottomY": 74,
       "headBox": [
-        27,
-        5,
-        37,
-        16
+        36,
+        17,
+        45,
+        27
       ],
       "headCenter": [
-        32,
-        11
+        40,
+        22
       ],
-      "faceCenterX": 33,
-      "eyeY": 11,
-      "mouthY": 14,
-      "chinY": 16,
-      "neckY": 17,
-      "shoulderY": 19,
-      "chestY": 23,
-      "waistY": 34,
+      "faceCenterX": 41,
+      "eyeY": 21,
+      "mouthY": 24,
+      "chinY": 27,
+      "neckY": 28,
+      "shoulderY": 30,
+      "chestY": 34,
+      "waistY": 45,
       "waistSpan": [
-        28,
-        36
+        37,
+        46
       ],
-      "shortsBotY": 44,
-      "ankleY": 58,
+      "shortsBotY": 58,
+      "ankleY": 70,
       "rightHand": [
-        39,
-        36
+        49,
+        48
       ],
       "leftHand": [
-        23,
-        36
+        31,
+        49
       ],
       "frontFoot": [
-        39,
-        60
+        46,
+        74
       ]
     },
     "heavy": {
       "key": "heavy",
-      "topY": 3,
-      "bottomY": 61,
+      "topY": 15,
+      "bottomY": 74,
       "headBox": [
-        27,
-        3,
-        37,
-        14
+        36,
+        15,
+        45,
+        24
       ],
       "headCenter": [
-        32,
-        9
+        40,
+        19
       ],
-      "faceCenterX": 33,
-      "eyeY": 9,
-      "mouthY": 12,
-      "chinY": 14,
-      "neckY": 15,
-      "shoulderY": 17,
-      "chestY": 21,
-      "waistY": 33,
+      "faceCenterX": 41,
+      "eyeY": 19,
+      "mouthY": 22,
+      "chinY": 24,
+      "neckY": 25,
+      "shoulderY": 27,
+      "chestY": 31,
+      "waistY": 44,
       "waistSpan": [
-        27,
-        36
+        35,
+        47
       ],
-      "shortsBotY": 44,
-      "ankleY": 58,
+      "shortsBotY": 58,
+      "ankleY": 70,
       "rightHand": [
-        41,
-        35
+        52,
+        47
       ],
       "leftHand": [
-        21,
-        35
+        29,
+        48
       ],
       "frontFoot": [
-        40,
-        60
+        47,
+        74
       ]
     }
   },
@@ -209,15 +209,15 @@
   },
   "handOffsetByBody": {
     "slim": [
-      -1,
-      1
+      0,
+      0
     ],
     "medium": [
       0,
       0
     ],
     "heavy": [
-      2,
+      3,
       -1
     ]
   }

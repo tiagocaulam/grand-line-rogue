@@ -2,7 +2,7 @@
 // Preview fixo com Corpo Inteiro + Close-Up do Rosto, miniaturas pixel-art para cada peca
 // e selecao compacta de classes com painel de detalhes sob demanda.
 
-import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../data/classes.js?v=3';
+import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../data/classes.js?v=4';
 import { PIXEL_MAPS } from '../data/assets.js';
 import {
   BODY_TYPES,
@@ -19,14 +19,14 @@ import {
   BOTTOMS_CATALOG,
   getWeaponIdForClass,
   randomizeAppearance
-} from '../data/customizer_catalog.js?v=3';
+} from '../data/customizer_catalog.js?v=4';
 import {
   preloadCustomizerSheets,
   areCustomizerSheetsLoaded,
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync
-} from './avatar_composer.js?v=3';
+} from './avatar_composer.js?v=4';
 import { esc, getTypeMeta, iconSvg, roleIconHtml } from './helpers.js';
 import { playClick } from '../audio/sfx.js';
 

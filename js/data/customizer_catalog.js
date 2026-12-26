@@ -1,7 +1,7 @@
-// Catalogo modular completo de customizacao pixel-art (64x64 nativo, 3x Nearest-Neighbor)
+// Catalogo modular completo de customizacao pixel-art (80x80 nativo, 3x Nearest-Neighbor)
 // Alinhado com assets/customizer/sheet_*.png e assets/customizer/anchors.json
 
-export const CUSTOMIZER_CELL_SIZE = 64;
+export const CUSTOMIZER_CELL_SIZE = 80;
 
 export const CUSTOMIZER_SHEETS = {
   bodies: 'assets/customizer/sheet_bodies.png',
@@ -25,9 +25,9 @@ export const SOURCE_RAMPS = {
 };
 
 export const BODY_TYPES = [
-  { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 2],  handOffset: [-1, 1] },
+  { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 2],  handOffset: [0, 0] },
   { id: 'medium', index: 1, label: 'Atlético / Médio',  headOffset: [0, 0],  handOffset: [0, 0] },
-  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [0, -2], handOffset: [2, -1] }
+  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [0, -2], handOffset: [3, -1] }
 ];
 
 export const SKIN_PALETTES = [

@@ -91,6 +91,7 @@ function decodePngRgba(filePath) {
   return { width, height, data: out };
 }
 
+const CELL = 80;
 let errors = 0;
 for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS)) {
   const fullPath = path.join(CUSTOMIZER_DIR, name);
@@ -100,8 +101,8 @@ for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS))
     continue;
   }
   const { width, height, data } = decodePngRgba(fullPath);
-  if (width !== cols * 64 || height !== rows * 64) {
-    console.error(`FAIL: ${name} size ${width}x${height} != expected ${cols * 64}x${rows * 64}`);
+  if (width !== cols * CELL || height !== rows * CELL) {
+    console.error(`FAIL: ${name} size ${width}x${height} != expected ${cols * CELL}x${rows * CELL}`);
     errors += 1;
     continue;
   }
@@ -110,10 +111,10 @@ for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS))
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       let cellPx = 0;
-      for (let y = 0; y < 64; y += 1) {
-        const py = r * 64 + y;
-        for (let x = 0; x < 64; x += 1) {
-          const px = c * 64 + x;
+      for (let y = 0; y < CELL; y += 1) {
+        const py = r * CELL + y;
+        for (let x = 0; x < CELL; x += 1) {
+          const px = c * CELL + x;
           const a = data[(py * width + px) * 4 + 3];
           if (a !== 0 && a !== 255) badAlpha += 1;
           if (a === 255) cellPx += 1;
@@ -139,6 +140,10 @@ if (!fs.existsSync(anchorsPath)) {
   errors += 1;
 } else {
   const anchors = JSON.parse(fs.readFileSync(anchorsPath, 'utf8'));
+  if (anchors.cellSize !== CELL) {
+    console.error(`FAIL: anchors.json cellSize ${anchors.cellSize} != expected ${CELL}`);
+    errors += 1;
+  }
   for (const key of ['slim', 'medium', 'heavy']) {
     if (!anchors.bodies?.[key]?.headBox || !anchors.headOffsetByBody?.[key]) {
       console.error(`FAIL: anchors.json missing metadata for body ${key}`);
