@@ -20,11 +20,11 @@ import {
   COATS_CATALOG,
   WEAPONS_CATALOG,
   DEFAULT_PROTAGONIST_APPEARANCE
-} from '../data/customizer_catalog.js?v=8';
+} from '../data/customizer_catalog.js?v=9';
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '8';
+const CUSTOMIZER_ASSET_VERSION = '9';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -316,9 +316,9 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   const thumbUrl = renderCroppedCanvas(outlined, bx, by, bustSize, bustSize, 128, 128);
 
   // Close-Up 128x128 super nítido focado exatamente no rosto/expressão/barba/chapéu (cabeça MUGEN em 80x80)
-  const faceSize = 22;
-  const fx = Math.max(0, Math.min(CELL - faceSize, Math.round((41 + hdx) - faceSize / 2)));
-  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((23 + hdy) - faceSize / 2)));
+  const faceSize = 24;
+  const fx = Math.max(0, Math.min(CELL - faceSize, Math.round((40.5 + hdx) - faceSize / 2)));
+  const fy = Math.max(0, Math.min(CELL - faceSize, Math.round((23.5 + hdy) - faceSize / 2)));
   const faceCloseUp = renderCroppedCanvas(outlined, fx, fy, faceSize, faceSize, 128, 128);
 
   const result = {

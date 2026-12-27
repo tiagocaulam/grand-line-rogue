@@ -9,7 +9,7 @@ import {
   getTypeMultiplier,
   getHeroAvailableActions,
   previewActionTargets
-} from '../sim/battle_engine.js?v=8';
+} from '../sim/battle_engine.js?v=9';
 import {
   playClick,
   playHit,
