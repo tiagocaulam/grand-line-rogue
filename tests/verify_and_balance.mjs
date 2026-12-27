@@ -91,7 +91,14 @@ import {
   clearCustomHeroTemplate
 } from '../js/core/state.js';
 import { generateIslandMap, getAccessibleNodeIds } from '../js/core/map_gen.js';
-import { createBattleState, stepBattle, runAutoBattle, finalizeBattleToRun } from '../js/sim/battle_engine.js';
+import {
+  createBattleState,
+  stepBattle,
+  runAutoBattle,
+  finalizeBattleToRun,
+  getHeroAvailableActions,
+  previewActionTargets
+} from '../js/sim/battle_engine.js';
 import {
   itemIconHtml,
   roleIconHtml,
@@ -2034,6 +2041,118 @@ function testV6ChronicleCustomMode() {
   console.log('   OK: Modo Crônica validado (130 mapas Marinha limpos, 26 ilhas alcançáveis, capturas, promoções, 6 classes, alfaiate e save).');
 }
 
+function testManualHeroBattleControls() {
+  console.log('16. Testando controles manuais do herói, tacticalMove e preview exato de alvos...');
+
+  // 1) Todas as 6 classes possuem tacticalMove válido
+  for (const cls of PROTAGONIST_CLASS_LIST) {
+    assert.ok(cls.tacticalMove, `Classe ${cls.id} deve ter tacticalMove`);
+    assert.ok(cls.tacticalMove.name, `${cls.id}.tacticalMove deve ter name`);
+    assert.ok(cls.tacticalMove.dmgKind, `${cls.id}.tacticalMove deve ter dmgKind`);
+    assert.ok(typeof cls.tacticalMove.power === 'number' && cls.tacticalMove.power > 0, `${cls.id}.tacticalMove.power inválido`);
+    assert.ok(cls.tacticalMove.target, `${cls.id}.tacticalMove deve ter target`);
+    assert.ok(typeof cls.tacticalMove.cooldown === 'number' && cls.tacticalMove.cooldown >= 1, `${cls.id}.tacticalMove.cooldown inválido`);
+  }
+
+  try {
+    // 2) Lutador (front): preview e execução atingem exatamente a linha de frente; básico bloqueia retaguarda
+    const lutRun = createNewRun('custom_hero', makeRng(21001), {
+      mode: 'chronicle',
+      protagonist: { name: 'Luta', classId: 'lutador', faction: 'pirate', type: 'STR' }
+    });
+    const bLut = createBattleState(lutRun, ['marine_fist', 'marine_sword', 'marine_fist', 'marine_gun'], { rng: makeRng(21002) });
+    const heroLut = bLut.allies[0];
+    bLut.turnQueue = [heroLut.uid, ...bLut.enemies.map((e) => e.uid)];
+    const lutActions = getHeroAvailableActions(bLut, heroLut);
+    assert.ok(lutActions.some((a) => a.id === 'basic' && a.usable), 'basic deve estar disponível');
+    assert.ok(lutActions.some((a) => a.id === 'tactical' && a.usable), 'tactical deve estar disponível no turno 1');
+    assert.ok(lutActions.some((a) => a.id === 'special' && !a.usable), 'special deve iniciar bloqueado (<100 Vontade)');
+
+    const frontFoes = bLut.enemies.filter((e) => e.row === 'front');
+    const backFoes = bLut.enemies.filter((e) => e.row === 'back');
+    assert.ok(frontFoes.length >= 2 && backFoes.length >= 1, 'Setup precisa de frente e retaguarda');
+
+    const basicPrev = previewActionTargets(bLut, heroLut, 'basic', backFoes[0].uid);
+    assert.deepEqual(basicPrev.validTargetUids.sort(), frontFoes.map((e) => e.uid).sort(), 'Melee basic só pode mirar frente');
+    assert.deepEqual(basicPrev.outOfRangeUids.sort(), backFoes.map((e) => e.uid).sort(), 'Retaguarda deve constar em outOfRangeUids');
+
+    const frontPrev = previewActionTargets(bLut, heroLut, 'tactical');
+    assert.deepEqual(frontPrev.affectedUids.sort(), frontFoes.map((e) => e.uid).sort(), 'Onda de Choque deve prever toda a linha de frente');
+    const frontStep = stepBattle(bLut, { type: 'tactical' });
+    assert.equal(frontStep.moveName, 'Onda de Choque');
+    assert.deepEqual(frontStep.targets.map((t) => t.uid).sort(), frontPrev.affectedUids.sort(), 'Targets atingidos devem bater 100% com o preview');
+    assert.equal(heroLut.tacticalCooldown, 1, 'Cooldown tático deve iniciar em 1 após uso');
+
+    // Cooldown tick: 1 turno básico baixa recarga de 1 para 0
+    bLut.turnQueue = [heroLut.uid];
+    const cdActions1 = getHeroAvailableActions(bLut, heroLut);
+    assert.equal(cdActions1.find((a) => a.id === 'tactical').usable, false, 'Tático deve estar em recarga no turno seguinte');
+    stepBattle(bLut, { type: 'basic', targetUid: frontFoes[0].uid });
+    assert.equal(heroLut.tacticalCooldown, 0, 'Cooldown deve voltar a 0 após 1 turno básico');
+    assert.equal(getHeroAvailableActions(bLut, heroLut).find((a) => a.id === 'tactical').usable, true, 'Tático deve ficar pronto novamente');
+
+    // 3) Atirador (ranged two): alcança retaguarda e preview === execução
+    const atiRun = createNewRun('custom_hero', makeRng(21003), {
+      mode: 'chronicle',
+      protagonist: { name: 'Mira', classId: 'atirador', faction: 'pirate', type: 'QCK' }
+    });
+    const bAti = createBattleState(atiRun, ['marine_fist', 'marine_sword', 'marine_fist', 'marine_gun'], { rng: makeRng(21004) });
+    const heroAti = bAti.allies[0];
+    bAti.turnQueue = [heroAti.uid];
+    const atiBack = bAti.enemies.find((e) => e.row === 'back');
+    const atiPrev = previewActionTargets(bAti, heroAti, 'tactical', atiBack.uid);
+    assert.equal(atiPrev.outOfRangeUids.length, 0, 'Atirador ranged não deve ter inimigos fora de alcance');
+    assert.equal(atiPrev.affectedUids.length, 2, 'Rajada Dupla deve prever exatamente 2 alvos');
+    assert.equal(atiPrev.primaryTargetUid, atiBack.uid, 'Alvo primário deve ser o backline clicado');
+    const atiStep = stepBattle(bAti, { type: 'tactical', targetUid: atiBack.uid });
+    assert.deepEqual(atiStep.targets.map((t) => t.uid), atiPrev.affectedUids, '2 alvos de Rajada Dupla devem bater exatamente com o preview');
+
+    // 4) Navegador (all): atinge frente + retaguarda
+    const navRun = createNewRun('custom_hero', makeRng(21005), {
+      mode: 'chronicle',
+      protagonist: { name: 'Vento', classId: 'navegador', faction: 'pirate', type: 'INT' }
+    });
+    const bNav = createBattleState(navRun, ['marine_fist', 'marine_sword', 'marine_fist', 'marine_gun'], { rng: makeRng(21006) });
+    const heroNav = bNav.allies[0];
+    bNav.turnQueue = [heroNav.uid];
+    const navPrev = previewActionTargets(bNav, heroNav, 'tactical');
+    assert.equal(navPrev.affectedUids.length, bNav.enemies.length, 'Rajada de Vento deve atingir todos os inimigos');
+    const navStep = stepBattle(bNav, { type: 'tactical' });
+    assert.deepEqual(navStep.targets.map((t) => t.uid).sort(), navPrev.affectedUids.sort());
+
+    // 5) Médico (single_ally): desabilitado solo; com aliado ferido, cura exatamente o aliado escolhido (nunca si mesmo)
+    const medRun = createNewRun('custom_hero', makeRng(21007), {
+      mode: 'chronicle',
+      protagonist: { name: 'Doc', classId: 'medico', faction: 'pirate', type: 'PSY' }
+    });
+    const bMedSolo = createBattleState(medRun, ['marine_fist'], { rng: makeRng(21008) });
+    const soloHero = bMedSolo.allies[0];
+    const soloActions = getHeroAvailableActions(bMedSolo, soloHero);
+    assert.equal(soloActions.find((a) => a.id === 'tactical').usable, false, 'Médico solo não pode usar Curativo de Campo em si mesmo');
+
+    medRun.crew.push(createCrewMember('zoro', 1));
+    medRun.crew.push(createCrewMember('nami', 1));
+    const bMed = createBattleState(medRun, ['marine_fist', 'marine_sword'], { rng: makeRng(21009) });
+    const medHero = bMed.allies[0];
+    const zoroAlly = bMed.allies[1];
+    const namiAlly = bMed.allies[2];
+    zoroAlly.hp = Math.max(1, Math.floor(zoroAlly.maxHp * 0.4));
+    namiAlly.hp = Math.max(1, Math.floor(namiAlly.maxHp * 0.5));
+    bMed.turnQueue = [medHero.uid];
+    const medPrev = previewActionTargets(bMed, medHero, 'tactical', namiAlly.uid);
+    assert.ok(!medPrev.validTargetUids.includes(medHero.uid), 'Médico não pode ser alvo da própria cura');
+    assert.deepEqual(medPrev.affectedUids, [namiAlly.uid], 'Deve prever exatamente o aliado selecionado (Nami)');
+    const namiHpBefore = namiAlly.hp;
+    const medStep = stepBattle(bMed, { type: 'tactical', targetUid: namiAlly.uid });
+    assert.deepEqual(medStep.targets.map((t) => t.uid), [namiAlly.uid], 'Deve curar exatamente o aliado selecionado');
+    assert.ok(namiAlly.hp > namiHpBefore, 'HP do aliado selecionado deve aumentar');
+  } finally {
+    clearCustomHeroTemplate();
+  }
+
+  console.log('   OK: Controles manuais do herói, 6 tacticalMoves, preview === execução e recarga validados.');
+}
+
 testDataIntegrity();
 testOneFruitRule();
 testZeroClonesAndSynergies();
@@ -2048,5 +2167,6 @@ testV3Features();
 testBacklineFormation();
 testBenchHalfXpAndThirdAttack();
 testV5ShipAndModes();
+testManualHeroBattleControls();
 runStatisticalSimulation();
 testV6ChronicleCustomMode();

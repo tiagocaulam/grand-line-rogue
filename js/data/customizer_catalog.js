@@ -25,9 +25,9 @@ export const SOURCE_RAMPS = {
 };
 
 export const BODY_TYPES = [
-  { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 2],  handOffset: [0, 0] },
-  { id: 'medium', index: 1, label: 'Atlético / Médio',  headOffset: [0, 0],  handOffset: [0, 0] },
-  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [0, -2], handOffset: [2, -1] }
+  { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 2],   handOffset: [0, 1],  weaponBehindMaxX: 47 },
+  { id: 'medium', index: 1, label: 'Atlético / Médio',  headOffset: [0, 0],   handOffset: [0, 0],  weaponBehindMaxX: 47 },
+  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [-1, -2], handOffset: [2, -1], weaponBehindMaxX: 49 }
 ];
 
 export const SKIN_PALETTES = [

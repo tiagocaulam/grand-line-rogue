@@ -16,6 +16,7 @@ export const PROTAGONIST_CLASSES = {
     growth: { hp: 11.2, atk: 3.2, def: 2.2, spd: 1.8, wil: 2.2 },
     boardPassive: '+8% HP máximo e +15% ganho de Vontade/Haki por golpe (com 2+ lutadores).',
     basicMove: { name: 'Punho Direto', dmgKind: 'impact', power: 1.04 },
+    tacticalMove: { name: 'Onda de Choque', dmgKind: 'impact', power: 0.90, target: 'front', cooldown: 1, description: 'Golpeia o chão e lança uma onda de impacto em toda a linha de frente inimiga.' },
     moveTree: [
       {
         tier: 0,
@@ -81,6 +82,7 @@ export const PROTAGONIST_CLASSES = {
     growth: { hp: 9.6, atk: 3.4, def: 2.0, spd: 1.7, wil: 2.0 },
     boardPassive: '+6% Crítico (+15% e +8% ATQ com 2+ espadachins no bando).',
     basicMove: { name: 'Corte Relâmpago', dmgKind: 'slash', power: 1.05 },
+    tacticalMove: { name: 'Corte Cruzado', dmgKind: 'slash', power: 0.94, target: 'two', statusEffect: 'bleed', statusChance: 0.30, cooldown: 1, description: 'Dois cortes amplos que acertam o alvo escolhido e um inimigo próximo com sangramento.' },
     moveTree: [
       {
         tier: 0,
@@ -148,6 +150,7 @@ export const PROTAGONIST_CLASSES = {
     growth: { hp: 8.1, atk: 2.8, def: 1.6, spd: 2.2, wil: 2.1 },
     boardPassive: 'Ataca da retaguarda com segurança (+10% Crítico e precisão ampliada).',
     basicMove: { name: 'Disparo Preciso', dmgKind: 'pierce', power: 1.02 },
+    tacticalMove: { name: 'Rajada Dupla', dmgKind: 'pierce', power: 0.92, target: 'two', ranged: true, statusEffect: 'slow', statusChance: 0.30, cooldown: 1, description: 'Disparo duplo preciso que alcança até a retaguarda e pode causar lentidão.' },
     moveTree: [
       {
         tier: 0,
@@ -217,6 +220,7 @@ export const PROTAGONIST_CLASSES = {
     growth: { hp: 8.8, atk: 2.5, def: 2.1, spd: 1.8, wil: 2.8 },
     boardPassive: 'Cura aliados em +15% pós-combate e reduz o preço do Banquete na Taverna.',
     basicMove: { name: 'Agulha Anestésica', dmgKind: 'pierce', power: 0.96 },
+    tacticalMove: { name: 'Curativo de Campo', dmgKind: 'heal', power: 0.85, target: 'single_ally', cooldown: 1, description: 'Aplica tratamento rápido em um aliado escolhido (não cura a si mesmo).' },
     moveTree: [
       {
         tier: 0,
@@ -276,6 +280,7 @@ export const PROTAGONIST_CLASSES = {
     growth: { hp: 8.0, atk: 2.3, def: 1.7, spd: 2.1, wil: 2.7 },
     boardPassive: '+20% Berries em batalhas e proteção naval extra contra danos ao casco.',
     basicMove: { name: 'Raio de Bolso', dmgKind: 'electric', power: 0.96 },
+    tacticalMove: { name: 'Rajada de Vento', dmgKind: 'electric', power: 0.82, target: 'all', ranged: true, statusEffect: 'slow', statusChance: 0.25, cooldown: 1, description: 'Vento elétrico que atinge todos os inimigos e pode atrasá-los.' },
     moveTree: [
       {
         tier: 0,
@@ -345,6 +350,7 @@ export const PROTAGONIST_CLASSES = {
     growth: { hp: 9.8, atk: 3.3, def: 2.0, spd: 2.3, wil: 2.1 },
     boardPassive: 'Recupera HP do bando após cada vitória e reduz o preço do Banquete na Taverna.',
     basicMove: { name: 'Chute Giratório', dmgKind: 'impact', power: 1.04 },
+    tacticalMove: { name: 'Chute Varredura', dmgKind: 'impact', power: 0.92, target: 'two', statusEffect: 'burn', statusChance: 0.25, cooldown: 1, description: 'Giro flamejante que atinge o alvo escolhido e um inimigo adjacente com chance de queimadura.' },
     moveTree: [
       {
         tier: 0,

@@ -130,6 +130,9 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     revivedOnce: false,
     fruitMove: stats.fruit?.fruitMove ? { ...stats.fruit.fruitMove } : null,
     areaMove: tpl?.areaMove ? { ...tpl.areaMove } : null,
+    tacticalMove: tpl?.tacticalMove ? { ...tpl.tacticalMove } : null,
+    tacticalCooldown: 0,
+    fruitCooldown: 0,
     basicTurnCount: 0,
     basicMove: tpl?.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
     specialMove: getMemberActiveSpecial(member),
@@ -745,6 +748,446 @@ function chooseAutoTarget(actor, candidates, rng) {
   return alive[Math.floor(rng() * alive.length)];
 }
 
+function getBaseWillGain(actor) {
+  const base = 24 + Math.round((actor?.wil || 0) * 0.25);
+  return Math.round(base * (1 + (actor?.willGainBonusPct || 0)));
+}
+
+function isMoveRangedForActor(actor, move, resolvedDmgKind) {
+  return Boolean(
+    move?.ranged ||
+    RANGED_DMG_KINDS.has(resolvedDmgKind) ||
+    getBacklineCapability(actor).kind === 'attack' ||
+    move?.target === 'all'
+  );
+}
+
+function isAllyTargetMove(move, resolvedDmgKind) {
+  return Boolean(
+    resolvedDmgKind === 'heal' ||
+    move?.target === 'single_ally' ||
+    move?.target === 'two_allies' ||
+    move?.target === 'all_allies'
+  );
+}
+
+function pickAdjacentSecondTarget(pool, aliveFoes, primaryTarget) {
+  if (!primaryTarget) return null;
+  const idx = pool.findIndex((u) => u.uid === primaryTarget.uid);
+  if (idx !== -1) {
+    if (pool[idx + 1]) return pool[idx + 1];
+    if (pool[idx - 1]) return pool[idx - 1];
+  }
+  return aliveFoes.find((u) => u.uid !== primaryTarget.uid) || null;
+}
+
+function tickHeroCooldowns(unit, usedType = null) {
+  if (!unit) return;
+  if (usedType !== 'tactical' && (unit.tacticalCooldown || 0) > 0) {
+    unit.tacticalCooldown = Math.max(0, unit.tacticalCooldown - 1);
+  }
+  if (usedType !== 'fruit' && (unit.fruitCooldown || 0) > 0) {
+    unit.fruitCooldown = Math.max(0, unit.fruitCooldown - 1);
+  }
+}
+
+function getScopeLabel(targetMode, isAllyTarget) {
+  if (targetMode === 'all') return 'TODOS';
+  if (targetMode === 'front') return 'FRENTE';
+  if (targetMode === 'two') return '2 ALVOS';
+  if (targetMode === 'all_allies') return 'ALIADOS';
+  if (targetMode === 'two_allies') return '2 ALIADOS';
+  if (targetMode === 'single_ally') return isAllyTarget ? '1 ALIADO' : '1 ALVO';
+  if (targetMode === 'self') return 'SI MESMO';
+  return '1 ALVO';
+}
+
+/**
+ * Lista todas as acoes disponiveis para o heroi controlado manualmente no turno atual.
+ */
+export function getHeroAvailableActions(battle, actor) {
+  if (!battle || !actor) return [];
+  const baseWillGain = getBaseWillGain(actor);
+  const backCap = actor.row === 'back' ? getBacklineCapability(actor) : null;
+  const friends = actor.side === 'ally' ? battle.allies : battle.enemies;
+  const healableFriends = friends.filter((u) => u.hp > 0 && u.uid !== actor.uid);
+  const actions = [];
+
+  const pushMoveAction = (id, type, move, opts = {}) => {
+    if (!move) return;
+    const isBasic = type === 'basic';
+    const dmgKind = isBasic
+      ? (actor.dmgKind || move.dmgKind || 'impact')
+      : (move.dmgKind || actor.dmgKind || 'impact');
+    const targetMode = move.target || (dmgKind === 'heal' ? 'two_allies' : 'single');
+    const isAllyTarget = isAllyTargetMove(move, dmgKind);
+    const ranged = !isAllyTarget && isMoveRangedForActor(actor, move, dmgKind);
+    const cooldownLeft = Math.max(0, opts.cooldownLeft || 0);
+    const willCost = opts.willCost || 0;
+    const willGain = opts.willGain ?? 0;
+
+    let usable = true;
+    let disabledReason = '';
+    if (backCap && backCap.kind !== 'attack' && !isAllyTarget && !ranged) {
+      usable = false;
+      disabledReason = 'Retaguarda (sem alcance)';
+    } else if (isAllyTarget && healableFriends.length === 0) {
+      usable = false;
+      disabledReason = 'Requer aliado vivo';
+    } else if (willCost > 0 && (actor.will || 0) < willCost) {
+      usable = false;
+      disabledReason = `Vontade ${Math.floor(actor.will || 0)}/${willCost}`;
+    } else if (cooldownLeft > 0) {
+      usable = false;
+      disabledReason = `Recarga: ${cooldownLeft}t`;
+    }
+
+    actions.push({
+      id,
+      type,
+      label: opts.label || type.toUpperCase(),
+      name: move.name || opts.label || 'Ataque',
+      dmgKind,
+      power: move.power || 1.0,
+      targetMode,
+      scopeLabel: getScopeLabel(targetMode, isAllyTarget),
+      isAllyTarget,
+      ranged,
+      statusEffect: move.statusEffect || null,
+      statusChance: move.statusChance ?? null,
+      willCost,
+      willGain,
+      cooldownLeft,
+      cooldownMax: move.cooldown ?? (type === 'tactical' || type === 'fruit' ? 1 : 0),
+      usable,
+      disabledReason,
+      description: move.description || opts.description || ''
+    });
+  };
+
+  pushMoveAction('basic', 'basic', actor.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 }, {
+    label: 'Básico',
+    willGain: baseWillGain,
+    description: 'Golpe confiável que acumula Vontade para o Especial.'
+  });
+
+  if (actor.tacticalMove) {
+    pushMoveAction('tactical', 'tactical', actor.tacticalMove, {
+      label: 'Tático',
+      cooldownLeft: actor.tacticalCooldown || 0,
+      willGain: Math.round(baseWillGain * 0.55)
+    });
+  }
+
+  if (actor.fruitMove) {
+    pushMoveAction('fruit', 'fruit', actor.fruitMove, {
+      label: 'Fruta',
+      cooldownLeft: actor.fruitCooldown || 0,
+      willGain: Math.round(baseWillGain * 0.70),
+      description: actor.fruitMove.description || 'Técnica ativa da sua Akuma no Mi.'
+    });
+  }
+
+  if (actor.specialMove) {
+    pushMoveAction('special', 'special', actor.specialMove, {
+      label: 'Especial',
+      willCost: 100,
+      willGain: 0
+    });
+  }
+
+  if (backCap && ['support_motivate', 'support_buff', 'support_cook', 'heal'].includes(backCap.kind)) {
+    const supName = backCap.kind === 'support_buff' ? 'Ordem de Navegação' : 'Motivação de Combate';
+    const atkBoost = backCap.kind === 'support_buff' ? 16 : 14;
+    const willBoost = backCap.kind === 'support_buff' ? 14 : 16;
+    actions.push({
+      id: 'support',
+      type: 'support',
+      label: 'Suporte',
+      name: supName,
+      dmgKind: 'heal',
+      power: 0,
+      targetMode: 'single_ally',
+      scopeLabel: '1 ALIADO',
+      isAllyTarget: true,
+      isBuff: true,
+      ranged: false,
+      statusEffect: null,
+      statusChance: null,
+      willCost: 0,
+      willGain: baseWillGain,
+      cooldownLeft: 0,
+      cooldownMax: 0,
+      usable: true,
+      disabledReason: '',
+      description: `Concede +${atkBoost}% ATQ e +${willBoost} Vontade ao aliado escolhido.`
+    });
+  }
+
+  if (!actions.some((a) => a.usable)) {
+    actions.push({
+      id: 'hold',
+      type: 'hold',
+      label: 'Guarda',
+      name: 'Manter Guarda',
+      dmgKind: 'heal',
+      power: 0,
+      targetMode: 'self',
+      scopeLabel: 'SI MESMO',
+      isAllyTarget: true,
+      isBuff: true,
+      ranged: false,
+      statusEffect: null,
+      statusChance: null,
+      willCost: 0,
+      willGain: 14,
+      cooldownLeft: 0,
+      cooldownMax: 0,
+      usable: true,
+      disabledReason: '',
+      description: 'Aguarda na retaguarda acumulando +14 Vontade.'
+    });
+  }
+
+  return actions;
+}
+
+function getEffectivenessMeta(actorType, targetType) {
+  const mult = getTypeMultiplier(actorType, targetType);
+  if (mult > 1.05) return { typeMult: mult, effectiveness: 'super' };
+  if (mult < 0.95) return { typeMult: mult, effectiveness: 'weak' };
+  return { typeMult: mult, effectiveness: 'neutral' };
+}
+
+/**
+ * Calcula exatamente quais unidades serao atingidas/curadas por uma acao usando as mesmas regras de stepBattle.
+ */
+export function previewActionTargets(battle, actor, actionOrId, selectedTargetUid = null) {
+  const empty = {
+    validTargetUids: [],
+    outOfRangeUids: [],
+    primaryTargetUid: null,
+    affectedUids: [],
+    affectedDetails: {},
+    isAllyTarget: false,
+    requiresTargetPick: false,
+    summaryText: ''
+  };
+  if (!battle || !actor) return empty;
+
+  const actions = getHeroAvailableActions(battle, actor);
+  const action = typeof actionOrId === 'string'
+    ? (actions.find((a) => a.id === actionOrId) || actions.find((a) => a.type === actionOrId) || actions[0])
+    : actionOrId;
+  if (!action) return empty;
+
+  const friends = actor.side === 'ally' ? battle.allies : battle.enemies;
+  const foes = actor.side === 'ally' ? battle.enemies : battle.allies;
+  const aliveFriends = friends.filter((u) => u.hp > 0);
+  const aliveFoes = foes.filter((u) => u.hp > 0);
+  const healableFriends = aliveFriends.filter((u) => u.uid !== actor.uid);
+  const byUid = new Map([...aliveFriends, ...aliveFoes].map((u) => [u.uid, u]));
+  const nameOf = (uid) => byUid.get(uid)?.shortName || 'alvo';
+
+  if (action.type === 'hold' || action.targetMode === 'self') {
+    return {
+      validTargetUids: [actor.uid],
+      outOfRangeUids: [],
+      primaryTargetUid: actor.uid,
+      affectedUids: [actor.uid],
+      affectedDetails: {
+        [actor.uid]: { role: 'self', typeMult: 1, effectiveness: 'buff' }
+      },
+      isAllyTarget: true,
+      requiresTargetPick: false,
+      summaryText: `${actor.shortName} mantém guarda (+14 Vontade)`
+    };
+  }
+
+  if (action.type === 'support') {
+    const pool = healableFriends.length > 0 ? healableFriends : aliveFriends;
+    const frontPool = pool.filter((u) => u.row === 'front');
+    const defaultPool = frontPool.length > 0 ? frontPool : pool;
+    const defaultTarget = [...defaultPool].sort((a, b) => b.atk - a.atk)[0] || null;
+    const primary = pool.find((u) => u.uid === selectedTargetUid) || defaultTarget;
+    const primaryUid = primary?.uid || null;
+    return {
+      validTargetUids: pool.map((u) => u.uid),
+      outOfRangeUids: [],
+      primaryTargetUid: primaryUid,
+      affectedUids: primaryUid ? [primaryUid] : [],
+      affectedDetails: primaryUid
+        ? { [primaryUid]: { role: 'buff', typeMult: 1, effectiveness: 'buff' } }
+        : {},
+      isAllyTarget: true,
+      requiresTargetPick: true,
+      summaryText: primary ? `Motiva: ${primary.shortName} (+ATQ / +Vont)` : 'Sem aliado válido'
+    };
+  }
+
+  if (action.isAllyTarget) {
+    const pool = healableFriends;
+    const validTargetUids = pool.map((u) => u.uid);
+    if (pool.length === 0) {
+      return { ...empty, isAllyTarget: true, summaryText: 'Requer aliado vivo para curar' };
+    }
+    const sortedByLowHp = [...pool].sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)));
+    if (action.targetMode === 'all_allies') {
+      const details = {};
+      for (const u of pool) {
+        details[u.uid] = { role: 'heal', typeMult: 1, effectiveness: 'heal' };
+      }
+      return {
+        validTargetUids,
+        outOfRangeUids: [],
+        primaryTargetUid: validTargetUids[0] || null,
+        affectedUids: validTargetUids,
+        affectedDetails: details,
+        isAllyTarget: true,
+        requiresTargetPick: false,
+        summaryText: `Cura TODOS (${pool.length} ${pool.length === 1 ? 'aliado' : 'aliados'})`
+      };
+    }
+    const primary = pool.find((u) => u.uid === selectedTargetUid) || sortedByLowHp[0];
+    if (action.targetMode === 'two_allies') {
+      const second = sortedByLowHp.find((u) => u.uid !== primary.uid) || null;
+      const list = [primary, second].filter(Boolean);
+      const details = {};
+      list.forEach((u, idx) => {
+        details[u.uid] = { role: idx === 0 ? 'primary' : 'heal', typeMult: 1, effectiveness: 'heal' };
+      });
+      return {
+        validTargetUids,
+        outOfRangeUids: [],
+        primaryTargetUid: primary.uid,
+        affectedUids: list.map((u) => u.uid),
+        affectedDetails: details,
+        isAllyTarget: true,
+        requiresTargetPick: true,
+        summaryText: `Cura ${list.length} ${list.length === 1 ? 'aliado' : 'aliados'}: ${list.map((u) => u.shortName).join(' + ')}`
+      };
+    }
+    return {
+      validTargetUids,
+      outOfRangeUids: [],
+      primaryTargetUid: primary.uid,
+      affectedUids: [primary.uid],
+      affectedDetails: { [primary.uid]: { role: 'heal', typeMult: 1, effectiveness: 'heal' } },
+      isAllyTarget: true,
+      requiresTargetPick: true,
+      summaryText: `Cura: ${primary.shortName}`
+    };
+  }
+
+  // Offensive move targeting
+  const frontFoes = aliveFoes.filter((u) => u.row === 'front');
+  const targetMode = action.targetMode || 'single';
+  let pool;
+  if (targetMode === 'all') {
+    pool = aliveFoes;
+  } else if (targetMode === 'front') {
+    pool = frontFoes.length > 0 ? frontFoes : aliveFoes;
+  } else {
+    pool = (!action.ranged && frontFoes.length > 0) ? frontFoes : aliveFoes;
+  }
+
+  const validSet = new Set(pool.map((u) => u.uid));
+  const validTargetUids = pool.map((u) => u.uid);
+  const outOfRangeUids = aliveFoes.filter((u) => !validSet.has(u.uid)).map((u) => u.uid);
+  const affectedDetails = {};
+
+  if (targetMode === 'all') {
+    const affectedUids = aliveFoes.map((u) => u.uid);
+    for (const u of aliveFoes) {
+      affectedDetails[u.uid] = { role: 'aoe', ...getEffectivenessMeta(actor.type, u.type) };
+    }
+    return {
+      validTargetUids,
+      outOfRangeUids,
+      primaryTargetUid: affectedUids[0] || null,
+      affectedUids,
+      affectedDetails,
+      isAllyTarget: false,
+      requiresTargetPick: false,
+      summaryText: `Acerta TODOS (${affectedUids.length} ${affectedUids.length === 1 ? 'inimigo' : 'inimigos'})`
+    };
+  }
+
+  if (targetMode === 'front') {
+    const affectedUids = pool.map((u) => u.uid);
+    for (const u of pool) {
+      affectedDetails[u.uid] = { role: 'aoe', ...getEffectivenessMeta(actor.type, u.type) };
+    }
+    return {
+      validTargetUids,
+      outOfRangeUids,
+      primaryTargetUid: affectedUids[0] || null,
+      affectedUids,
+      affectedDetails,
+      isAllyTarget: false,
+      requiresTargetPick: false,
+      summaryText: `Linha de frente (${affectedUids.length}): ${pool.map((u) => u.shortName).join(', ')}`
+    };
+  }
+
+  const primary = pool.find((u) => u.uid === selectedTargetUid) || pool[0] || null;
+  if (!primary) return { ...empty, outOfRangeUids };
+
+  if (targetMode === 'two') {
+    const second = pickAdjacentSecondTarget(pool, aliveFoes, primary);
+    const list = [primary, second].filter(Boolean);
+    list.forEach((u, idx) => {
+      affectedDetails[u.uid] = {
+        role: idx === 0 ? 'primary' : 'secondary',
+        ...getEffectivenessMeta(actor.type, u.type)
+      };
+    });
+    return {
+      validTargetUids,
+      outOfRangeUids,
+      primaryTargetUid: primary.uid,
+      affectedUids: list.map((u) => u.uid),
+      affectedDetails,
+      isAllyTarget: false,
+      requiresTargetPick: true,
+      summaryText: list.length > 1
+        ? `Acerta 2 alvos: ${list.map((u) => u.shortName).join(' + ')}`
+        : `Acerta: ${primary.shortName}`
+    };
+  }
+
+  // Single target (+ optional splash from weapon/fruit)
+  const affectedUids = [primary.uid];
+  const primEff = getEffectivenessMeta(actor.type, primary.type);
+  affectedDetails[primary.uid] = { role: 'primary', ...primEff };
+  let splashCount = 0;
+  if ((actor.splashPct || 0) > 0) {
+    for (const other of aliveFoes) {
+      if (other.uid !== primary.uid) {
+        affectedUids.push(other.uid);
+        affectedDetails[other.uid] = { role: 'splash', ...getEffectivenessMeta(actor.type, other.type) };
+        splashCount += 1;
+      }
+    }
+  }
+  const effTag = primEff.effectiveness === 'super'
+    ? ` (SUPER ×${primEff.typeMult.toFixed(2)})`
+    : primEff.effectiveness === 'weak'
+      ? ` (FRACO ×${primEff.typeMult.toFixed(2)})`
+      : '';
+  const splashTag = splashCount > 0 ? ` + respingo em ${splashCount}` : '';
+  return {
+    validTargetUids,
+    outOfRangeUids,
+    primaryTargetUid: primary.uid,
+    affectedUids,
+    affectedDetails,
+    isAllyTarget: false,
+    requiresTargetPick: true,
+    summaryText: `Acerta: ${nameOf(primary.uid)}${effTag}${splashTag}`
+  };
+}
+
 function resolveConsumableInBattle(battle, actor, itemId, targetUid) {
   const item = CONSUMABLES[itemId];
   const stock = battle.consumables?.[itemId] || 0;
@@ -928,6 +1371,7 @@ export function stepBattle(battle, actionOverride = null) {
 
   // Perda de turno por stun ou sleep
   if (actor.statuses.sleep > 0 || actor.statuses.stun > 0) {
+    tickHeroCooldowns(actor, null);
     const skipReason = actor.statuses.sleep > 0 ? 'sleep' : 'stun';
     actor.statuses[skipReason] -= 1;
     if (actor.statuses[skipReason] <= 0) delete actor.statuses[skipReason];
@@ -962,6 +1406,7 @@ export function stepBattle(battle, actionOverride = null) {
   if (actionOverride && actionOverride.type === 'consumable' && actor.side === 'ally') {
     const res = resolveConsumableInBattle(battle, actor, actionOverride.itemId, actionOverride.targetUid);
     if (res) {
+      tickHeroCooldowns(actor, 'consumable');
       moveName = res.moveName;
       dmgKind = res.dmgKind;
       targets = res.targets;
@@ -981,16 +1426,108 @@ export function stepBattle(battle, actionOverride = null) {
     }
   }
 
+  if (actionOverride && actionOverride.type === 'hold') {
+    tickHeroCooldowns(actor, 'hold');
+    actor.will = Math.min(100, actor.will + 14);
+    battle.log.push(`${actor.shortName} manteve guarda na retaguarda (+14 Vontade).`);
+    const ended = checkBattleOutcome(battle);
+    ensureQueueReady(battle);
+    return {
+      actor,
+      targets: [],
+      moveName: 'Manter Guarda',
+      dmgKind: 'impact',
+      hits: [],
+      statusTicks,
+      backlineHold: true,
+      battleEnded: ended,
+      winner: battle.winner
+    };
+  }
+
+  const backCap = actor.row === 'back' ? getBacklineCapability(actor) : null;
+  if (actionOverride && actionOverride.type === 'support') {
+    tickHeroCooldowns(actor, 'support');
+    const baseWillGain = getBaseWillGain(actor);
+    actor.will = Math.min(100, actor.will + baseWillGain);
+    const otherAlive = aliveFriends.filter((u) => u.uid !== actor.uid);
+    const pool = otherAlive.length > 0 ? otherAlive : aliveFriends;
+    const explicitAlly = actionOverride.targetUid ? pool.find((u) => u.uid === actionOverride.targetUid) : null;
+    const frontAlive = pool.filter((u) => u.row === 'front');
+    const defaultPool = frontAlive.length > 0 ? frontAlive : pool;
+    const buffTarget = explicitAlly || [...defaultPool].sort((a, b) => b.atk - a.atk)[0] || actor;
+    const isNav = backCap?.kind === 'support_buff';
+    const atkBoost = isNav ? 0.16 : 0.14;
+    const willBoost = isNav ? 14 : 16;
+    buffTarget.tempAtkBonus = Math.max(buffTarget.tempAtkBonus || 0, atkBoost);
+    buffTarget.tempBuffTurns = Math.max(buffTarget.tempBuffTurns || 0, 2);
+    buffTarget.will = Math.min(100, (buffTarget.will || 0) + willBoost);
+    const supName = isNav ? 'Ordem de Navegação' : 'Motivação de Combate';
+    battle.log.push(`${actor.shortName} motivou ${buffTarget.shortName} (+${Math.round(atkBoost * 100)}% ATQ e +${willBoost} Vontade)!`);
+    const ended = checkBattleOutcome(battle);
+    ensureQueueReady(battle);
+    return {
+      actor,
+      targets: [buffTarget],
+      moveName: supName,
+      dmgKind: 'heal',
+      hits: [{
+        targetUid: buffTarget.uid,
+        damage: 0,
+        healAmount: 0,
+        blocked: 0,
+        dodged: false,
+        logiaImmune: false,
+        crit: false,
+        typeMult: 1,
+        isKill: false,
+        revived: false,
+        statusApplied: null,
+        tags: ['+ATQ / +VONT']
+      }],
+      statusTicks,
+      battleEnded: ended,
+      winner: battle.winner
+    };
+  }
+
   const wantsSpecial =
     actor.will >= 100 &&
     (!actionOverride || actionOverride.type === 'special' || actionOverride.autoSpecial);
+  const explicitTactical = Boolean(
+    actionOverride?.type === 'tactical' &&
+    actor.tacticalMove &&
+    (actor.tacticalCooldown || 0) <= 0
+  );
+  const explicitFruit = Boolean(
+    actionOverride?.type === 'fruit' &&
+    actor.fruitMove &&
+    (actor.fruitCooldown || 0) <= 0
+  );
+  const explicitBasic = Boolean(actionOverride?.type === 'basic');
 
-  const backCap = actor.row === 'back' ? getBacklineCapability(actor) : null;
   if (backCap && backCap.kind !== 'attack') {
-    const baseDoctorMult = battle.synergies?.healMult || (battle.synergies?.doctor ? 1.35 : 1.0);
-    const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
+    const manualMoveCandidate = wantsSpecial
+      ? actor.specialMove
+      : explicitTactical
+        ? actor.tacticalMove
+        : explicitFruit
+          ? actor.fruitMove
+          : explicitBasic
+            ? actor.basicMove
+            : null;
+    const manualDmgKind = manualMoveCandidate
+      ? (manualMoveCandidate === actor.basicMove
+        ? (actor.dmgKind || manualMoveCandidate.dmgKind || 'impact')
+        : (manualMoveCandidate.dmgKind || actor.dmgKind || 'impact'))
+      : null;
+    const manualReachesBackline = Boolean(
+      manualMoveCandidate &&
+      (isAllyTargetMove(manualMoveCandidate, manualDmgKind) || isMoveRangedForActor(actor, manualMoveCandidate, manualDmgKind))
+    );
 
-    if (backCap.kind === 'blocked') {
+    if (backCap.kind === 'blocked' && !manualReachesBackline) {
+      tickHeroCooldowns(actor, 'hold');
       actor.will = Math.min(100, actor.will + 14);
       battle.log.push(`${actor.shortName} está na retaguarda sem alcance de ataque (aguardando brecha).`);
       const ended = checkBattleOutcome(battle);
@@ -1015,12 +1552,14 @@ export function stepBattle(battle, actionOverride = null) {
         actor.specialMove.dmgKind === 'heal' ||
         actor.specialMove.target === 'all_allies' ||
         actor.specialMove.target === 'two_allies' ||
+        actor.specialMove.target === 'single_ally' ||
         actor.specialMove.target === 'all' ||
         RANGED_DMG_KINDS.has(actor.specialMove.dmgKind)
       )
     );
 
-    if (!specialReachesBackline) {
+    if (!specialReachesBackline && !manualReachesBackline) {
+      tickHeroCooldowns(actor, 'support');
       const baseWillGain = 24 + Math.round(actor.wil * 0.25);
       actor.will = Math.min(100, actor.will + Math.round(baseWillGain * (1 + (actor.willGainBonusPct || 0))));
 
@@ -1066,8 +1605,22 @@ export function stepBattle(battle, actionOverride = null) {
   }
 
   let move;
+  let usedType = 'auto';
   if (wantsSpecial) {
     move = actor.specialMove;
+    usedType = 'special';
+  } else if (explicitTactical) {
+    move = actor.tacticalMove;
+    usedType = 'tactical';
+    actor.tacticalCooldown = move.cooldown ?? 1;
+  } else if (explicitFruit) {
+    move = actor.fruitMove;
+    usedType = 'fruit';
+    actor.fruitCooldown = 1;
+  } else if (explicitBasic) {
+    move = actor.basicMove;
+    usedType = 'basic';
+    actor.basicTurnCount = (actor.basicTurnCount || 0) + 1;
   } else {
     const basicIsRanged = RANGED_DMG_KINDS.has(actor.basicMove?.dmgKind) || actor.role === 'Atirador';
     const secondaryMove = actor.fruitMove || actor.areaMove || null;
@@ -1088,9 +1641,9 @@ export function stepBattle(battle, actionOverride = null) {
   if (wantsSpecial) {
     actor.will = 0;
   } else {
-    const baseWillGain = 24 + Math.round(actor.wil * 0.25);
-    const willGain = Math.round(baseWillGain * (1 + (actor.willGainBonusPct || 0)));
-    actor.will = Math.min(100, actor.will + willGain);
+    const baseWillGain = getBaseWillGain(actor);
+    const willMult = usedType === 'tactical' ? 0.55 : usedType === 'fruit' ? 0.70 : 1.0;
+    actor.will = Math.min(100, actor.will + Math.round(baseWillGain * willMult));
   }
 
   const powerMult = wantsSpecial
@@ -1099,7 +1652,7 @@ export function stepBattle(battle, actionOverride = null) {
 
   // Caso especial: tecnica de cura em aliados (ex: Chopper / Kaya / Dra. Kureha / Medico inimigo)
   // Medico NAO pode se curar: se estiver sozinho, contra-ataca em vez de curar a si mesmo.
-  if (move.dmgKind === 'heal' || move.target === 'all_allies' || move.target === 'two_allies') {
+  if (move.dmgKind === 'heal' || move.target === 'all_allies' || move.target === 'two_allies' || move.target === 'single_ally') {
     const healableFriends = aliveFriends.filter((u) => u.uid !== actor.uid);
     if (healableFriends.length === 0) {
       const frontFoes = aliveFoes.filter((u) => u.row === 'front');
@@ -1122,10 +1675,17 @@ export function stepBattle(battle, actionOverride = null) {
         ? Math.min(1.15, battle.synergies?.healMult || (battle.synergies?.doctor ? 1.15 : 1.0))
         : 1.0;
       const healMult = baseDoctorMult * (1 + (actor.healBonusPct || 0));
-      if (move.target === 'two_allies') {
-        targets = [...healableFriends]
-          .sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)))
-          .slice(0, 2);
+      const sortedLowHp = [...healableFriends].sort((a, b) => (a.hp / Math.max(1, a.maxHp)) - (b.hp / Math.max(1, b.maxHp)));
+      const explicitAlly = actionOverride?.targetUid ? healableFriends.find((u) => u.uid === actionOverride.targetUid) : null;
+      if (move.target === 'single_ally') {
+        targets = [explicitAlly || sortedLowHp[0]].filter(Boolean);
+      } else if (move.target === 'two_allies') {
+        if (explicitAlly) {
+          const secondAlly = sortedLowHp.find((u) => u.uid !== explicitAlly.uid) || null;
+          targets = [explicitAlly, secondAlly].filter(Boolean);
+        } else {
+          targets = sortedLowHp.slice(0, 2);
+        }
       } else {
         targets = healableFriends;
       }
@@ -1151,9 +1711,11 @@ export function stepBattle(battle, actionOverride = null) {
         });
       }
       battle.log.push(
-        move.target === 'two_allies'
-          ? `${actor.shortName} usou ${moveName} e curou ${targets.map((t) => t.shortName).join(' e ')}!`
-          : `${actor.shortName} usou ${moveName} e curou os aliados!`
+        move.target === 'single_ally'
+          ? `${actor.shortName} usou ${moveName} e curou ${targets.map((t) => t.shortName).join('')}!`
+          : move.target === 'two_allies'
+            ? `${actor.shortName} usou ${moveName} e curou ${targets.map((t) => t.shortName).join(' e ')}!`
+            : `${actor.shortName} usou ${moveName} e curou os aliados!`
       );
     }
   } else if (move.target === 'all') {
@@ -1165,19 +1727,28 @@ export function stepBattle(battle, actionOverride = null) {
     }
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total)!`);
+  } else if (move.target === 'front') {
+    const frontFoes = aliveFoes.filter((u) => u.row === 'front');
+    targets = frontFoes.length > 0 ? frontFoes : aliveFoes;
+    const aoeFactor = targets.length > 1 ? 0.88 : 1.0;
+    for (const target of targets) {
+      const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
+      hits.push(hit);
+    }
+    const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
+    battle.log.push(`${actor.shortName} usou ${moveName} na linha de frente (${totalDmg} dano total)!`);
   } else if (move.target === 'two') {
-    const isRangedMove =
-      Boolean(move.ranged) ||
-      RANGED_DMG_KINDS.has(dmgKind) ||
-      getBacklineCapability(actor).kind === 'attack';
+    const isRangedMove = isMoveRangedForActor(actor, move, dmgKind);
     const frontFoes = aliveFoes.filter((u) => u.row === 'front');
     const pool = (!isRangedMove && frontFoes.length > 0) ? frontFoes : aliveFoes;
     const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
-    const first =
+    const hasValidExplicit = Boolean(
       explicitTarget && explicitTarget.hp > 0 && explicitTarget.side !== actor.side && pool.some((u) => u.uid === explicitTarget.uid)
-        ? explicitTarget
-        : chooseAutoTarget(actor, pool, rng);
-    const second = pool.find((u) => u.uid !== first?.uid) || aliveFoes.find((u) => u.uid !== first?.uid) || null;
+    );
+    const first = hasValidExplicit ? explicitTarget : chooseAutoTarget(actor, pool, rng);
+    const second = hasValidExplicit || usedType !== 'auto'
+      ? pickAdjacentSecondTarget(pool, aliveFoes, first)
+      : (pool.find((u) => u.uid !== first?.uid) || aliveFoes.find((u) => u.uid !== first?.uid) || null);
     targets = [first, second].filter(Boolean);
     const aoeFactor = targets.length > 1 ? 0.90 : 1.0;
     for (const target of targets) {
@@ -1187,10 +1758,7 @@ export function stepBattle(battle, actionOverride = null) {
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} em ${targets.length} alvo(s) (${totalDmg} dano total)!`);
   } else {
-    const isRangedStrike =
-      RANGED_DMG_KINDS.has(dmgKind) ||
-      getBacklineCapability(actor).kind === 'attack' ||
-      move.target === 'all';
+    const isRangedStrike = isMoveRangedForActor(actor, move, dmgKind);
     const frontFoes = aliveFoes.filter((u) => u.row === 'front');
     const targetPool = (!isRangedStrike && frontFoes.length > 0) ? frontFoes : aliveFoes;
     const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
@@ -1219,6 +1787,8 @@ export function stepBattle(battle, actionOverride = null) {
       }
     }
   }
+
+  tickHeroCooldowns(actor, usedType);
 
   // Bomba de Fumaça automática quando algum aliado cai abaixo de 45% HP
   if (

@@ -20,11 +20,11 @@ import {
   COATS_CATALOG,
   WEAPONS_CATALOG,
   DEFAULT_PROTAGONIST_APPEARANCE
-} from '../data/customizer_catalog.js?v=7';
+} from '../data/customizer_catalog.js?v=8';
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '7';
+const CUSTOMIZER_ASSET_VERSION = '8';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -116,7 +116,7 @@ function buildSwapMap(pairs) {
   return map;
 }
 
-function blitCell(dst, sheetKey, col, row, dx = 0, dy = 0, swapMap = null, clipTopY = -1) {
+function blitCell(dst, sheetKey, col, row, dx = 0, dy = 0, swapMap = null, clipTopY = -1, behindMaxX = -1) {
   if (col < 0 || row < 0) return;
   const sheet = SHEET_CANVAS_DATA.get(sheetKey);
   if (!sheet) return;
@@ -137,6 +137,8 @@ function blitCell(dst, sheetKey, col, row, dx = 0, dy = 0, swapMap = null, clipT
       const si = ((sy0 + y) * sw + (sx0 + x)) * 4;
       const a = sdata[si + 3];
       if (a < 128) continue;
+      const di = (ty * CELL + tx) * 4;
+      if (behindMaxX >= 0 && tx <= behindMaxX && dst[di + 3] >= 128) continue;
       let r = sdata[si];
       let g = sdata[si + 1];
       let b = sdata[si + 2];
@@ -148,7 +150,6 @@ function blitCell(dst, sheetKey, col, row, dx = 0, dy = 0, swapMap = null, clipT
           b = hit[2];
         }
       }
-      const di = (ty * CELL + tx) * 4;
       dst[di] = r;
       dst[di + 1] = g;
       dst[di + 2] = b;
@@ -288,7 +289,11 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, hdx, hdy, null);
   if (wpn && wpn.col >= 0) {
     const isBoot = wpn.id === 'wpn_cozinheiro_1';
-    blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, isBoot ? 0 : wdx, isBoot ? 0 : wdy, null);
+    const isFistWrap = wpn.col === 0;
+    const behindMaxX = (!isBoot && !isFistWrap && typeof body.weaponBehindMaxX === 'number')
+      ? body.weaponBehindMaxX
+      : -1;
+    blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, isBoot ? 0 : wdx, isBoot ? 0 : wdy, null, -1, behindMaxX);
   }
 
   const outlined = applyOuterOutline(rawBuf);

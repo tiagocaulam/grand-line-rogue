@@ -2,7 +2,7 @@
 // Preview fixo com Corpo Inteiro + Close-Up do Rosto, miniaturas pixel-art para cada peca
 // e selecao compacta de classes com painel de detalhes sob demanda.
 
-import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../data/classes.js?v=7';
+import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../data/classes.js?v=8';
 import { PIXEL_MAPS } from '../data/assets.js';
 import {
   BODY_TYPES,
@@ -19,14 +19,14 @@ import {
   BOTTOMS_CATALOG,
   getWeaponIdForClass,
   randomizeAppearance
-} from '../data/customizer_catalog.js?v=7';
+} from '../data/customizer_catalog.js?v=8';
 import {
   preloadCustomizerSheets,
   areCustomizerSheetsLoaded,
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync
-} from './avatar_composer.js?v=7';
+} from './avatar_composer.js?v=8';
 import { esc, getTypeMeta, iconSvg, roleIconHtml } from './helpers.js';
 import { playClick } from '../audio/sfx.js';
 
@@ -326,6 +326,8 @@ export function renderCharacterCreatorView(container, draft, actions) {
         </div>
         <div class="creator-class-passive">${esc(cls.boardPassive)}</div>
         <div class="creator-move-list">
+          ${cls.basicMove ? `<span class="creator-move-pill">Básico: ${esc(cls.basicMove.name)}</span>` : ''}
+          ${cls.tacticalMove ? `<span class="creator-move-pill">Tático: ${esc(cls.tacticalMove.name)}</span>` : ''}
           ${cls.moveTree.map((mv) => `
             <span class="creator-move-pill">Nv.${mv.tier + 1} ${esc(mv.name)}</span>
           `).join('')}

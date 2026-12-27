@@ -28,10 +28,10 @@ import {
   loadBountyRank,
   recordRunToBountyRank
 } from './core/state.js';
-import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js?v=7';
+import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js?v=8';
 import { WORLD_NODES, getMarineSanitizedIsland } from './data/world_graph.js';
 import { getMarineRankForRenown, getNextMarineRank } from './data/factions.js';
-import { createBattleState } from './sim/battle_engine.js';
+import { createBattleState } from './sim/battle_engine.js?v=8';
 import {
   isMuted,
   toggleMute,
@@ -59,17 +59,17 @@ import {
   renderWantedPosterHtml,
   animateBountyCounters
 } from './ui/helpers.js';
-import { renderMapView } from './ui/map_view.js?v=7';
+import { renderMapView } from './ui/map_view.js?v=8';
 import { renderRecruitView } from './ui/recruit_view.js';
-import { renderBattleView } from './ui/battle_view.js';
-import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js?v=7';
-import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js?v=7';
+import { renderBattleView } from './ui/battle_view.js?v=8';
+import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js?v=8';
+import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js?v=8';
 import { renderShipyardPanel, bindShipyardEvents } from './ui/shipyard_view.js';
 import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
-import { renderCharacterCreatorView } from './ui/character_creator_view.js?v=7';
+import { renderCharacterCreatorView } from './ui/character_creator_view.js?v=8';
 import { renderWorldMapView } from './ui/world_map_view.js';
-import { composeAvatarAsync } from './ui/avatar_composer.js?v=7';
+import { composeAvatarAsync } from './ui/avatar_composer.js?v=8';
 
 const appRoot = document.getElementById('app');
 let lastRenderedScreen = null;

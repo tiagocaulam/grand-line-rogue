@@ -132,7 +132,7 @@
       "neckY": 29,
       "shoulderY": 31,
       "chestY": 35,
-      "chestCenterX": 41,
+      "chestCenterX": 40,
       "waistY": 46,
       "waistSpan": [
         37,
@@ -174,7 +174,7 @@
       "neckY": 27,
       "shoulderY": 28,
       "chestY": 32,
-      "chestCenterX": 41,
+      "chestCenterX": 40,
       "waistY": 45,
       "waistSpan": [
         34,
@@ -206,14 +206,14 @@
       0
     ],
     "heavy": [
-      0,
+      -1,
       -2
     ]
   },
   "handOffsetByBody": {
     "slim": [
       0,
-      0
+      1
     ],
     "medium": [
       0,
@@ -223,5 +223,10 @@
       2,
       -1
     ]
+  },
+  "weaponBehindMaxXByBody": {
+    "slim": 47,
+    "medium": 47,
+    "heavy": 49
   }
 }

@@ -6,8 +6,10 @@ import { computeCrewSynergies } from '../core/state.js';
 import {
   stepBattle,
   finalizeBattleToRun,
-  getTypeMultiplier
-} from '../sim/battle_engine.js';
+  getTypeMultiplier,
+  getHeroAvailableActions,
+  previewActionTargets
+} from '../sim/battle_engine.js?v=8';
 import {
   playClick,
   playHit,
@@ -193,6 +195,33 @@ function computeSideSlotPositions(units, side) {
   return coordsByUid;
 }
 
+const MANUAL_HERO_STORAGE_KEY = 'glr_manual_hero_battle';
+
+function readManualHeroPref() {
+  try {
+    const val = localStorage.getItem(MANUAL_HERO_STORAGE_KEY);
+    return val !== '0';
+  } catch {
+    return true;
+  }
+}
+
+function writeManualHeroPref(enabled) {
+  try {
+    localStorage.setItem(MANUAL_HERO_STORAGE_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getActionScopeClass(action) {
+  if (!action) return 'scope-single';
+  if (action.isAllyTarget) return 'scope-heal';
+  if (action.targetMode === 'all') return 'scope-aoe';
+  if (action.targetMode === 'front' || action.targetMode === 'two') return 'scope-multi';
+  return 'scope-single';
+}
+
 export function renderBattleView(container, run, node, battle, actions) {
   let destroyed = false;
   let timerId = null;
@@ -200,6 +229,17 @@ export function renderBattleView(container, run, node, battle, actions) {
   const autoSpecial = true;
   let selectedTargetUid = null;
   let awaitingManualSpecialUid = null;
+
+  const hasCustomHero = (battle.allies || []).some((u) => u.charId === 'custom_hero');
+  let manualHeroControl = hasCustomHero && readManualHeroPref();
+  let awaitingHeroUid = null;
+  let heroActions = [];
+  let selectedActionId = 'basic';
+  let hoveredActionId = null;
+  let lockedTargetUid = null;
+  let hoveredTargetUid = null;
+  let lastPointerType = 'mouse';
+  let lastHeroPreview = null;
 
   const island = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const cardRefs = new Map();
@@ -209,11 +249,6 @@ export function renderBattleView(container, run, node, battle, actions) {
       clearTimeout(timerId);
       timerId = null;
     }
-  }
-
-  function destroy() {
-    destroyed = true;
-    clearTimer();
   }
 
   function renderArenaUnitHtml(unit, idx, slot, sideOrder = 0) {
@@ -232,6 +267,7 @@ export function renderBattleView(container, run, node, battle, actions) {
         data-side="${isAlly ? 'ally' : 'enemy'}"
         style="left:${slot.x}%;top:${slot.y}%;z-index:${zIndex};--unit-scale:${scale.toFixed(2)};--enter-delay:${enterDelay}ms;"
       >
+        <div class="arena-target-overlay" data-role="target-overlay" aria-hidden="true"></div>
         <div class="arena-unit-ring" aria-hidden="true"></div>
         <div class="arena-unit-shadow" aria-hidden="true"></div>
         <div class="arena-unit-body" style="--idle-delay:${idleDelay}s;">
@@ -313,10 +349,18 @@ export function renderBattleView(container, run, node, battle, actions) {
   const enemiesHudHtml = battle.enemies.map((u) => renderBottomHudCardHtml(u)).join('');
 
   container.innerHTML = `
-    <div class="battle-screen">
+    <div class="battle-screen" data-role="battle-screen">
       <header class="battle-header">
         <h1 class="pixel-yellow-title battle-title">${esc(getBattleTitle(battle))}</h1>
         <div class="battle-controls-bar">
+          ${hasCustomHero ? `
+            <button
+              type="button"
+              class="btn btn-xs ${manualHeroControl ? 'btn-gold' : 'btn-secondary'}"
+              data-toggle-manual="1"
+              title="Alternar controle manual do seu personagem"
+            >${manualHeroControl ? '⚔ Manual' : 'Auto'}</button>
+          ` : ''}
           <div class="speed-group" role="group" aria-label="Velocidade da batalha">
             <button type="button" class="btn btn-xs ${speed === 1 ? 'btn-gold' : 'btn-secondary'}" data-speed="1">1x</button>
             <button type="button" class="btn btn-xs ${speed === 2 ? 'btn-gold' : 'btn-secondary'}" data-speed="2">2x</button>
@@ -348,6 +392,8 @@ export function renderBattleView(container, run, node, battle, actions) {
         <div class="battle-vfx-layer" data-role="vfx-layer"></div>
       </div>
 
+      <div class="hero-command-dock pixel-panel is-hidden" data-role="hero-command-dock" aria-label="Comandos do herói"></div>
+
       <div class="battle-hud-dock pixel-panel" data-role="hud-dock">
         <div class="battle-hud-side is-allies">
           <div class="battle-hud-side-label is-ally">SEU BANDO</div>
@@ -369,13 +415,16 @@ export function renderBattleView(container, run, node, battle, actions) {
     </div>
   `;
 
+  const battleScreenEl = container.querySelector('[data-role="battle-screen"]');
   const stageWrap = container.querySelector('[data-role="stage-wrap"]');
   const vfxLayer = container.querySelector('[data-role="vfx-layer"]');
+  const heroCommandDock = container.querySelector('[data-role="hero-command-dock"]');
   const hudDock = container.querySelector('[data-role="hud-dock"]');
   const promptStrip = container.querySelector('[data-role="prompt-strip"]');
   const feedLine = container.querySelector('[data-role="feed-line"]');
   const basicAttackBtn = container.querySelector('[data-basic-attack="1"]');
   const resultSlot = container.querySelector('[data-role="result-slot"]');
+  const toggleManualBtn = container.querySelector('[data-toggle-manual="1"]');
 
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
     const uid = unitEl.dataset.uid;
@@ -385,6 +434,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     cardRefs.set(uid, {
       cardEl: unitEl,
       hudEl,
+      overlayEl: unitEl.querySelector('[data-role="target-overlay"]'),
       bodyEl: unitEl.querySelector('.arena-unit-body'),
       spriteEl,
       hpFill: hudEl?.querySelector('[data-role="hp-fill"]') || null,
@@ -453,7 +503,7 @@ export function renderBattleView(container, run, node, battle, actions) {
 
       const isDead = u.hp <= 0;
       const isActiveActor = u.uid === nextUid && u.hp > 0;
-      const isTargeted = u.uid === selectedTargetUid && u.hp > 0;
+      const isTargeted = !awaitingHeroUid && u.uid === selectedTargetUid && u.hp > 0;
       const isReadyManual = u.side === 'ally' && u.uid === awaitingManualSpecialUid && u.hp > 0;
 
       ref.cardEl.classList.toggle('is-dead', isDead);
@@ -786,7 +836,354 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, delayShow);
   }
 
+  function getHeroUnit(uid) {
+    if (!uid) return null;
+    return battle.allies.find((u) => u.uid === uid && u.charId === 'custom_hero' && u.hp > 0) || null;
+  }
+
+  function clearTargetPreview() {
+    for (const ref of cardRefs.values()) {
+      ref.cardEl.classList.remove(
+        'is-valid-target',
+        'is-preview-hit',
+        'is-preview-primary',
+        'is-preview-heal',
+        'is-out-of-range',
+        'is-target-rejected'
+      );
+      if (ref.hudEl) {
+        ref.hudEl.classList.remove(
+          'is-valid-target',
+          'is-preview-hit',
+          'is-preview-primary',
+          'is-preview-heal',
+          'is-out-of-range'
+        );
+      }
+      if (ref.overlayEl) {
+        ref.overlayEl.innerHTML = '';
+      }
+    }
+  }
+
+  function exitHeroCommandMode() {
+    awaitingHeroUid = null;
+    hoveredActionId = null;
+    hoveredTargetUid = null;
+    lastHeroPreview = null;
+    if (heroCommandDock) {
+      heroCommandDock.classList.add('is-hidden');
+      heroCommandDock.innerHTML = '';
+    }
+    if (battleScreenEl) {
+      battleScreenEl.classList.remove('is-awaiting-command');
+    }
+    clearTargetPreview();
+  }
+
+  function shouldPauseForHero(uid) {
+    if (!manualHeroControl || battle.status !== 'ongoing') return false;
+    const hero = getHeroUnit(uid);
+    if (!hero) return false;
+    if (hero.statuses?.stun > 0 || hero.statuses?.sleep > 0) return false;
+    return true;
+  }
+
+  function renderOverlayBadgeHtml(detail, isPrimary) {
+    if (!detail) return '';
+    if (detail.role === 'heal' || detail.effectiveness === 'heal') {
+      return `
+        <span class="target-pill is-heal">+CURA</span>
+        <span class="target-reticle-arrow is-heal">▼</span>
+      `;
+    }
+    if (detail.role === 'buff' || detail.role === 'self' || detail.effectiveness === 'buff') {
+      const txt = detail.role === 'self' ? 'GUARDA' : '+BUFF';
+      return `
+        <span class="target-pill is-heal">${txt}</span>
+        <span class="target-reticle-arrow is-heal">▼</span>
+      `;
+    }
+    const label = detail.role === 'splash'
+      ? 'RESPINGO'
+      : (isPrimary ? 'ALVO' : 'ACERTA!');
+    const effHtml = detail.effectiveness === 'super'
+      ? `<span class="target-pill is-super">SUPER ×${detail.typeMult.toFixed(2)}</span>`
+      : detail.effectiveness === 'weak'
+        ? `<span class="target-pill is-weak">FRACO ×${detail.typeMult.toFixed(2)}</span>`
+        : '';
+    return `
+      ${effHtml}
+      <span class="target-pill ${isPrimary ? 'is-primary' : 'is-secondary'}">${label}</span>
+      <span class="target-reticle-arrow">▼</span>
+    `;
+  }
+
+  function getActiveActionObj() {
+    const id = hoveredActionId || selectedActionId;
+    return heroActions.find((a) => a.id === id)
+      || heroActions.find((a) => a.id === selectedActionId)
+      || heroActions.find((a) => a.usable)
+      || null;
+  }
+
+  function updateTargetPreview() {
+    clearTargetPreview();
+    const hero = getHeroUnit(awaitingHeroUid);
+    if (!hero) return;
+    const action = getActiveActionObj();
+    if (!action) return;
+
+    const preview = previewActionTargets(battle, hero, action, hoveredTargetUid || lockedTargetUid);
+    lastHeroPreview = preview;
+    const validSet = new Set(preview.validTargetUids || []);
+    const outSet = new Set(preview.outOfRangeUids || []);
+    const affectedSet = new Set(preview.affectedUids || []);
+
+    for (const [uid, ref] of cardRefs.entries()) {
+      const isValid = validSet.has(uid);
+      const isOut = outSet.has(uid);
+      const isAffected = affectedSet.has(uid);
+      const isPrimary = uid === preview.primaryTargetUid;
+
+      if (isValid) {
+        ref.cardEl.classList.add('is-valid-target');
+        ref.hudEl?.classList.add('is-valid-target');
+      }
+      if (isOut) {
+        ref.cardEl.classList.add('is-out-of-range');
+        ref.hudEl?.classList.add('is-out-of-range');
+        if (ref.overlayEl) {
+          ref.overlayEl.innerHTML = `<span class="target-pill is-blocked">RETAGUARDA</span>`;
+        }
+      }
+      if (isAffected) {
+        ref.cardEl.classList.add(preview.isAllyTarget ? 'is-preview-heal' : 'is-preview-hit');
+        ref.hudEl?.classList.add(preview.isAllyTarget ? 'is-preview-heal' : 'is-preview-hit');
+        if (isPrimary) {
+          ref.cardEl.classList.add('is-preview-primary');
+          ref.hudEl?.classList.add('is-preview-primary');
+        }
+        if (ref.overlayEl) {
+          ref.overlayEl.innerHTML = renderOverlayBadgeHtml(preview.affectedDetails?.[uid], isPrimary);
+        }
+      }
+    }
+
+    const summaryEl = heroCommandDock?.querySelector('[data-role="target-summary"]');
+    if (summaryEl) {
+      summaryEl.textContent = preview.summaryText || 'Escolha um alvo';
+      summaryEl.classList.toggle('is-heal', Boolean(preview.isAllyTarget));
+    }
+
+    const confirmBtn = heroCommandDock?.querySelector('[data-confirm-action="1"]');
+    if (confirmBtn) {
+      const selectedObj = heroActions.find((a) => a.id === selectedActionId) || action;
+      const canConfirm = Boolean(selectedObj?.usable && (preview.affectedUids?.length > 0 || selectedObj.type === 'hold'));
+      confirmBtn.disabled = !canConfirm;
+      if (!selectedObj?.usable) {
+        confirmBtn.textContent = selectedObj?.disabledReason || 'Indisponível';
+      } else if (action.type === 'hold') {
+        confirmBtn.textContent = 'Manter Guarda';
+      } else if (action.isAllyTarget) {
+        confirmBtn.textContent = `Usar ${action.name}`;
+      } else if (preview.requiresTargetPick && preview.primaryTargetUid && lastPointerType === 'touch') {
+        const targetObj = [...battle.allies, ...battle.enemies].find((u) => u.uid === preview.primaryTargetUid);
+        confirmBtn.textContent = targetObj ? `Atacar ${targetObj.shortName}!` : `Usar ${action.name}!`;
+      } else {
+        confirmBtn.textContent = `Usar ${action.name}!`;
+      }
+    }
+  }
+
+  function renderHeroCommandDock(heroUnit) {
+    if (!heroCommandDock || !heroUnit) return;
+    const actionsHtml = heroActions.map((act, idx) => {
+      const isSelected = act.id === selectedActionId;
+      const scopeClass = getActionScopeClass(act);
+      const isReadySpecial = act.type === 'special' && act.usable;
+      const footerText = !act.usable
+        ? act.disabledReason
+        : act.willCost > 0
+          ? `Custa ${act.willCost} Vont`
+          : act.willGain > 0
+            ? `+${act.willGain} Vontade`
+            : 'Pronto';
+      const cdNote = act.usable && act.cooldownMax > 0 ? ` · Rec.${act.cooldownMax}t` : '';
+      return `
+        <button
+          type="button"
+          class="hero-action-btn ${isSelected ? 'is-selected' : ''} ${isReadySpecial ? 'is-special-ready' : ''} ${act.usable ? '' : 'is-disabled'}"
+          data-action-id="${esc(act.id)}"
+          aria-pressed="${isSelected ? 'true' : 'false'}"
+          ${act.usable ? '' : 'aria-disabled="true"'}
+          title="${esc(act.description || act.name)}"
+        >
+          <span class="hero-action-icon">${attackSpriteSvg(act.dmgKind, heroUnit.type, heroUnit.role, 22)}</span>
+          <span class="hero-action-body">
+            <span class="hero-action-top">
+              <span class="hero-action-key">${idx + 1}</span>
+              <span class="hero-action-kind">${esc(act.label)}</span>
+              <span class="hero-scope-pill ${scopeClass}">${esc(act.scopeLabel)}</span>
+              ${act.ranged && !act.isAllyTarget ? `<span class="hero-scope-pill scope-ranged">DIST.</span>` : ''}
+            </span>
+            <span class="hero-action-name">${esc(act.name)}</span>
+            <span class="hero-action-foot">${esc(footerText)}${esc(cdNote)}</span>
+          </span>
+        </button>
+      `;
+    }).join('');
+
+    heroCommandDock.innerHTML = `
+      <div class="hero-command-head">
+        <div class="hero-command-title-wrap">
+          <span class="hero-command-title">Turno de ${esc(heroUnit.shortName)}</span>
+          <span class="hero-target-summary" data-role="target-summary">Escolha um ataque e clique no alvo</span>
+        </div>
+        <button type="button" class="btn btn-gold hero-confirm-btn" data-confirm-action="1">Atacar!</button>
+      </div>
+      <div class="hero-action-grid" role="group" aria-label="Ataques disponíveis">
+        ${actionsHtml}
+      </div>
+    `;
+
+    heroCommandDock.querySelectorAll('.hero-action-btn').forEach((btn) => {
+      const actionId = btn.dataset.actionId;
+      btn.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'touch' || !awaitingHeroUid) return;
+        const actObj = heroActions.find((a) => a.id === actionId);
+        if (!actObj?.usable) return;
+        hoveredActionId = actionId;
+        updateTargetPreview();
+      });
+      btn.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'touch' || !awaitingHeroUid) return;
+        if (hoveredActionId === actionId) {
+          hoveredActionId = null;
+          updateTargetPreview();
+        }
+      });
+      btn.addEventListener('click', () => {
+        if (!awaitingHeroUid) return;
+        const actObj = heroActions.find((a) => a.id === actionId);
+        if (!actObj) return;
+        if (!actObj.usable) {
+          feedLine.textContent = `${actObj.name}: ${actObj.disabledReason || 'indisponível neste turno.'}`;
+          return;
+        }
+        playClick();
+        selectedActionId = actionId;
+        hoveredActionId = null;
+        const nextPreview = previewActionTargets(battle, heroUnit, actObj, lockedTargetUid);
+        if (!nextPreview.validTargetUids.includes(lockedTargetUid)) {
+          lockedTargetUid = nextPreview.primaryTargetUid;
+        }
+        heroCommandDock.querySelectorAll('.hero-action-btn').forEach((b) => {
+          const active = b.dataset.actionId === selectedActionId;
+          b.classList.toggle('is-selected', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        updateTargetPreview();
+      });
+    });
+
+    heroCommandDock.querySelector('[data-confirm-action="1"]')?.addEventListener('click', () => {
+      if (!awaitingHeroUid) return;
+      commitHeroAction(selectedActionId, lockedTargetUid);
+    });
+  }
+
+  function enterHeroCommandTurn(heroUnit) {
+    clearTimer();
+    awaitingHeroUid = heroUnit.uid;
+    heroActions = getHeroAvailableActions(battle, heroUnit);
+    hoveredActionId = null;
+    hoveredTargetUid = null;
+
+    const prevUsable = heroActions.find((a) => a.id === selectedActionId && a.usable && a.type !== 'special');
+    if (prevUsable) {
+      selectedActionId = prevUsable.id;
+    } else if (heroActions.some((a) => a.id === 'basic' && a.usable)) {
+      selectedActionId = 'basic';
+    } else {
+      const firstUsable = heroActions.find((a) => a.usable);
+      selectedActionId = firstUsable ? firstUsable.id : 'basic';
+    }
+
+    const activeAct = heroActions.find((a) => a.id === selectedActionId);
+    const initPreview = previewActionTargets(battle, heroUnit, activeAct, lockedTargetUid);
+    lockedTargetUid = initPreview.validTargetUids.includes(lockedTargetUid)
+      ? lockedTargetUid
+      : initPreview.primaryTargetUid;
+
+    if (battleScreenEl) battleScreenEl.classList.add('is-awaiting-command');
+    if (heroCommandDock) heroCommandDock.classList.remove('is-hidden');
+    syncBattleCards();
+    renderHeroCommandDock(heroUnit);
+    updateTargetPreview();
+    feedLine.textContent = `Sua vez! Escolha um ataque e clique em um alvo destacado (ou no botão Usar).`;
+  }
+
+  function commitHeroAction(actionId, targetUid) {
+    if (!awaitingHeroUid) return;
+    const actObj = heroActions.find((a) => a.id === actionId);
+    if (!actObj || !actObj.usable) {
+      if (actObj?.disabledReason) {
+        feedLine.textContent = `${actObj.name}: ${actObj.disabledReason}`;
+      }
+      return;
+    }
+    const hero = getHeroUnit(awaitingHeroUid);
+    const resolvedPreview = hero ? previewActionTargets(battle, hero, actObj, targetUid) : null;
+    const finalTargetUid = resolvedPreview?.primaryTargetUid || targetUid || undefined;
+    playClick();
+    exitHeroCommandMode();
+    runNextStep({ type: actObj.type, targetUid: finalTargetUid });
+  }
+
+  function onKeyDown(e) {
+    if (destroyed || !awaitingHeroUid) return;
+    const tag = (e.target?.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key >= '1' && e.key <= '5') {
+      const idx = Number(e.key) - 1;
+      const act = heroActions[idx];
+      if (!act) return;
+      e.preventDefault();
+      if (!act.usable) {
+        feedLine.textContent = `${act.name}: ${act.disabledReason || 'indisponível.'}`;
+        return;
+      }
+      playClick();
+      selectedActionId = act.id;
+      hoveredActionId = null;
+      const hero = getHeroUnit(awaitingHeroUid);
+      if (hero) {
+        const nextPreview = previewActionTargets(battle, hero, act, lockedTargetUid);
+        if (!nextPreview.validTargetUids.includes(lockedTargetUid)) {
+          lockedTargetUid = nextPreview.primaryTargetUid;
+        }
+      }
+      heroCommandDock?.querySelectorAll('.hero-action-btn').forEach((b) => {
+        const active = b.dataset.actionId === selectedActionId;
+        b.classList.toggle('is-selected', active);
+        b.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+      updateTargetPreview();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      commitHeroAction(selectedActionId, lockedTargetUid);
+    }
+  }
+
+  function destroy() {
+    destroyed = true;
+    clearTimer();
+    window.removeEventListener('keydown', onKeyDown);
+  }
+
   function showBattleOutcome() {
+    exitHeroCommandMode();
     if (hudDock) hudDock.classList.add('is-hidden');
     if (promptStrip) promptStrip.classList.add('is-hidden');
     const result = finalizeBattleToRun(run, battle);
@@ -1020,21 +1417,42 @@ export function renderBattleView(container, run, node, battle, actions) {
       return;
     }
 
-    scheduleNextTurn(extraDelayMs);
+    startOrScheduleTurn(extraDelayMs, false);
   }
 
-  function scheduleNextTurn(extraDelayMs = 0) {
+  function startOrScheduleTurn(extraDelayMs = 0, immediate = false) {
     clearTimer();
     if (destroyed || battle.status !== 'ongoing') return;
 
     const nextUid = battle.turnQueue?.[0];
-    const nextAlly = battle.allies.find((a) => a.uid === nextUid && a.hp > 0);
+    if (shouldPauseForHero(nextUid)) {
+      const hero = getHeroUnit(nextUid);
+      if (hero) {
+        const pauseDelay = extraDelayMs > 0 ? Math.min(480, extraDelayMs + 160) : 0;
+        if (pauseDelay > 0) {
+          timerId = setTimeout(() => {
+            if (!destroyed && battle.status === 'ongoing') {
+              enterHeroCommandTurn(hero);
+            }
+          }, pauseDelay);
+        } else {
+          enterHeroCommandTurn(hero);
+        }
+        return;
+      }
+    }
 
+    const nextAlly = battle.allies.find((a) => a.uid === nextUid && a.hp > 0);
     if (!autoSpecial && nextAlly && nextAlly.will >= 100) {
       awaitingManualSpecialUid = nextAlly.uid;
       syncBattleCards();
       feedLine.textContent = `${nextAlly.shortName} está com Especial pronto! Clique no pirata ou use Ataque Básico.`;
       basicAttackBtn.classList.remove('is-hidden');
+      return;
+    }
+
+    if (immediate) {
+      runNextStep(null);
       return;
     }
 
@@ -1044,7 +1462,58 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, delay);
   }
 
+  const onUnitPointerEnter = (uid, e) => {
+    if (!awaitingHeroUid || e.pointerType === 'touch') return;
+    if (!lastHeroPreview?.validTargetUids?.includes(uid)) return;
+    hoveredTargetUid = uid;
+    updateTargetPreview();
+  };
+
+  const onUnitPointerLeave = (uid, e) => {
+    if (!awaitingHeroUid || e.pointerType === 'touch') return;
+    if (hoveredTargetUid === uid) {
+      hoveredTargetUid = null;
+      updateTargetPreview();
+    }
+  };
+
   const onUnitOrHudClick = (uid) => {
+    if (awaitingHeroUid) {
+      const hero = getHeroUnit(awaitingHeroUid);
+      const actObj = heroActions.find((a) => a.id === selectedActionId);
+      if (hero && actObj?.usable) {
+        const preview = previewActionTargets(battle, hero, actObj, uid);
+        if (!preview.validTargetUids.includes(uid)) {
+          if (preview.outOfRangeUids.includes(uid)) {
+            feedLine.textContent = 'Inimigo na retaguarda! Derrube a linha de frente ou use um golpe à distância/área.';
+            const ref = cardRefs.get(uid);
+            if (ref) {
+              ref.cardEl.classList.remove('is-target-rejected');
+              void ref.cardEl.offsetWidth;
+              ref.cardEl.classList.add('is-target-rejected');
+              setTimeout(() => ref.cardEl.classList.remove('is-target-rejected'), 300);
+            }
+          }
+          return;
+        }
+        if (!preview.requiresTargetPick) {
+          commitHeroAction(actObj.id, uid);
+          return;
+        }
+        if (lastPointerType === 'touch' && lockedTargetUid !== uid) {
+          playClick();
+          lockedTargetUid = uid;
+          hoveredTargetUid = null;
+          updateTargetPreview();
+          feedLine.textContent = `${preview.summaryText} — toque de novo ou aperte o botão para confirmar!`;
+          return;
+        }
+        commitHeroAction(actObj.id, uid);
+        return;
+      }
+      return;
+    }
+
     if (awaitingManualSpecialUid && uid === awaitingManualSpecialUid) {
       playClick();
       const target = selectedTargetUid && battle.enemies.some((e) => e.uid === selectedTargetUid && e.hp > 0)
@@ -1062,11 +1531,36 @@ export function renderBattleView(container, run, node, battle, actions) {
   };
 
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
-    unitEl.addEventListener('click', () => onUnitOrHudClick(unitEl.dataset.uid));
+    const uid = unitEl.dataset.uid;
+    unitEl.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType || 'mouse'; });
+    unitEl.addEventListener('pointerenter', (e) => onUnitPointerEnter(uid, e));
+    unitEl.addEventListener('pointerleave', (e) => onUnitPointerLeave(uid, e));
+    unitEl.addEventListener('click', () => onUnitOrHudClick(uid));
   });
   container.querySelectorAll('.battle-hud-card').forEach((hudEl) => {
-    hudEl.addEventListener('click', () => onUnitOrHudClick(hudEl.dataset.hudUid));
+    const uid = hudEl.dataset.hudUid;
+    hudEl.addEventListener('pointerdown', (e) => { lastPointerType = e.pointerType || 'mouse'; });
+    hudEl.addEventListener('pointerenter', (e) => onUnitPointerEnter(uid, e));
+    hudEl.addEventListener('pointerleave', (e) => onUnitPointerLeave(uid, e));
+    hudEl.addEventListener('click', () => onUnitOrHudClick(uid));
   });
+
+  if (toggleManualBtn) {
+    toggleManualBtn.addEventListener('click', () => {
+      playClick();
+      manualHeroControl = !manualHeroControl;
+      writeManualHeroPref(manualHeroControl);
+      toggleManualBtn.textContent = manualHeroControl ? '⚔ Manual' : 'Auto';
+      toggleManualBtn.className = `btn btn-xs ${manualHeroControl ? 'btn-gold' : 'btn-secondary'}`;
+      if (!manualHeroControl && awaitingHeroUid) {
+        exitHeroCommandMode();
+        syncBattleCards();
+        startOrScheduleTurn(0, true);
+      } else if (manualHeroControl) {
+        feedLine.textContent = 'Controle manual ativado: você comandará seu personagem no próximo turno!';
+      }
+    });
+  }
 
   basicAttackBtn.addEventListener('click', () => {
     if (!awaitingManualSpecialUid) return;
@@ -1088,6 +1582,8 @@ export function renderBattleView(container, run, node, battle, actions) {
       });
     });
   });
+
+  window.addEventListener('keydown', onKeyDown);
 
   syncBattleCards();
   const maxTeamLen = Math.max(battle.allies.length, battle.enemies.length);
@@ -1117,7 +1613,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, entranceDurationMs);
   } else {
     timerId = setTimeout(() => {
-      runNextStep(null);
+      startOrScheduleTurn(0, true);
     }, entranceDurationMs + 140);
   }
 

@@ -9,7 +9,7 @@ export function getUnitBattleSpriteUrl(unit) {
     return CREW_POOL.custom_hero?.images?.full || unit?.images?.full || unit?.images?.thumb || '';
   }
   if (id && PNG_SPRITE_MAP[id]) {
-    return `assets/sprites/${PNG_SPRITE_MAP[id]}.png?v=7`;
+    return `assets/sprites/${PNG_SPRITE_MAP[id]}.png?v=8`;
   }
   if (id && !unit?.isGeneric) {
     return getCharacterSpriteImages({ id, type: unit?.type, role: unit?.role }).full;
