@@ -19,14 +19,14 @@ import {
   BOTTOMS_CATALOG,
   COATS_CATALOG,
   WEAPONS_CATALOG
-} from '../data/customizer_catalog.js?v=8';
+} from '../data/customizer_catalog.js?v=9';
 import {
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync,
   areCustomizerSheetsLoaded,
   preloadCustomizerSheets
-} from './avatar_composer.js?v=8';
+} from './avatar_composer.js?v=9';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,

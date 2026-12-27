@@ -3,7 +3,7 @@ import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEADS } from '../data/ships.js';
-import { PROTAGONIST_CLASSES } from '../data/classes.js?v=8';
+import { PROTAGONIST_CLASSES } from '../data/classes.js?v=9';
 import { isCrewAllowedForFaction, getMarineRankForRenown, applyMarineRenown } from '../data/factions.js';
 import {
   WORLD_NODES,
@@ -17,7 +17,7 @@ import {
   getCosmeticById,
   getStarterOwnedCosmeticIds,
   getWeaponIdForClass
-} from '../data/customizer_catalog.js?v=8';
+} from '../data/customizer_catalog.js?v=9';
 import { createFallbackAvatar } from '../data/assets.js';
 import { generateIslandMap } from './map_gen.js';
 

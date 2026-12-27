@@ -189,6 +189,101 @@ if (decoded['sheet_bodies.png'] && decoded['sheet_eyes.png'] && anchors) {
   }
 }
 
+// Verify sheet_hairs.png: 1 connected component, 100% top-2 crown coverage (col!=5), 0 eye/brow overlap
+if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {
+  const bodies = decoded['sheet_bodies.png'];
+  const hairs = decoded['sheet_hairs.png'];
+  const keys = ['slim', 'medium', 'heavy'];
+  const headTops = { slim: 21, medium: 19, heavy: 17 };
+  const eyeAndBrowClear = new Set();
+  for (const x of [39, 40, 43, 44]) {
+    for (const y of [23, 24, 25]) {
+      eyeAndBrowClear.add(`${x},${y}`);
+    }
+  }
+  let hairErrors = 0;
+  for (let col = 0; col < 14; col += 1) {
+    const front = new Set();
+    const union = new Set();
+    for (let y = 0; y < CELL; y += 1) {
+      for (let x = 0; x < CELL; x += 1) {
+        const fa = hairs.data[(y * hairs.width + (col * CELL + x)) * 4 + 3];
+        const ba = hairs.data[((CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
+        const k = `${x},${y}`;
+        if (fa >= 128) {
+          front.add(k);
+          union.add(k);
+        }
+        if (ba >= 128) {
+          union.add(k);
+        }
+      }
+    }
+    if (union.size === 0) {
+      console.error(`FAIL: hair_${col} is empty`);
+      hairErrors += 1;
+      errors += 1;
+      continue;
+    }
+    // 1. Single 8-connected component
+    const visited = new Set();
+    const first = union.values().next().value;
+    const queue = [first];
+    visited.add(first);
+    while (queue.length > 0) {
+      const [cx, cy] = queue.shift().split(',').map(Number);
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          if (dx === 0 && dy === 0) continue;
+          const nb = `${cx + dx},${cy + dy}`;
+          if (union.has(nb) && !visited.has(nb)) {
+            visited.add(nb);
+            queue.push(nb);
+          }
+        }
+      }
+    }
+    if (visited.size !== union.size) {
+      console.error(`FAIL: hair_${col} has disconnected pixels (${union.size - visited.size} detached)`);
+      hairErrors += 1;
+      errors += 1;
+    }
+    // 2. Full-scalp crown coverage across top 2 head rows on all 3 bodies
+    if (col !== 5) {
+      for (let bi = 0; bi < 3; bi += 1) {
+        const bk = keys[bi];
+        const [hdx, hdy] = anchors.headOffsetByBody[bk];
+        const topY = headTops[bk];
+        for (const by of [topY, topY + 1]) {
+          for (let bx = 34; bx <= 46; bx += 1) {
+            const ba = bodies.data[(by * bodies.width + (bi * CELL + bx)) * 4 + 3];
+            if (ba >= 128) {
+              const mx = bx - hdx;
+              const my = by - hdy;
+              if (!front.has(`${mx},${my}`)) {
+                console.error(`FAIL: hair_${col} bald crown pixel on ${bk} at (${bx},${by}) [m=(${mx},${my})]`);
+                hairErrors += 1;
+                errors += 1;
+              }
+            }
+          }
+        }
+      }
+    }
+    // 3. Zero front hair pixels overlap eye/brow clear zone
+    for (const pt of front) {
+      if (eyeAndBrowClear.has(pt)) {
+        console.error(`FAIL: hair_${col} front pixel (${pt}) overlaps eye/brow clear zone`);
+        hairErrors += 1;
+        errors += 1;
+      }
+    }
+  }
+  if (hairErrors === 0) {
+    console.log('OK: all 14 hairs are 1-connected, cover top-2 crown rows on all 3 bodies, and clear eyes/brows');
+  }
+}
+
 for (const ship of ['marine_ship_1.png', 'marine_ship_2.png', 'marine_ship_3.png']) {
   const p = path.join(ROOT, 'assets', 'pixel', ship);
   if (!fs.existsSync(p)) {
