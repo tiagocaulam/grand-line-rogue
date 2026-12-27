@@ -17,7 +17,7 @@ import {
   getCosmeticById,
   getStarterOwnedCosmeticIds,
   getWeaponIdForClass
-} from '../data/customizer_catalog.js?v=5';
+} from '../data/customizer_catalog.js?v=6';
 import { createFallbackAvatar } from '../data/assets.js';
 import { generateIslandMap } from './map_gen.js';
 

@@ -2,7 +2,7 @@
 // Preview fixo com Corpo Inteiro + Close-Up do Rosto, miniaturas pixel-art para cada peca
 // e selecao compacta de classes com painel de detalhes sob demanda.
 
-import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../data/classes.js?v=5';
+import { PROTAGONIST_CLASS_LIST, PROTAGONIST_CLASSES } from '../data/classes.js?v=6';
 import { PIXEL_MAPS } from '../data/assets.js';
 import {
   BODY_TYPES,
@@ -19,14 +19,14 @@ import {
   BOTTOMS_CATALOG,
   getWeaponIdForClass,
   randomizeAppearance
-} from '../data/customizer_catalog.js?v=5';
+} from '../data/customizer_catalog.js?v=6';
 import {
   preloadCustomizerSheets,
   areCustomizerSheetsLoaded,
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync
-} from './avatar_composer.js?v=5';
+} from './avatar_composer.js?v=6';
 import { esc, getTypeMeta, iconSvg, roleIconHtml } from './helpers.js';
 import { playClick } from '../audio/sfx.js';
 
@@ -373,12 +373,12 @@ export function renderCharacterCreatorView(container, draft, actions) {
             </div>
           </div>
 
-          <div class="creator-nav-btns">
+          <div class="creator-nav-btns is-desktop-only">
             <button type="button" class="btn btn-xs btn-secondary" data-creator-step="${prevStep ? prevStep.id : ''}" ${prevStep ? '' : 'disabled'}>← Anterior</button>
             <button type="button" class="btn btn-xs btn-secondary" data-creator-step="${nextStep ? nextStep.id : ''}" ${nextStep ? '' : 'disabled'}>Próximo →</button>
           </div>
 
-          <button type="button" class="btn btn-gold btn-block creator-start-btn" data-creator-start="1">
+          <button type="button" class="btn btn-gold btn-block creator-start-btn is-desktop-only" data-creator-start="1">
             ${iconSvg('compass', 16)} Iniciar Jornada!
           </button>
         </aside>
@@ -401,6 +401,14 @@ export function renderCharacterCreatorView(container, draft, actions) {
           </div>
         </section>
       </div>
+
+      <footer class="creator-mobile-footer pixel-panel">
+        <button type="button" class="btn btn-xs btn-secondary" data-creator-step="${prevStep ? prevStep.id : ''}" ${prevStep ? '' : 'disabled'}>← Ant.</button>
+        <button type="button" class="btn btn-xs btn-gold creator-mobile-start" data-creator-start="1">
+          ${iconSvg('compass', 14)} Iniciar!
+        </button>
+        <button type="button" class="btn btn-xs btn-secondary" data-creator-step="${nextStep ? nextStep.id : ''}" ${nextStep ? '' : 'disabled'}>Próx. →</button>
+      </footer>
     </div>
   `;
 
@@ -542,23 +550,26 @@ export function renderCharacterCreatorView(container, draft, actions) {
     refresh();
   });
 
-  container.querySelector('[data-creator-start]')?.addEventListener('click', async (e) => {
-    const btn = e.currentTarget;
-    if (btn.disabled) return;
-    playClick();
-    btn.disabled = true;
-    btn.textContent = 'Preparando Navio...';
-    const images = await composeAvatarAsync(draft.appearance, {
-      name: draft.name || 'H',
-      type: draft.type || cls.defaultType
+  container.querySelectorAll('[data-creator-start]').forEach((startBtn) => {
+    startBtn.addEventListener('click', async () => {
+      if (startBtn.disabled) return;
+      playClick();
+      container.querySelectorAll('[data-creator-start]').forEach((b) => {
+        b.disabled = true;
+      });
+      startBtn.textContent = 'Preparando...';
+      const images = await composeAvatarAsync(draft.appearance, {
+        name: draft.name || 'H',
+        type: draft.type || cls.defaultType
+      });
+      actions.onStart({
+        name: String(draft.name || '').trim() || (draft.faction === 'marine' ? 'Recruta' : 'Viajante'),
+        epithet: String(draft.epithet || '').trim() || (draft.faction === 'marine' ? 'Justiça nas Águas' : 'Sem Bandeira'),
+        faction: draft.faction,
+        classId: draft.classId,
+        type: draft.type || cls.defaultType,
+        appearance: { ...draft.appearance }
+      }, images);
     });
-    actions.onStart({
-      name: String(draft.name || '').trim() || (draft.faction === 'marine' ? 'Recruta' : 'Viajante'),
-      epithet: String(draft.epithet || '').trim() || (draft.faction === 'marine' ? 'Justiça nas Águas' : 'Sem Bandeira'),
-      faction: draft.faction,
-      classId: draft.classId,
-      type: draft.type || cls.defaultType,
-      appearance: { ...draft.appearance }
-    }, images);
   });
 }

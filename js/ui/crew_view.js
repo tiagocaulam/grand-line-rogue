@@ -6,9 +6,11 @@ import { SHIP_STATIONS } from '../data/ships.js';
 import { SHIP_STATION_SCENES } from '../data/assets.js';
 import { getMarineRankForRenown, getNextMarineRank } from '../data/factions.js';
 import {
+  SKIN_PALETTES,
   CLOTH_PALETTES,
   HAIR_PALETTES,
   EYE_PALETTES,
+  EYES_CATALOG,
   HAIRS_CATALOG,
   BEARDS_CATALOG,
   HATS_CATALOG,
@@ -17,8 +19,14 @@ import {
   BOTTOMS_CATALOG,
   COATS_CATALOG,
   WEAPONS_CATALOG
-} from '../data/customizer_catalog.js?v=5';
-import { composeAvatarSync, composeAvatarAsync, preloadCustomizerSheets } from './avatar_composer.js?v=5';
+} from '../data/customizer_catalog.js?v=6';
+import {
+  composeAvatarSync,
+  composeAvatarAsync,
+  composePartThumbSync,
+  areCustomizerSheetsLoaded,
+  preloadCustomizerSheets
+} from './avatar_composer.js?v=6';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,
@@ -1480,62 +1488,165 @@ export function renderWardrobeModal(container, run, state, actions) {
   if (!container || !run || run.mode !== 'chronicle' || !run.protagonist) return;
   const app = run.protagonist.appearance || {};
   const owned = new Set(run.wardrobe?.ownedIds || []);
+  const sheetsReady = areCustomizerSheetsLoaded();
+
+  const WD_TABS = [
+    { id: 'hat', label: 'Chapéu' },
+    { id: 'top', label: 'Camisa' },
+    { id: 'bottom', label: 'Calça' },
+    { id: 'coat', label: 'Casaco' },
+    { id: 'accessory', label: 'Acessório' },
+    { id: 'weapon', label: 'Arma' },
+    { id: 'hair', label: 'Cabelo' },
+    { id: 'beard', label: 'Barba' },
+    { id: 'colors', label: 'Cores' }
+  ];
+  const activeTab = WD_TABS.some((t) => t.id === state.wardrobeTab) ? state.wardrobeTab : 'hat';
+  state.wardrobeTab = activeTab;
 
   const ownedOr = (list) => list.filter((it) => it.col === -1 || it.starter || owned.has(it.id));
   const preview = composeAvatarSync(app, { name: run.protagonist.name, type: run.protagonist.type });
 
-  const chipRow = (label, items, selId, attr) => `
-    <div class="creator-field">
-      <div class="creator-field-label">${esc(label)}</div>
-      <div class="creator-chips">
-        ${items.map((it) => `<button type="button" class="creator-chip ${it.id === selId ? 'is-active' : ''}" data-wd-${attr}="${esc(it.id)}">${esc(it.label)}</button>`).join('')}
-      </div>
-    </div>
-  `;
   const swatchRow = (label, palettes, selId, attr) => `
     <div class="creator-field">
       <div class="creator-field-label">${esc(label)}</div>
       <div class="creator-swatches is-mini">
-        ${palettes.map((p) => `<button type="button" class="creator-swatch is-mini ${p.id === selId ? 'is-active' : ''}" style="background:rgb(${p.ramp[1].join(',')})" title="${esc(p.label)}" data-wd-${attr}="${esc(p.id)}"></button>`).join('')}
+        ${palettes.map((p) => `<button type="button" class="creator-swatch is-mini ${p.id === selId ? 'is-active' : ''}" style="background:rgb(${p.ramp[1].join(',')})" title="${esc(p.label)}" aria-label="${esc(label)} ${esc(p.label)}" data-wd-${attr}="${esc(p.id)}"></button>`).join('')}
       </div>
     </div>
   `;
+
+  const tileGrid = (label, kind, items, selId, attr, emptyLabel = 'Nenhum') => `
+    <div class="creator-field">
+      ${label ? `<div class="creator-field-label">${esc(label)}</div>` : ''}
+      <div class="creator-visual-grid cols-4 wardrobe-visual-grid">
+        ${items.map((it) => {
+          const isNone = it.col === -1;
+          const thumbUrl = sheetsReady && !isNone ? composePartThumbSync(kind, it.id, app) : null;
+          const isActive = it.id === selId;
+          return `
+            <button type="button" class="creator-visual-tile ${isActive ? 'is-active' : ''} ${isNone ? 'is-none' : ''}" data-wd-${attr}="${esc(it.id)}" title="${esc(it.label)}">
+              <div class="creator-tile-thumb">
+                ${isNone
+                  ? `<span class="creator-tile-none">${esc(emptyLabel)}</span>`
+                  : thumbUrl
+                    ? `<img class="creator-tile-img pixel-art" src="${esc(thumbUrl)}" alt="${esc(it.label)}" />`
+                    : '<span class="creator-tile-placeholder">···</span>'}
+              </div>
+              <span class="creator-tile-label">${esc(it.label)}</span>
+            </button>
+          `;
+        }).join('')}
+      </div>
+    </div>
+  `;
+
+  let bodyHtml = '';
+  if (activeTab === 'hat') {
+    bodyHtml = tileGrid('Chapéus / Elmos', 'hat', ownedOr(HATS_CATALOG), app.hatId, 'hat', 'Nenhum');
+  } else if (activeTab === 'top') {
+    bodyHtml = `
+      ${tileGrid('Camisas / Uniformes', 'top', ownedOr(TOPS_CATALOG), app.topId, 'top', 'Sem')}
+      ${swatchRow('Cor da Camisa', CLOTH_PALETTES, app.primaryColorId, 'primary')}
+      ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+    `;
+  } else if (activeTab === 'bottom') {
+    bodyHtml = `
+      ${tileGrid('Calças & Calçados', 'bottom', ownedOr(BOTTOMS_CATALOG), app.bottomId, 'bottom')}
+      ${swatchRow('Cor da Calça', CLOTH_PALETTES, app.bottomColorId || 'azul', 'bottomcolor')}
+      ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+    `;
+  } else if (activeTab === 'coat') {
+    bodyHtml = `
+      ${tileGrid('Casacos / Capas', 'coat', ownedOr(COATS_CATALOG), app.coatId, 'coat', 'Nenhum')}
+      ${swatchRow('Cor Principal', CLOTH_PALETTES, app.primaryColorId, 'primary')}
+      ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+    `;
+  } else if (activeTab === 'accessory') {
+    bodyHtml = `
+      ${tileGrid('Acessórios & Cicatrizes', 'accessory', ownedOr(ACCESSORIES_CATALOG), app.accessoryId, 'accessory', 'Nenhum')}
+      ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+    `;
+  } else if (activeTab === 'weapon') {
+    const classWeapons = WEAPONS_CATALOG.filter((w) => w.classId === run.protagonist.classId && (w.starter || owned.has(w.id)));
+    bodyHtml = tileGrid('Armas Visuais', 'weapon', classWeapons, app.weaponId, 'weapon');
+  } else if (activeTab === 'hair') {
+    bodyHtml = `
+      ${tileGrid('Cabelos', 'hair', HAIRS_CATALOG, app.hairId, 'hair', 'Careca')}
+      ${swatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'haircolor')}
+    `;
+  } else if (activeTab === 'beard') {
+    bodyHtml = `
+      ${tileGrid('Barba & Bigode', 'beard', BEARDS_CATALOG, app.beardId, 'beard', 'Limpo')}
+      <label class="creator-checkbox">
+        <input type="checkbox" data-wd-beardmatch ${app.beardMatchHair !== false ? 'checked' : ''} />
+        <span>Mesma cor do cabelo</span>
+      </label>
+      ${app.beardMatchHair === false ? swatchRow('Cor da Barba', HAIR_PALETTES, app.beardColorId, 'beardcolor') : ''}
+    `;
+  } else {
+    bodyHtml = `
+      ${tileGrid('Expressão & Olhos', 'eye', EYES_CATALOG, app.eyeId, 'eye')}
+      ${swatchRow('Tom de Pele', SKIN_PALETTES, app.skinColorId, 'skin')}
+      ${swatchRow('Cor dos Olhos', EYE_PALETTES, app.eyeColorId, 'eyecolor')}
+      ${swatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'haircolor')}
+      ${swatchRow('Cor da Camisa', CLOTH_PALETTES, app.primaryColorId, 'primary')}
+      ${swatchRow('Cor da Calça', CLOTH_PALETTES, app.bottomColorId || 'azul', 'bottomcolor')}
+      ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
+    `;
+  }
 
   container.innerHTML = `
     <div class="wardrobe-layout">
-      <aside class="tailor-preview-box pixel-panel">
-        <div class="tailor-preview-stage">
-          <img class="tailor-preview-sprite pixel-art" data-wd-preview src="${esc(preview.full)}" alt="${esc(run.protagonist.name)}" />
+      <aside class="wardrobe-preview-head pixel-panel">
+        <div class="wardrobe-preview-images">
+          <div class="tailor-preview-stage is-wardrobe">
+            <img class="tailor-preview-sprite pixel-art" data-wd-preview src="${esc(preview.full)}" alt="${esc(run.protagonist.name)}" />
+          </div>
+          <div class="wardrobe-face-box" title="Rosto">
+            <img class="pixel-art" data-wd-face src="${esc(preview.faceCloseUp || preview.thumb)}" alt="Rosto" />
+            <span>Rosto</span>
+          </div>
         </div>
         <div class="tailor-preview-caption">
           <strong>${esc(run.protagonist.name)}</strong>
-          <span>Troque suas peças e cores livremente</span>
+          <span>Troque peças e cores instantaneamente</span>
         </div>
-        ${swatchRow('Cor da Camisa', CLOTH_PALETTES, app.primaryColorId, 'primary')}
-        ${swatchRow('Cor da Calça', CLOTH_PALETTES, app.bottomColorId || 'azul', 'bottomcolor')}
-        ${swatchRow('Cor de Detalhe', CLOTH_PALETTES, app.secondaryColorId, 'secondary')}
-        ${swatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'haircolor')}
-        ${swatchRow('Cor dos Olhos', EYE_PALETTES, app.eyeColorId, 'eyecolor')}
       </aside>
       <div class="wardrobe-options">
-        ${chipRow('Chapéu / Elmo', ownedOr(HATS_CATALOG), app.hatId, 'hat')}
-        ${chipRow('Acessório / Cicatriz', ownedOr(ACCESSORIES_CATALOG), app.accessoryId, 'accessory')}
-        ${chipRow('Camisa / Uniforme', ownedOr(TOPS_CATALOG), app.topId, 'top')}
-        ${chipRow('Calça & Calçado', ownedOr(BOTTOMS_CATALOG), app.bottomId, 'bottom')}
-        ${chipRow('Casaco / Capa', ownedOr(COATS_CATALOG), app.coatId, 'coat')}
-        ${chipRow('Arma Visual', WEAPONS_CATALOG.filter((w) => w.classId === run.protagonist.classId && (w.starter || owned.has(w.id))), app.weaponId, 'weapon')}
-        ${chipRow('Cabelo', HAIRS_CATALOG, app.hairId, 'hair')}
-        ${chipRow('Barba / Bigode', BEARDS_CATALOG, app.beardId, 'beard')}
+        <div class="wardrobe-cat-bar" role="tablist" aria-label="Categorias do guarda-roupa">
+          ${WD_TABS.map((t) => `
+            <button type="button" role="tab" aria-selected="${activeTab === t.id ? 'true' : 'false'}" class="wardrobe-cat-pill ${activeTab === t.id ? 'is-active' : ''}" data-wd-tab="${t.id}">${esc(t.label)}</button>
+          `).join('')}
+        </div>
+        <div class="wardrobe-pane-body">${bodyHtml}</div>
       </div>
     </div>
   `;
 
-  preloadCustomizerSheets().then((ok) => {
-    if (!ok || !container.isConnected) return;
-    const imgEl = container.querySelector('[data-wd-preview]');
-    if (!imgEl) return;
-    const p = composeAvatarSync(run.protagonist.appearance || {}, { name: run.protagonist.name, type: run.protagonist.type });
-    if (p.full) imgEl.src = p.full;
+  if (!sheetsReady) {
+    preloadCustomizerSheets().then((ok) => {
+      if (!ok || !container.isConnected || !areCustomizerSheetsLoaded()) return;
+      actions.onRefresh();
+    });
+  }
+
+  container.querySelectorAll('[data-wd-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      state.wardrobeTab = btn.dataset.wdTab;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelector('[data-wd-beardmatch]')?.addEventListener('change', async (e) => {
+    playClick();
+    const beardMatchHair = Boolean(e.target.checked);
+    const nextApp = { ...(run.protagonist.appearance || {}), beardMatchHair };
+    const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+    updateProtagonistAppearance(run, { beardMatchHair }, composed);
+    actions.onSave();
+    actions.onRefresh();
   });
 
   const binds = [
@@ -1547,6 +1658,9 @@ export function renderWardrobeModal(container, run, state, actions) {
     ['weapon', 'weaponId'],
     ['hair', 'hairId'],
     ['beard', 'beardId'],
+    ['eye', 'eyeId'],
+    ['skin', 'skinColorId'],
+    ['beardcolor', 'beardColorId'],
     ['primary', 'primaryColorId'],
     ['bottomcolor', 'bottomColorId'],
     ['secondary', 'secondaryColorId'],

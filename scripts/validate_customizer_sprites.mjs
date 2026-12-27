@@ -13,13 +13,13 @@ const EXPECTED_SHEETS = {
   'sheet_bodies.png': [3, 1, 3],
   'sheet_eyes.png': [8, 1, 8],
   'sheet_beards.png': [10, 1, 10],
-  'sheet_hairs.png': [14, 2, 14], // row 0 all filled; row 1 only long hairs
+  'sheet_hairs.png': [14, 2, 24],
   'sheet_hats.png': [14, 1, 14],
   'sheet_accessories.png': [12, 1, 12],
   'sheet_tops.png': [12, 3, 36],
   'sheet_bottoms.png': [8, 3, 24],
   'sheet_coats.png': [8, 3, 24],
-  'sheet_coats_back.png': [8, 3, 15], // front-only coats have empty back cells
+  'sheet_coats_back.png': [8, 3, 18],
   'sheet_weapons.png': [6, 3, 18]
 };
 
@@ -91,8 +91,9 @@ function decodePngRgba(filePath) {
   return { width, height, data: out };
 }
 
-const CELL = 80;
+const CELL = 96;
 let errors = 0;
+const decoded = {};
 for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS)) {
   const fullPath = path.join(CUSTOMIZER_DIR, name);
   if (!fs.existsSync(fullPath)) {
@@ -100,7 +101,9 @@ for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS))
     errors += 1;
     continue;
   }
-  const { width, height, data } = decodePngRgba(fullPath);
+  const png = decodePngRgba(fullPath);
+  decoded[name] = png;
+  const { width, height, data } = png;
   if (width !== cols * CELL || height !== rows * CELL) {
     console.error(`FAIL: ${name} size ${width}x${height} != expected ${cols * CELL}x${rows * CELL}`);
     errors += 1;
@@ -135,11 +138,12 @@ for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS))
 }
 
 const anchorsPath = path.join(CUSTOMIZER_DIR, 'anchors.json');
+let anchors = null;
 if (!fs.existsSync(anchorsPath)) {
   console.error('FAIL: missing anchors.json');
   errors += 1;
 } else {
-  const anchors = JSON.parse(fs.readFileSync(anchorsPath, 'utf8'));
+  anchors = JSON.parse(fs.readFileSync(anchorsPath, 'utf8'));
   if (anchors.cellSize !== CELL) {
     console.error(`FAIL: anchors.json cellSize ${anchors.cellSize} != expected ${CELL}`);
     errors += 1;
@@ -150,7 +154,39 @@ if (!fs.existsSync(anchorsPath)) {
       errors += 1;
     }
   }
-  console.log('OK: anchors.json valid');
+  console.log('OK: anchors.json valid (cellSize=96)');
+}
+
+// Verify 100% of sheet_eyes.png pixels fall strictly inside the opaque head silhouette of ALL 3 bodies
+if (decoded['sheet_bodies.png'] && decoded['sheet_eyes.png'] && anchors) {
+  const bodies = decoded['sheet_bodies.png'];
+  const eyes = decoded['sheet_eyes.png'];
+  const keys = ['slim', 'medium', 'heavy'];
+  let escaped = 0;
+  for (let ei = 0; ei < 8; ei += 1) {
+    for (let y = 0; y < CELL; y += 1) {
+      for (let x = 0; x < CELL; x += 1) {
+        const ea = eyes.data[(y * eyes.width + (ei * CELL + x)) * 4 + 3];
+        if (ea < 128) continue;
+        for (let bi = 0; bi < 3; bi += 1) {
+          const [hdx, hdy] = anchors.headOffsetByBody[keys[bi]];
+          const bx = x + hdx;
+          const by = y + hdy;
+          const ba = (bx >= 0 && bx < CELL && by >= 0 && by < CELL)
+            ? bodies.data[(by * bodies.width + (bi * CELL + bx)) * 4 + 3]
+            : 0;
+          if (ba < 128) {
+            console.error(`FAIL: eye${ei} pixel (${x},${y}) escapes ${keys[bi]} head at (${bx},${by})`);
+            escaped += 1;
+            errors += 1;
+          }
+        }
+      }
+    }
+  }
+  if (escaped === 0) {
+    console.log('OK: 100% of sheet_eyes.png pixels strictly contained within head silhouettes of all 3 bodies');
+  }
 }
 
 for (const ship of ['marine_ship_1.png', 'marine_ship_2.png', 'marine_ship_3.png']) {

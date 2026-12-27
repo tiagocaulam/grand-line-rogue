@@ -20,16 +20,17 @@ import {
 import { getMarineRankForRenown, MARINE_RANKS } from '../data/factions.js';
 import {
   CLOTH_PALETTES,
+  ALL_SHOP_COSMETICS,
   getTailorCatalogForIsland,
   getCosmeticById
-} from '../data/customizer_catalog.js?v=5';
+} from '../data/customizer_catalog.js?v=6';
 import {
   preloadCustomizerSheets,
   areCustomizerSheetsLoaded,
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync
-} from './avatar_composer.js?v=5';
+} from './avatar_composer.js?v=6';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
   esc,
@@ -355,71 +356,189 @@ export function renderShopView(container, run, node, state, actions) {
     weapon: 'weaponId'
   };
 
+  const SLOT_TO_NONE = {
+    hat: 'hat_none',
+    accessory: 'acc_none',
+    top: 'top_none',
+    coat: 'coat_none'
+  };
+  const TAILOR_FILTERS = [
+    { id: 'all', label: 'Todos' },
+    { id: 'hat', label: 'Chapéus' },
+    { id: 'top', label: 'Camisas' },
+    { id: 'bottom', label: 'Calças' },
+    { id: 'coat', label: 'Casacos' },
+    { id: 'accessory', label: 'Acessórios' },
+    { id: 'weapon', label: 'Armas' },
+    { id: 'owned', label: 'Meus Itens' }
+  ];
+
+  function getTryMap() {
+    if (!state.tailorTryMap || typeof state.tailorTryMap !== 'object') {
+      state.tailorTryMap = {};
+    }
+    return state.tailorTryMap;
+  }
+
   function renderWardrobeTab() {
     if (!isChronicle) return '';
     const marineRank = run.faction === 'marine' ? getMarineRankForRenown(run.marineRenown || 0) : null;
     const effOrder = (typeof run?.map?.effectiveIslandIndex === 'number' ? run.map.effectiveIslandIndex : (run.islandIndex || 0)) + 1;
     const rawCatalog = getTailorCatalogForIsland(Math.max(island.order || 1, effOrder), run.faction || 'pirate', marineRank?.index || 0);
-    const catalog = rawCatalog.filter((item) => item.slot !== 'weapon' || !item.classId || item.classId === run.protagonist.classId);
+    const shopCatalog = rawCatalog.filter((item) => item.slot !== 'weapon' || !item.classId || item.classId === run.protagonist.classId);
+
+    // Owned items include starters + unequip placeholders for free swap/unequip right inside the Tailor
+    const ownedCatalog = ALL_SHOP_COSMETICS.filter((item) => {
+      if (item.slot === 'weapon' && item.classId && item.classId !== run.protagonist.classId) return false;
+      if (item.faction !== 'any' && item.faction !== (run.faction || 'pirate')) return false;
+      return item.col === -1 || item.starter || ownedSet.has(item.id);
+    });
+
+    const activeFilter = TAILOR_FILTERS.some((f) => f.id === state.tailorSlotFilter)
+      ? state.tailorSlotFilter
+      : 'all';
+    state.tailorSlotFilter = activeFilter;
+
+    const visibleCatalog = activeFilter === 'owned'
+      ? ownedCatalog
+      : activeFilter === 'all'
+        ? shopCatalog
+        : shopCatalog.filter((item) => item.slot === activeFilter);
+
+    const tryMap = getTryMap();
+    const baseApp = run.protagonist.appearance || {};
+    const previewApp = { ...baseApp };
+    for (const [slotKey, itemId] of Object.entries(tryMap)) {
+      const appKey = SLOT_TO_KEY[slotKey];
+      if (appKey && itemId) previewApp[appKey] = itemId;
+    }
     const tryId = state.tailorTryItemId || null;
     const tryItem = tryId ? getCosmeticById(tryId) : null;
-    const baseApp = run.protagonist.appearance || {};
-    const previewApp = tryItem && SLOT_TO_KEY[tryItem.slot]
-      ? { ...baseApp, [SLOT_TO_KEY[tryItem.slot]]: tryItem.id }
-      : baseApp;
+    if (tryItem && SLOT_TO_KEY[tryItem.slot]) {
+      previewApp[SLOT_TO_KEY[tryItem.slot]] = tryItem.id;
+    }
+    const activeTryCount = Object.keys(tryMap).length;
     const sheetsReady = areCustomizerSheetsLoaded();
     const preview = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
 
-    const cardsHtml = catalog.map((item) => {
-      const owned = ownedSet.has(item.id);
-      const appKey = SLOT_TO_KEY[item.slot];
-      const equipped = appKey && baseApp[appKey] === item.id;
-      const isTried = tryId === item.id;
-      const cantAfford = !owned && (run.berries || 0) < item.price;
-      const reqRankName = typeof item.rankIdxReq === 'number' ? (MARINE_RANKS[item.rankIdxReq]?.title || 'Oficial') : '';
-      const isWrongClassWeapon = item.slot === 'weapon' && item.classId && item.classId !== run.protagonist.classId;
-      if (isWrongClassWeapon) return '';
-      const thumbUrl = sheetsReady ? composePartThumbSync(item.slot, item.id, previewApp) : null;
+    const countForFilter = (fid) => {
+      if (fid === 'all') return shopCatalog.length;
+      if (fid === 'owned') return ownedCatalog.length;
+      return shopCatalog.filter((i) => i.slot === fid).length;
+    };
 
-      return `
-        <article class="tailor-card pixel-panel ${equipped ? 'is-equipped' : ''} ${isTried ? 'is-trying' : ''} ${item.lockedByRank ? 'is-rank-locked' : ''}">
-          <div class="tailor-card-top">
-            <span class="tailor-slot-badge">${esc(SLOT_LABELS[item.slot] || item.slot)}</span>
-            ${equipped ? '<span class="tailor-owned-tag is-eq">Equipado</span>' : owned ? '<span class="tailor-owned-tag">No Guarda-Roupa</span>' : `<strong class="tailor-price">${esc(formatBerries(item.price))}</strong>`}
-          </div>
-          <div class="tailor-card-head">
-            ${thumbUrl ? `<img class="tailor-card-thumb pixel-art" src="${esc(thumbUrl)}" alt="" />` : '<div class="tailor-card-thumb is-placeholder">···</div>'}
-            <h4>${esc(item.label)}</h4>
-          </div>
-          ${item.lockedByRank ? `<p class="tailor-lock-note">⚖ Requer patente: <strong>${esc(reqRankName)}</strong></p>` : ''}
-          <div class="tailor-card-btns">
-            <button type="button" class="btn btn-xs btn-secondary" data-tailor-try="${esc(item.id)}">
-              ${isTried ? 'Provando' : 'Provar'}
-            </button>
+    const filterBarHtml = `
+      <div class="tailor-cat-bar" role="tablist" aria-label="Filtrar categoria">
+        ${TAILOR_FILTERS.map((f) => {
+          const cnt = countForFilter(f.id);
+          if (f.id !== 'all' && f.id !== 'owned' && cnt === 0) return '';
+          return `
             <button
               type="button"
-              class="btn btn-xs ${equipped ? 'btn-secondary' : 'btn-gold'}"
-              data-tailor-buy="${esc(item.id)}"
-              ${equipped || item.lockedByRank || cantAfford ? 'disabled' : ''}
-            >
-              ${equipped ? 'Em Uso' : owned ? 'Vestir' : item.lockedByRank ? 'Bloqueado' : 'Comprar'}
+              role="tab"
+              aria-selected="${activeFilter === f.id ? 'true' : 'false'}"
+              class="tailor-cat-pill ${activeFilter === f.id ? 'is-active' : ''}"
+              data-tailor-filter="${f.id}"
+            >${esc(f.label)} <small>${cnt}</small></button>
+          `;
+        }).join('')}
+      </div>
+    `;
+
+    // Primary quick action for the currently focused/tried item inside the sticky preview box
+    let quickCtaHtml = '';
+    if (tryItem) {
+      const tOwned = tryItem.col === -1 || tryItem.starter || ownedSet.has(tryItem.id);
+      const tKey = SLOT_TO_KEY[tryItem.slot];
+      const tEquipped = tKey && baseApp[tKey] === tryItem.id;
+      const tCanAfford = tOwned || (run.berries || 0) >= tryItem.price;
+      const tLocked = Boolean(rawCatalog.find((x) => x.id === tryItem.id)?.lockedByRank);
+      if (!tEquipped && !tLocked) {
+        quickCtaHtml = `
+          <button type="button" class="btn btn-xs btn-gold tailor-quick-cta" data-tailor-buy="${esc(tryItem.id)}" ${!tCanAfford ? 'disabled' : ''}>
+            ${tOwned ? 'Vestir' : `Comprar (${formatBerries(tryItem.price)})`}
+          </button>
+        `;
+      }
+    }
+
+    const cardsHtml = visibleCatalog.map((item) => {
+      const isNone = item.col === -1;
+      const owned = isNone || item.starter || ownedSet.has(item.id);
+      const appKey = SLOT_TO_KEY[item.slot];
+      const equipped = appKey && baseApp[appKey] === item.id;
+      const isTried = tryMap[item.slot] === item.id || tryId === item.id;
+      const cantAfford = !owned && (run.berries || 0) < item.price;
+      const reqRankName = typeof item.rankIdxReq === 'number' ? (MARINE_RANKS[item.rankIdxReq]?.title || 'Oficial') : '';
+      const lockedByRank = Boolean(item.lockedByRank);
+      const canUnequip = equipped && Boolean(SLOT_TO_NONE[item.slot]) && !isNone;
+      const thumbUrl = sheetsReady && !isNone ? composePartThumbSync(item.slot, item.id, previewApp) : null;
+
+      return `
+        <article
+          class="tailor-card pixel-panel ${equipped ? 'is-equipped' : ''} ${isTried ? 'is-trying' : ''} ${lockedByRank ? 'is-rank-locked' : ''}"
+          data-tailor-card="${esc(item.id)}"
+        >
+          <div class="tailor-card-top">
+            <span class="tailor-slot-badge">${esc(SLOT_LABELS[item.slot] || item.slot)}</span>
+            ${equipped ? '<span class="tailor-owned-tag is-eq">Em Uso ✓</span>' : owned ? '<span class="tailor-owned-tag">Seu</span>' : `<strong class="tailor-price">${esc(formatBerries(item.price))}</strong>`}
+          </div>
+          <div class="tailor-card-head">
+            ${isNone
+              ? '<div class="tailor-card-thumb is-none-thumb">—</div>'
+              : thumbUrl
+                ? `<img class="tailor-card-thumb pixel-art" src="${esc(thumbUrl)}" alt="${esc(item.label)}" />`
+                : '<div class="tailor-card-thumb is-placeholder">···</div>'}
+            <h4>${esc(item.label)}</h4>
+          </div>
+          ${lockedByRank ? `<p class="tailor-lock-note">⚖ Requer patente: <strong>${esc(reqRankName)}</strong></p>` : ''}
+          <div class="tailor-card-btns">
+            <button type="button" class="btn btn-xs ${isTried ? 'btn-teal' : 'btn-secondary'}" data-tailor-try="${esc(item.id)}">
+              ${isTried ? 'Provando' : 'Provar'}
             </button>
+            ${canUnequip ? `
+              <button type="button" class="btn btn-xs btn-secondary" data-tailor-unequip="${esc(item.slot)}">
+                Tirar
+              </button>
+            ` : `
+              <button
+                type="button"
+                class="btn btn-xs ${equipped ? 'btn-secondary' : 'btn-gold'}"
+                data-tailor-buy="${esc(item.id)}"
+                ${equipped || lockedByRank || cantAfford ? 'disabled' : ''}
+              >
+                ${equipped ? 'Em Uso ✓' : owned ? 'Vestir' : lockedByRank ? 'Bloqueado' : 'Comprar'}
+              </button>
+            `}
           </div>
         </article>
       `;
     }).join('');
 
+    const showColors = Boolean(state.tailorShowColors);
+
     return `
       <div class="tailor-layout">
-        <aside class="tailor-preview-box pixel-panel">
-          <div class="tailor-preview-stage">
-            <img class="tailor-preview-sprite pixel-art" data-tailor-preview-img src="${esc(preview.full)}" alt="${esc(run.protagonist.name)}" />
+        <aside class="tailor-preview-box pixel-panel ${showColors ? 'is-colors-open' : ''}">
+          <div class="tailor-preview-top">
+            <div class="tailor-preview-stage">
+              <img class="tailor-preview-sprite pixel-art" data-tailor-preview-img src="${esc(preview.full)}" alt="${esc(run.protagonist.name)}" />
+            </div>
+            <div class="tailor-preview-meta">
+              <div class="tailor-preview-caption">
+                <strong>${tryItem ? esc(tryItem.label) : activeTryCount > 0 ? `Provando ${activeTryCount} peça(s)` : 'Visual Atual'}</strong>
+                <span>${tryItem ? 'Toque em Comprar ou Vestir para aplicar!' : 'Toque em qualquer peça para provar ao vivo.'}</span>
+              </div>
+              <div class="tailor-preview-actions">
+                ${quickCtaHtml}
+                ${activeTryCount > 0 || tryId ? '<button type="button" class="btn btn-xs btn-secondary" data-tailor-clear="1">Limpar Prova</button>' : ''}
+                <button type="button" class="btn btn-xs btn-secondary tailor-colors-toggle" data-tailor-toggle-colors="1">
+                  🎨 Cores ${showColors ? '▲' : '▼'}
+                </button>
+              </div>
+            </div>
           </div>
-          <div class="tailor-preview-caption">
-            <strong>${tryItem ? `Provando: ${esc(tryItem.label)}` : 'Visual Atual'}</strong>
-            <span>${tryItem ? 'Clique em Comprar para levar e vestir!' : 'Escolha uma peça para experimentar ao vivo'}</span>
-          </div>
-          <div class="tailor-color-pick">
+          <div class="tailor-color-pick ${showColors ? 'is-open' : ''}">
             <small>Cor da Camisa</small>
             <div class="creator-swatches is-mini">
               ${CLOTH_PALETTES.map((p) => `
@@ -428,6 +547,7 @@ export function renderShopView(container, run, node, state, actions) {
                   class="creator-swatch is-mini ${baseApp.primaryColorId === p.id ? 'is-active' : ''}"
                   style="background:rgb(${p.ramp[1].join(',')})"
                   title="${esc(p.label)}"
+                  aria-label="Camisa ${esc(p.label)}"
                   data-tailor-pri="${esc(p.id)}"
                 ></button>
               `).join('')}
@@ -440,6 +560,7 @@ export function renderShopView(container, run, node, state, actions) {
                   class="creator-swatch is-mini ${(baseApp.bottomColorId || 'azul') === p.id ? 'is-active' : ''}"
                   style="background:rgb(${p.ramp[1].join(',')})"
                   title="${esc(p.label)}"
+                  aria-label="Calça ${esc(p.label)}"
                   data-tailor-bot="${esc(p.id)}"
                 ></button>
               `).join('')}
@@ -452,13 +573,17 @@ export function renderShopView(container, run, node, state, actions) {
                   class="creator-swatch is-mini ${baseApp.secondaryColorId === p.id ? 'is-active' : ''}"
                   style="background:rgb(${p.ramp[1].join(',')})"
                   title="${esc(p.label)}"
+                  aria-label="Detalhe ${esc(p.label)}"
                   data-tailor-sec="${esc(p.id)}"
                 ></button>
               `).join('')}
             </div>
           </div>
         </aside>
-        <div class="tailor-grid">${cardsHtml || '<p class="muted-note">Todas as peças deste porto já foram desbloqueadas!</p>'}</div>
+        <div class="tailor-main-col">
+          ${filterBarHtml}
+          <div class="tailor-grid">${cardsHtml || '<p class="muted-note">Nenhuma peça nesta categoria neste porto.</p>'}</div>
+        </div>
       </div>
     `;
   }
@@ -504,11 +629,69 @@ export function renderShopView(container, run, node, state, actions) {
     });
   }
 
+  const toggleTryItem = (id) => {
+    const item = getCosmeticById(id);
+    if (!item) return;
+    const map = getTryMap();
+    if (map[item.slot] === id && state.tailorTryItemId === id) {
+      delete map[item.slot];
+      state.tailorTryItemId = null;
+    } else {
+      map[item.slot] = id;
+      state.tailorTryItemId = id;
+    }
+    actions.onRefresh();
+  };
+
+  container.querySelectorAll('[data-tailor-filter]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      state.tailorSlotFilter = btn.dataset.tailorFilter;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelector('[data-tailor-toggle-colors]')?.addEventListener('click', () => {
+    playClick();
+    state.tailorShowColors = !state.tailorShowColors;
+    actions.onRefresh();
+  });
+
+  container.querySelector('[data-tailor-clear]')?.addEventListener('click', () => {
+    playClick();
+    state.tailorTryItemId = null;
+    state.tailorTryMap = {};
+    actions.onRefresh();
+  });
+
+  container.querySelectorAll('[data-tailor-card]').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      playClick();
+      toggleTryItem(card.dataset.tailorCard);
+    });
+  });
+
   container.querySelectorAll('[data-tailor-try]').forEach((btn) => {
     btn.addEventListener('click', () => {
       playClick();
-      const id = btn.dataset.tailorTry;
-      state.tailorTryItemId = state.tailorTryItemId === id ? null : id;
+      toggleTryItem(btn.dataset.tailorTry);
+    });
+  });
+
+  container.querySelectorAll('[data-tailor-unequip]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const slot = btn.dataset.tailorUnequip;
+      const noneId = SLOT_TO_NONE[slot];
+      const appKey = SLOT_TO_KEY[slot];
+      if (!noneId || !appKey) return;
+      playClick();
+      const nextApp = { ...(run.protagonist.appearance || {}), [appKey]: noneId };
+      const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
+      updateProtagonistAppearance(run, { [appKey]: noneId }, composed);
+      if (state.tailorTryMap) delete state.tailorTryMap[slot];
+      actions.onSave();
+      showToast('Peça removida!', 'info');
       actions.onRefresh();
     });
   });
@@ -521,12 +704,22 @@ export function renderShopView(container, run, node, state, actions) {
       const appKey = SLOT_TO_KEY[item.slot];
       const nextApp = { ...(run.protagonist.appearance || {}), ...(appKey ? { [appKey]: id } : {}) };
       const composed = await composeAvatarAsync(nextApp, { name: run.protagonist.name, type: run.protagonist.type });
-      const res = buyWardrobeItem(run, id, composed);
+      const res = item.col === -1
+        ? updateProtagonistAppearance(run, appKey ? { [appKey]: id } : {}, composed)
+        : buyWardrobeItem(run, id, composed);
       if (res.ok) {
         playCoin();
-        state.tailorTryItemId = null;
+        if (state.tailorTryMap) delete state.tailorTryMap[item.slot];
+        if (state.tailorTryItemId === id) state.tailorTryItemId = null;
         actions.onSave();
-        showToast(res.alreadyOwned ? `${item.label} equipado!` : `${item.label} comprado e vestido!`, 'success');
+        showToast(
+          item.col === -1
+            ? `${item.label} aplicado!`
+            : res.alreadyOwned
+              ? `${item.label} equipado!`
+              : `${item.label} comprado e vestido!`,
+          'success'
+        );
       } else {
         showToast(res.reason, 'error');
       }

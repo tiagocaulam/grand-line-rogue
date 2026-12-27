@@ -28,7 +28,7 @@ import {
   loadBountyRank,
   recordRunToBountyRank
 } from './core/state.js';
-import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js?v=5';
+import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js?v=6';
 import { WORLD_NODES, getMarineSanitizedIsland } from './data/world_graph.js';
 import { getMarineRankForRenown, getNextMarineRank } from './data/factions.js';
 import { createBattleState } from './sim/battle_engine.js';
@@ -59,21 +59,22 @@ import {
   renderWantedPosterHtml,
   animateBountyCounters
 } from './ui/helpers.js';
-import { renderMapView } from './ui/map_view.js?v=5';
+import { renderMapView } from './ui/map_view.js?v=6';
 import { renderRecruitView } from './ui/recruit_view.js';
 import { renderBattleView } from './ui/battle_view.js';
-import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js?v=5';
-import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js?v=5';
+import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js?v=6';
+import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js?v=6';
 import { renderShipyardPanel, bindShipyardEvents } from './ui/shipyard_view.js';
 import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
-import { renderCharacterCreatorView } from './ui/character_creator_view.js?v=5';
+import { renderCharacterCreatorView } from './ui/character_creator_view.js?v=6';
 import { renderWorldMapView } from './ui/world_map_view.js';
-import { composeAvatarAsync } from './ui/avatar_composer.js?v=5';
+import { composeAvatarAsync } from './ui/avatar_composer.js?v=6';
 
 const appRoot = document.getElementById('app');
 let lastRenderedScreen = null;
 let lastCreatorPaneKey = null;
+let lastWardrobeTab = null;
 
 function createDefaultCreatorDraft() {
   return {
@@ -119,6 +120,10 @@ const appState = {
   worldSeaId: 'east_blue',
   selectedWorldIslandId: 'shells_town',
   tailorTryItemId: null,
+  tailorSlotFilter: 'all',
+  tailorTryMap: {},
+  tailorShowColors: false,
+  wardrobeTab: 'hat',
   portTailorNode: null,
   portTailorReturnToWorld: false,
   selectedNodeId: null,
@@ -1064,6 +1069,9 @@ function enterMapNode(nodeId) {
   }
   if (node.type === 'shop') {
     appState.shopTab = 'tavern';
+    appState.tailorTryItemId = null;
+    appState.tailorTryMap = {};
+    appState.tailorShowColors = false;
     appState.screen = 'shop';
     render();
   }
@@ -1112,6 +1120,9 @@ function bindTopBarEvents() {
         appState.activeNodeId = null;
         appState.activeBattle = null;
         appState.selectedNodeId = null;
+        appState.tailorTryItemId = null;
+        appState.tailorTryMap = {};
+        appState.tailorShowColors = false;
         appState.homeStep = 'modes';
         appState.screen = 'home';
         render();
@@ -1227,6 +1238,7 @@ function render() {
   if (appState.screen === 'creator') {
     appState.activeModal = null;
     const prevScroll = appRoot.querySelector('.creator-step-body')?.scrollTop || 0;
+    const prevWinY = !screenChanged ? window.scrollY : 0;
     const paneKey = `${appState.creatorDraft.activeTab || 'faction'}|${appState.creatorDraft.hairSubTab || 'hair'}|${appState.creatorDraft.styleSubTab || 'top'}`;
     const samePane = !screenChanged && paneKey === lastCreatorPaneKey;
     lastCreatorPaneKey = paneKey;
@@ -1257,6 +1269,8 @@ function render() {
         appState.portTailorNode = null;
         appState.portTailorReturnToWorld = false;
         appState.tailorTryItemId = null;
+        appState.tailorTryMap = {};
+        appState.tailorShowColors = false;
         appState.screen = 'world_map';
         render();
       }
@@ -1264,6 +1278,9 @@ function render() {
     const nextStepBody = appRoot.querySelector('.creator-step-body');
     if (nextStepBody && samePane && prevScroll > 0) {
       nextStepBody.scrollTop = prevScroll;
+    }
+    if (samePane && prevWinY > 0) {
+      window.scrollTo({ top: prevWinY, left: 0, behavior: 'instant' });
     }
     if (screenChanged) resetViewportScroll();
     return;
@@ -1283,6 +1300,11 @@ function render() {
   const prevModalScroll = appRoot.querySelector('.game-modal-body')?.scrollTop || 0;
   const prevLeftScroll = appRoot.querySelector('.map-sidebar-left')?.scrollTop || 0;
   const prevRightScroll = appRoot.querySelector('.map-sidebar-right')?.scrollTop || 0;
+  const prevWinY = !screenChanged ? window.scrollY : 0;
+  const prevTailorCatScroll = !screenChanged ? (appRoot.querySelector('.tailor-cat-bar')?.scrollLeft || 0) : 0;
+  const prevWardrobeCatScroll = !screenChanged ? (appRoot.querySelector('.wardrobe-cat-bar')?.scrollLeft || 0) : 0;
+  const sameWardrobeTab = appState.activeModal === 'wardrobe' && appState.wardrobeTab === lastWardrobeTab;
+  lastWardrobeTab = appState.activeModal === 'wardrobe' ? appState.wardrobeTab : null;
   const run = appState.run;
   const showBar = !['world_map', 'island_victory', 'campaign_victory', 'run_defeat'].includes(appState.screen);
   appRoot.innerHTML = `
@@ -1331,6 +1353,8 @@ function render() {
         appState.portTailorNode = { id: 'port_tailor_' + islandId, type: 'shop', payload: { islandId } };
         appState.portTailorReturnToWorld = true;
         appState.tailorTryItemId = null;
+        appState.tailorTryMap = {};
+        appState.tailorShowColors = false;
         appState.shopTab = 'wardrobe';
         appState.activeModal = null;
         appState.screen = 'shop';
@@ -1372,8 +1396,12 @@ function render() {
       });
     }
     const newModalBody = modalLayer?.querySelector('.game-modal-body');
-    if (newModalBody && prevModalScroll > 0) {
+    if (newModalBody && prevModalScroll > 0 && (appState.activeModal !== 'wardrobe' || sameWardrobeTab)) {
       newModalBody.scrollTop = prevModalScroll;
+    }
+    const newWdCatBar = modalLayer?.querySelector('.wardrobe-cat-bar');
+    if (newWdCatBar && prevWardrobeCatScroll > 0) {
+      newWdCatBar.scrollLeft = prevWardrobeCatScroll;
     }
     return;
   }
@@ -1451,8 +1479,12 @@ function render() {
       });
     }
     const newModalBody = modalLayer?.querySelector('.game-modal-body');
-    if (newModalBody && prevModalScroll > 0) {
+    if (newModalBody && prevModalScroll > 0 && (appState.activeModal !== 'wardrobe' || sameWardrobeTab)) {
       newModalBody.scrollTop = prevModalScroll;
+    }
+    const newWdCatBar = modalLayer?.querySelector('.wardrobe-cat-bar');
+    if (newWdCatBar && prevWardrobeCatScroll > 0) {
+      newWdCatBar.scrollLeft = prevWardrobeCatScroll;
     }
     return;
   }
@@ -1576,6 +1608,8 @@ function render() {
           appState.portTailorReturnToWorld = false;
           appState.portTailorNode = null;
           appState.tailorTryItemId = null;
+          appState.tailorTryMap = {};
+          appState.tailorShowColors = false;
           saveRun(run);
           appState.screen = 'world_map';
           render();
@@ -1583,12 +1617,21 @@ function render() {
         }
         completeNodeAndSave(run, node, saveRun);
         appState.tailorTryItemId = null;
+        appState.tailorTryMap = {};
+        appState.tailorShowColors = false;
         appState.selectedNodeId = null;
         appState.activeNodeId = null;
         appState.screen = 'map';
         render();
       }
     });
+    const newTailorCatBar = mainEl?.querySelector('.tailor-cat-bar');
+    if (newTailorCatBar && prevTailorCatScroll > 0) {
+      newTailorCatBar.scrollLeft = prevTailorCatScroll;
+    }
+    if (!screenChanged && prevWinY > 0) {
+      window.scrollTo({ top: prevWinY, left: 0, behavior: 'instant' });
+    }
     return;
   }
 

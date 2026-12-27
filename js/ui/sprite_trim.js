@@ -8,13 +8,11 @@ export function getUnitBattleSpriteUrl(unit) {
   if (id === 'custom_hero') {
     return CREW_POOL.custom_hero?.images?.full || unit?.images?.full || unit?.images?.thumb || '';
   }
-  if (!unit?.isGeneric) {
-    if (id && PNG_SPRITE_MAP[id]) {
-      return `assets/sprites/${PNG_SPRITE_MAP[id]}.png`;
-    }
-    if (id) {
-      return getCharacterSpriteImages({ id, type: unit?.type, role: unit?.role }).full;
-    }
+  if (id && PNG_SPRITE_MAP[id]) {
+    return `assets/sprites/${PNG_SPRITE_MAP[id]}.png?v=6`;
+  }
+  if (id && !unit?.isGeneric) {
+    return getCharacterSpriteImages({ id, type: unit?.type, role: unit?.role }).full;
   }
   return unit?.battleSprite || unit?.images?.full || unit?.images?.thumb || '';
 }
