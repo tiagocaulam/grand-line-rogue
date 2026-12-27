@@ -23,14 +23,14 @@ import {
   ALL_SHOP_COSMETICS,
   getTailorCatalogForIsland,
   getCosmeticById
-} from '../data/customizer_catalog.js?v=6';
+} from '../data/customizer_catalog.js?v=7';
 import {
   preloadCustomizerSheets,
   areCustomizerSheetsLoaded,
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync
-} from './avatar_composer.js?v=6';
+} from './avatar_composer.js?v=7';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
   esc,

@@ -91,7 +91,7 @@ function decodePngRgba(filePath) {
   return { width, height, data: out };
 }
 
-const CELL = 96;
+const CELL = 80;
 let errors = 0;
 const decoded = {};
 for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS)) {
@@ -154,7 +154,7 @@ if (!fs.existsSync(anchorsPath)) {
       errors += 1;
     }
   }
-  console.log('OK: anchors.json valid (cellSize=96)');
+  console.log('OK: anchors.json valid (cellSize=80)');
 }
 
 // Verify 100% of sheet_eyes.png pixels fall strictly inside the opaque head silhouette of ALL 3 bodies
