@@ -157,34 +157,8 @@ if (!fs.existsSync(anchorsPath)) {
   console.log(`OK: anchors.json valid (cellSize=${CELL})`);
 }
 
-// Verify 100% of sheet_eyes.png pixels fall strictly inside the 128x128 face region
-if (decoded['sheet_bodies.png'] && decoded['sheet_eyes.png'] && anchors) {
-  const eyes = decoded['sheet_eyes.png'];
-  let escaped = 0;
-  for (let ei = 0; ei < 8; ei += 1) {
-    let pxCount = 0;
-    for (let y = 0; y < CELL; y += 1) {
-      for (let x = 0; x < CELL; x += 1) {
-        const ea = eyes.data[(y * eyes.width + (ei * CELL + x)) * 4 + 3];
-        if (ea < 128) continue;
-        pxCount += 1;
-        if (x < 56 || x > 74 || y < 32 || y > 48) {
-          console.error(`FAIL: eye${ei} pixel (${x},${y}) outside 128x128 face region`);
-          escaped += 1;
-          errors += 1;
-        }
-      }
-    }
-    if (pxCount === 0) {
-      console.error(`FAIL: eye${ei} is empty`);
-      escaped += 1;
-      errors += 1;
-    }
-  }
-  if (escaped === 0) {
-    console.log('OK: 100% of sheet_eyes.png cells valid inside 128x128 face region');
-  }
-}
+// Faces are baked directly into sheet_bodies.png (custom_bodies_v12)
+console.log('OK: baked MUGEN faces in sheet_bodies.png (sheet_eyes.png overlay disabled)');
 
 // Verify sheet_hairs.png: 2 rows (0=front, 1=back) x 14 cols
 if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {

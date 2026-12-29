@@ -34,7 +34,7 @@ const TYPES = ['STR', 'DEX', 'QCK', 'PSY', 'INT'];
 
 const STEPS = [
   { id: 'faction', label: '1. Facção', short: 'Facção' },
-  { id: 'face', label: '2. Rosto', short: 'Rosto' },
+  { id: 'face', label: '2. Corpo', short: 'Corpo' },
   { id: 'hair', label: '3. Cabelo', short: 'Cabelo' },
   { id: 'clothes', label: '4. Roupas', short: 'Roupas' },
   { id: 'class', label: '5. Classe', short: 'Classe' }
@@ -223,8 +223,6 @@ export function renderCharacterCreatorView(container, draft, actions) {
         <div class="creator-body-grid">${bodyCards}</div>
       </div>
       ${renderSwatchRow('Tom de Pele', SKIN_PALETTES, app.skinColorId, 'app-skin')}
-      ${renderVisualTileGrid('Expressão & Olhos', EYES_CATALOG, 'eye', app.eyeId, 'app-eye', app, { cols: 4 })}
-      ${renderSwatchRow('Cor dos Olhos', EYE_PALETTES, app.eyeColorId, 'app-eyecolor')}
     `;
   } else if (tab === 'hair') {
     tabContentHtml = `
