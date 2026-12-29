@@ -24,7 +24,7 @@ import {
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '10';
+const CUSTOMIZER_ASSET_VERSION = '11';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -271,22 +271,22 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
 
   const rawBuf = new Uint8ClampedArray(CELL * CELL * 4);
 
-  // Z-Order das 12 camadas:
+  // Z-Order das 12 camadas (cada camada já ajustada por tipo de corpo bi = slim/medium/heavy):
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coatsBack', coat.col, bi, 0, 0, clothMap);
-  if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, hdx, hdy, hairMap);
+  if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, bi * 2 + 1, 0, 0, hairMap);
   blitCell(rawBuf, 'bodies', bi, 0, 0, 0, skinMap);
-  if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, hdx, hdy, eyeMap);
+  if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, bi, 0, 0, eyeMap);
   if (bottom && bottom.col >= 0) blitCell(rawBuf, 'bottoms', bottom.col, bi, 0, 0, bottomMap);
   if (top && top.col >= 0) blitCell(rawBuf, 'tops', top.col, bi, 0, 0, clothMap);
-  if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, hdx, hdy, beardMap);
+  if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, bi, 0, 0, beardMap);
   if (hair && hair.col >= 0) {
-    // Clip top hair above row 35 (med topY=30 + 5) when wearing a hat in 128x128
-    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? 35 : -1;
-    blitCell(rawBuf, 'hairs', hair.col, 0, hdx, hdy, hairMap, clipTop);
+    // Clip top hair above skull crown when wearing a hat
+    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? (31 + hdy) : -1;
+    blitCell(rawBuf, 'hairs', hair.col, bi * 2, 0, 0, hairMap, clipTop);
   }
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, bi, 0, 0, clothMap);
   if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, hdx, hdy, secMap);
-  if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, hdx, hdy, null);
+  if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, bi, 0, 0, null);
   if (wpn && wpn.col >= 0) {
     const isBoot = wpn.id === 'wpn_cozinheiro_1';
     const isFistWrap = wpn.col === 0;
@@ -388,36 +388,36 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
   if (kind === 'body') {
     const body = byId(BODY_TYPES, itemId);
     blitCell(rawBuf, 'bodies', body.index, 0, 0, 0, skinMap);
-    blitCell(rawBuf, 'eyes', 0, 0, body.headOffset[0], body.headOffset[1], eyeMap);
+    blitCell(rawBuf, 'eyes', 0, body.index, 0, 0, eyeMap);
     tightFit = true;
   } else if (kind === 'eye') {
     const eye = byId(EYES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 0, 0, 0, eyeMap);
-    cx = 66; cy = 38; size = 28;
+    if (eye && eye.col >= 0) blitCell(rawBuf, 'eyes', eye.col, 1, 0, 0, eyeMap);
+    cx = 66; cy = 36; size = 32;
   } else if (kind === 'hair') {
     const hair = byId(HAIRS_CATALOG, itemId);
-    if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 1, 0, 0, hairMap);
+    if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 3, 0, 0, hairMap);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 0, 0, 0, hairMap);
-    cx = 64; cy = 37; size = 44;
+    if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, 2, 0, 0, hairMap);
+    cx = 64; cy = 35; size = 46;
   } else if (kind === 'beard') {
     const beard = byId(BEARDS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
-    if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 0, 0, 0, beardMap);
-    cx = 66; cy = 43; size = 32;
+    blitCell(rawBuf, 'eyes', 0, 1, 0, 0, eyeMap);
+    if (beard && beard.col >= 0) blitCell(rawBuf, 'beards', beard.col, 1, 0, 0, beardMap);
+    cx = 66; cy = 41; size = 34;
   } else if (kind === 'hat') {
     const hat = byId(HATS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, 0, 0, null);
-    cx = 65; cy = 30; size = 48;
+    if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 1, 0, 0, null);
+    cx = 65; cy = 28; size = 48;
   } else if (kind === 'accessory') {
     const acc = byId(ACCESSORIES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    blitCell(rawBuf, 'eyes', 0, 0, 0, 0, eyeMap);
+    blitCell(rawBuf, 'eyes', 0, 1, 0, 0, eyeMap);
     if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, 0, 0, secMap);
-    cx = 66; cy = 38; size = 34;
+    cx = 66; cy = 36; size = 36;
   } else if (kind === 'top') {
     const top = byId(TOPS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);

@@ -49,7 +49,14 @@ export const MAX_EQUIP_UPGRADE_LEVEL = 5;
 export const EQUIP_UPGRADE_COSTS = [110, 200, 340, 540, 820];
 
 export const STAT_POINTS_PER_LEVEL = 3;
-export const STAT_POINT_GAINS = { hp: 12, atk: 2.5, def: 2, spd: 1.5, wil: 2.2 };
+export const STAT_POINT_GAINS = {
+  hp: 18,
+  atk: 3.5,
+  def: 2.5,
+  spd: 2.0,
+  wil: 3.0,
+  hpTradeoff: { atk: -2.0, def: 4.0, spd: -1.5, wil: -1.5 }
+};
 
 export const MAYHEM_RARITY_WEIGHTS = {
   Comum: 48,
@@ -69,7 +76,14 @@ export const MOVE_LEVEL_MILESTONES = [
 const MOVE_TIER_COSTS = [320, 680, 1250, 2100];
 const HAKI_COSTS = {
   armament: 650,
-  observation: 650
+  observation: 650,
+  conqueror: 2500
+};
+
+export const CONQUEROR_HAKI_REQS = {
+  minLevel: 32,
+  minTotalDamage: 18000,
+  minBossesDefeated: 5
 };
 
 let uidCounter = 1;
@@ -488,7 +502,10 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     sniper: { active: 0, bench: 0 },
     swordsmen: { active: 0, bench: 0 },
     fighters: { active: 0, bench: 0 },
-    strawhats: { active: 0, bench: 0 }
+    strawhats: { active: 0, bench: 0 },
+    armament: { active: 0, bench: 0 },
+    observation: { active: 0, bench: 0 },
+    conqueror: { active: 0, bench: 0 }
   };
 
   const countCrewMember = (member, zone) => {
@@ -503,6 +520,9 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     if (role === 'espadachim') counts.swordsmen[zone] += 1;
     if (isFighterTemplate(tpl)) counts.fighters[zone] += 1;
     if (tpl.isStrawHat) counts.strawhats[zone] += 1;
+    if (member?.haki?.armament) counts.armament[zone] += 1;
+    if (member?.haki?.observation) counts.observation[zone] += 1;
+    if (member?.haki?.conqueror) counts.conqueror[zone] += 1;
   };
 
   for (const m of activeListMembers) countCrewMember(m, 'active');
@@ -516,6 +536,9 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
   const swordsmanCount = counts.swordsmen.active + counts.swordsmen.bench;
   const fighterCount = counts.fighters.active + counts.fighters.bench;
   const strawHatCount = counts.strawhats.active + counts.strawhats.bench;
+  const armamentCount = counts.armament.active + counts.armament.bench;
+  const observationCount = counts.observation.active + counts.observation.bench;
+  const conquerorCount = counts.conqueror.active + counts.conqueror.bench;
 
   const summary = {
     cook: cookCount >= 1,
@@ -534,6 +557,9 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     swordsmanCount,
     fighterCount,
     strawHatCount,
+    armamentCount,
+    observationCount,
+    conquerorCount,
     berriesBonusPct: navCount >= 1 ? 0.25 : 0,
     spdBonusPct: (navCount >= 1 ? 0.08 : 0) + (helmsmanCount >= 1 ? 0.08 : 0),
     shipHullMitigationBonus: helmsmanCount >= 1 ? 0.25 : 0,
@@ -547,7 +573,16 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
     swordsmanAtkPct: swordsmanCount >= 2 ? 0.08 : 0,
     fighterHpPct: fighterCount >= 2 ? 0.08 : 0,
     willGainPct: fighterCount >= 2 ? 0.15 : 0,
-    strawHatAllPct: strawHatCount >= 4 ? 0.12 : strawHatCount >= 2 ? 0.08 : 0
+    strawHatAllPct: strawHatCount >= 4 ? 0.12 : strawHatCount >= 2 ? 0.08 : 0,
+    // Sinergias avançadas de Build (Endgame / Imu)
+    lifestealPct: doctorCount >= 3 ? 0.14 : 0,
+    bleedBonusMult: swordsmanCount >= 3 ? 1.55 : 1.0,
+    bleedExtraChance: swordsmanCount >= 3 ? 0.08 : 0,
+    fighterArmorPenPct: fighterCount >= 3 ? 0.15 : 0,
+    critDamageBonus: sniperCount >= 3 ? 0.22 : 0,
+    observationEvasionBonus: observationCount >= 3 ? 0.08 : 0,
+    observationCritBonus: observationCount >= 3 ? 0.08 : 0,
+    bossDamageMult: armamentCount >= 3 ? 1.18 : 1.0
   };
 
   const activeList = [];
@@ -638,6 +673,66 @@ export function computeCrewSynergies(activeCrew = [], bench = []) {
       fromBench: counts.strawhats.bench > 0
     });
   }
+  if (doctorCount >= 3) {
+    activeList.push({
+      id: 'build_doctors_3',
+      name: 'Pacto Médico (3+)',
+      description: 'Build Endgame: toda a tripulação ganha +14% de Roubo de Vida (Lifesteal) em qualquer ataque.',
+      active: true,
+      count: doctorCount,
+      fromBench: counts.doctor.bench > 0
+    });
+  }
+  if (swordsmanCount >= 3) {
+    activeList.push({
+      id: 'build_swordsmen_3',
+      name: 'Lâminas Sanguinárias (3+)',
+      description: 'Build Endgame: +55% dano de Sangramento e +8% chance extra de causar Sangramento.',
+      active: true,
+      count: swordsmanCount,
+      fromBench: counts.swordsmen.bench > 0
+    });
+  }
+  if (fighterCount >= 3) {
+    activeList.push({
+      id: 'build_fighters_3',
+      name: 'Vontade Indomável (3+)',
+      description: 'Build Endgame: golpes da tripulação ignoram 15% da DEF inimiga.',
+      active: true,
+      count: fighterCount,
+      fromBench: counts.fighters.bench > 0
+    });
+  }
+  if (sniperCount >= 3) {
+    activeList.push({
+      id: 'build_snipers_3',
+      name: 'Artilharia Pesada (3+)',
+      description: 'Build Endgame: +22% multiplicador de dano Crítico para toda a tripulação.',
+      active: true,
+      count: sniperCount,
+      fromBench: counts.sniper.bench > 0
+    });
+  }
+  if (observationCount >= 3) {
+    activeList.push({
+      id: 'build_observation_3',
+      name: 'Visão do Futuro (3+ Obs.)',
+      description: 'Build Haki: +8% Esquiva e +8% Crítico para todo o bando.',
+      active: true,
+      count: observationCount,
+      fromBench: counts.observation.bench > 0
+    });
+  }
+  if (armamentCount >= 3) {
+    activeList.push({
+      id: 'build_armament_3',
+      name: 'Punhos de Aço Negro (3+ Arm.)',
+      description: 'Build Haki: +18% de dano contra Chefes e contra Imu.',
+      active: true,
+      count: armamentCount,
+      fromBench: counts.armament.bench > 0
+    });
+  }
 
   activeList.summary = summary;
   activeList.cook = summary.cook;
@@ -693,10 +788,8 @@ function resolveSynergySummary(crewOrOpts = null, benchArg = []) {
  * @param {Array|object|null} crewOrOpts Contexto da tripulacao ou opcoes
  * @param {Array} benchArg Reserva do conves opcional
  */
-export function getEquipUpgradeLevel(run, equipId) {
-  if (!run || !equipId) return 0;
-  const raw = Number(run.equipLevels?.[equipId] || 0);
-  return clamp(Math.floor(raw), 0, MAX_EQUIP_UPGRADE_LEVEL);
+export function getEquipUpgradeLevel(_run, _equipId) {
+  return 0;
 }
 
 export function getEquipUpgradeCost(level = 0) {
@@ -843,7 +936,15 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   // Pontos de atributo alocados manualmente pelo jogador (exclusivo do protagonista criado)
   if (member.charId === 'custom_hero' && member.allocatedStats) {
     const al = member.allocatedStats;
-    hp += Math.max(0, Number(al.hp || 0)) * STAT_POINT_GAINS.hp;
+    const tr = STAT_POINT_GAINS.hpTradeoff || {};
+    const hpFromPts = Math.max(0, Number(al.hp || 0)) * STAT_POINT_GAINS.hp;
+    const hpTrade =
+      Math.max(0, Number(al.atk || 0)) * (tr.atk || 0) +
+      Math.max(0, Number(al.def || 0)) * (tr.def || 0) +
+      Math.max(0, Number(al.spd || 0)) * (tr.spd || 0) +
+      Math.max(0, Number(al.wil || 0)) * (tr.wil || 0);
+    const minBaseHp = Math.max(30, Math.round(hp * 0.45));
+    hp = Math.max(minBaseHp, hp + hpFromPts + hpTrade);
     atk += Math.max(0, Number(al.atk || 0)) * STAT_POINT_GAINS.atk;
     def += Math.max(0, Number(al.def || 0)) * STAT_POINT_GAINS.def;
     spd += Math.max(0, Number(al.spd || 0)) * STAT_POINT_GAINS.spd;
@@ -867,7 +968,7 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   // Bonus de trajes e arma do Alfaiate para o protagonista criado
   if (member.charId === 'custom_hero') {
     const wg = runCtx?.protagonist?.appearance
-      ? computeProtagonistWardrobeStats(runCtx.protagonist.appearance, runCtx.protagonistWeaponLevel || 0)
+      ? computeProtagonistWardrobeStats(runCtx.protagonist.appearance, 0)
       : (member.wardrobeGearStats || null);
     if (wg) {
       hp += wg.hp || 0;
@@ -887,12 +988,18 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   // Haki treinado
   const hasArmament = Boolean(member?.haki?.armament);
   const hasObservation = Boolean(member?.haki?.observation);
+  const hasConqueror = Boolean(member?.haki?.conqueror);
   if (hasArmament) {
     atk *= 1.14;
     def *= 1.10;
   }
   if (hasObservation) {
     spd *= 1.12;
+  }
+  if (hasConqueror) {
+    hp *= 1.10;
+    atk *= 1.22;
+    wil *= 1.18;
   }
 
   // Sinergias do bando
@@ -952,10 +1059,12 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
       (as.critBonus || 0) +
       (acb.critBonus || 0) +
       (hasObservation ? 0.07 : 0) +
+      (hasConqueror ? 0.08 : 0) +
+      Number(synSummary.observationCritBonus || 0) +
       swordsmanCrit +
       Number(shipBonuses.critBonus || 0),
     0.02,
-    0.42
+    0.50
   );
   const spdDiff = Math.max(0, finalSpd - 10);
   const spdEv = (spdDiff / (spdDiff + 115)) * 0.11;
@@ -968,10 +1077,11 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
       (as.evasionBonus || 0) +
       (acb.evasionBonus || 0) +
       (hasObservation ? 0.06 : 0) +
+      Number(synSummary.observationEvasionBonus || 0) +
       Number(synSummary.evasionBonus || 0) +
       Number(shipBonuses.evasionBonus || 0),
     0,
-    0.30
+    0.34
   );
 
   const willGainBonusPct =
@@ -987,6 +1097,9 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
     Number(as.healBonusPct || 0) +
     Number(acb.healBonusPct || 0);
 
+  const armorPenPct = Math.min(0.65, Number(synSummary.fighterArmorPenPct || 0) + (hasConqueror ? 0.25 : 0));
+  const bossDamageMult = Number(synSummary.bossDamageMult || 1.0) * (hasConqueror ? 1.15 : 1.0);
+
   return {
     maxHp,
     atk: finalAtk,
@@ -995,9 +1108,16 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
     wil: finalWil,
     critChance,
     evasion,
-    hasHaki: Boolean(ws.hasHaki || wcb.hasHaki || as.hasHaki || acb.hasHaki || tpl.hasHaki || hasArmament),
+    hasHaki: Boolean(ws.hasHaki || wcb.hasHaki || as.hasHaki || acb.hasHaki || tpl.hasHaki || hasArmament || hasConqueror),
     hasArmamentHaki: hasArmament,
     hasObservationHaki: hasObservation,
+    hasConquerorHaki: hasConqueror,
+    armorPenPct,
+    bossDamageMult,
+    lifestealPct: Number(synSummary.lifestealPct || 0),
+    bleedBonusMult: Number(synSummary.bleedBonusMult || 1.0),
+    bleedExtraChance: Number(synSummary.bleedExtraChance || 0),
+    critDamageBonus: Number(synSummary.critDamageBonus || 0),
     seastoneAttack: Boolean(ws.seastoneAttack || wcb.seastoneAttack || as.seastoneAttack || acb.seastoneAttack),
     berryBonus:
       Number(ws.berriesBonusPct || 0) +
@@ -1402,8 +1522,31 @@ export function getHakiCost(kind) {
   return HAKI_COSTS[kind] ?? null;
 }
 
+export function canUnlockConquerorHaki(run, member) {
+  if (!member) {
+    return { eligible: false, checks: [] };
+  }
+  const lvl = Number(member.level || 1);
+  const hasArm = Boolean(member.haki?.armament);
+  const hasObs = Boolean(member.haki?.observation);
+  const totalDmg = Number(run?.stats?.totalDamage || 0);
+  const bosses = Number(run?.stats?.bossesDefeated || 0);
+
+  const checks = [
+    { label: `Nível ${CONQUEROR_HAKI_REQS.minLevel}+ (atual: ${lvl})`, met: lvl >= CONQUEROR_HAKI_REQS.minLevel },
+    { label: 'Dominar Haki do Armamento e da Observação', met: hasArm && hasObs },
+    { label: `${CONQUEROR_HAKI_REQS.minTotalDamage.toLocaleString('pt-BR')} dano acumulado (atual: ${totalDmg.toLocaleString('pt-BR')})`, met: totalDmg >= CONQUEROR_HAKI_REQS.minTotalDamage },
+    { label: `${CONQUEROR_HAKI_REQS.minBossesDefeated} chefes derrotados (atual: ${bosses})`, met: bosses >= CONQUEROR_HAKI_REQS.minBossesDefeated }
+  ];
+
+  return {
+    eligible: checks.every((c) => c.met),
+    checks
+  };
+}
+
 export function learnHaki(run, memberUid, kind, { free = false } = {}) {
-  if (kind !== 'armament' && kind !== 'observation') {
+  if (kind !== 'armament' && kind !== 'observation' && kind !== 'conqueror') {
     return { ok: false, reason: 'Tipo de Haki invalido.' };
   }
   const found = findMemberEntry(run, memberUid);
@@ -1411,10 +1554,18 @@ export function learnHaki(run, memberUid, kind, { free = false } = {}) {
     return { ok: false, reason: 'Tripulante nao encontrado.' };
   }
   if (!found.member.haki || typeof found.member.haki !== 'object') {
-    found.member.haki = { armament: false, observation: false };
+    found.member.haki = { armament: false, observation: false, conqueror: false };
   }
   if (found.member.haki[kind]) {
     return { ok: false, reason: 'Este tripulante ja domina esse tipo de Haki.' };
+  }
+
+  if (kind === 'conqueror' && !free) {
+    const gate = canUnlockConquerorHaki(run, found.member);
+    if (!gate.eligible) {
+      const missing = gate.checks.filter((c) => !c.met).map((c) => c.label).join('; ');
+      return { ok: false, reason: `Requisitos do Haki do Rei não cumpridos: ${missing}.` };
+    }
   }
 
   const cost = free ? 0 : getHakiCost(kind);

@@ -158,6 +158,13 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     battleSprite: tpl?.battleSprite || null,
     battleScale: tpl?.battleScale || null,
     battleFacing: tpl?.battleFacing || null,
+    hasConquerorHaki: Boolean(stats.hasConquerorHaki),
+    armorPenPct: stats.armorPenPct || 0,
+    bossDamageMult: stats.bossDamageMult || 1.0,
+    lifestealPct: stats.lifestealPct || 0,
+    bleedBonusMult: stats.bleedBonusMult || 1.0,
+    bleedExtraChance: stats.bleedExtraChance || 0,
+    critDamageBonus: stats.critDamageBonus || 0,
     statuses: {},
     damageDealt: 0,
     tempAtkBonus: 0,
@@ -324,14 +331,14 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const hakiEvasionBonus = hasObservationHaki ? 0.04 : 0;
 
   const bossAtkBonus = effectiveIsBoss
-    ? (islandScale <= 2 ? 1.075 : islandScale <= 7 ? 1.105 : 1.142)
+    ? (islandScale <= 2 ? 1.08 : islandScale <= 7 ? 1.13 : 1.22)
     : hasBossInEncounter
-      ? 1.06
+      ? (islandScale <= 7 ? 1.08 : 1.15)
       : 1.0;
   const bossHpBonus = effectiveIsBoss
-    ? (islandScale <= 2 ? 1.01 : islandScale <= 7 ? 1.02 : 1.01)
+    ? (islandScale <= 2 ? 1.04 : islandScale <= 7 ? 1.08 : 1.18)
     : hasBossInEncounter
-      ? 1.06
+      ? (islandScale <= 7 ? 1.08 : 1.16)
       : 1.0;
   const mayhemAtkMult = isMayhem ? (islandScale === 0 ? 0.80 : islandScale <= 7 ? 0.84 + islandScale * 0.004 : 0.90 + Math.min(0.08, (islandScale - 7) * 0.005)) : 1.0;
   const mayhemHpMult = isMayhem ? (islandScale === 0 ? 0.82 : islandScale <= 7 ? 0.86 + islandScale * 0.005 : 0.92 + Math.min(0.10, (islandScale - 7) * 0.006)) : 1.0;
@@ -339,8 +346,8 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const enemyAtkMult = (
     islandScale <= 0 ? 0.45
       : islandScale <= 4 ? 0.42 + islandScale * 0.009
-      : islandScale <= 7 ? 0.46 + (islandScale - 4) * 0.006
-      : 0.57 + (islandScale - 7) * 0.017
+      : islandScale <= 7 ? 0.46 + (islandScale - 4) * 0.008
+      : 0.62 + (islandScale - 7) * 0.022
   ) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus) * revisitProfile.atkMult;
   const enemyHpMult = (
     effectiveIsBoss
@@ -498,16 +505,21 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
 
   const rawAtk = actor.atk * (1 + (actor.tempAtkBonus || 0));
   const rawDef = target.def * (1 + (target.tempDefBonus || 0));
-  let dmg = Math.max(4, rawAtk * powerMult * (100 / (100 + rawDef * 2.2)));
+  const effectiveDef = rawDef * (1 - Math.min(0.75, actor.armorPenPct || 0));
+  let dmg = Math.max(4, rawAtk * powerMult * (100 / (100 + effectiveDef * 2.2)));
   dmg *= typeMult;
 
   let crit = false;
   if (!isSplash && rng() < actor.critChance) {
     crit = true;
-    dmg *= 1.5;
+    dmg *= 1.5 + (actor.critDamageBonus || 0);
   }
 
   dmg *= 0.93 + rng() * 0.14;
+
+  if (target.isBoss || target.isImu) {
+    dmg *= actor.bossDamageMult || 1.0;
+  }
 
   // Pedra do Mar (Kairoseki) causa +30% de dano contra usuarios de Akuma no Mi
   if (actor.seastoneAttack && target.fruitId) {
@@ -646,6 +658,14 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
     battle.log.push(`${target.shortName} retornou do submundo com ${target.hp} HP!`);
   }
 
+  // Roubo de Vida (sinergia 3+ Médicos / builds endgame)
+  if (!isSplash && finalDamage > 0 && actor.hp > 0 && (actor.lifestealPct || 0) > 0) {
+    const stealHeal = Math.max(1, Math.round(finalDamage * actor.lifestealPct));
+    if (actor.hp < actor.maxHp) {
+      actor.hp = Math.min(actor.maxHp, actor.hp + stealHeal);
+    }
+  }
+
   // Aplicacao de status negativo (Imu e imune a stun e sleep)
   let statusApplied = null;
   if (!isSplash && target.hp > 0 && move) {
@@ -664,6 +684,10 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
           statusApplied = statusName;
         }
       }
+    }
+    if (!statusApplied && dmgKind === 'slash' && (actor.bleedExtraChance || 0) > 0 && rng() < actor.bleedExtraChance) {
+      target.statuses.bleed = Math.max(target.statuses.bleed || 0, 3);
+      statusApplied = 'bleed';
     }
     if (move.debuffSpd && target.hp > 0) {
       target.statuses.slow = Math.max(target.statuses.slow || 0, 2);
@@ -1542,9 +1566,13 @@ export function stepBattle(battle, actionOverride = null) {
   for (const dotKey of ['burn', 'bleed', 'poison']) {
     if (actor.statuses[dotKey] > 0 && actor.hp > 0) {
       const pct = dotKey === 'burn' ? 0.08 : dotKey === 'poison' ? 0.08 : 0.07;
-      const dotDmg = actor.isImu
+      const bleedMult = (dotKey === 'bleed' && actor.side === 'enemy')
+        ? Math.max(1, ...(battle.allies || []).map((a) => a.bleedBonusMult || 1))
+        : 1;
+      const baseDotDmg = actor.isImu
         ? Math.min(2500, 500 + (battle.turnCount || 1) * 80)
         : Math.max(2, Math.round(actor.maxHp * pct));
+      const dotDmg = Math.max(2, Math.round(baseDotDmg * bleedMult));
       actor.hp = Math.max(0, actor.hp - dotDmg);
       if (actor.isImu) {
         battle.imuDamageDealt = (battle.imuDamageDealt || 0) + dotDmg;
@@ -2023,20 +2051,32 @@ export function stepBattle(battle, actionOverride = null) {
     }
   } else if (move.target === 'all') {
     targets = aliveFoes;
+    const hitCount = Math.max(1, Number(move?.hits || 1));
     const aoeFactor = targets.length > 1 ? (actor.isImu ? 1.0 : 0.85) : 1.0;
+    const perHitPower = hitCount > 1 ? (powerMult * aoeFactor * 1.03) / hitCount : powerMult * aoeFactor;
     for (const target of targets) {
-      const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
-      hits.push(hit);
+      for (let hIdx = 0; hIdx < hitCount; hIdx++) {
+        if (target.hp <= 0) break;
+        const hit = applyDamageHit(battle, actor, target, move, dmgKind, perHitPower, rng, false);
+        hits.push(hit);
+      }
     }
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
-    battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total)!`);
+    const critCount = hits.filter((h) => h.crit).length;
+    const critNote = critCount > 0 ? ` (${critCount} CRIT!)` : '';
+    battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total${critNote})!`);
   } else if (move.target === 'front') {
     const frontFoes = aliveFoes.filter((u) => u.row === 'front');
     targets = frontFoes.length > 0 ? frontFoes : aliveFoes;
+    const hitCount = Math.max(1, Number(move?.hits || 1));
     const aoeFactor = targets.length > 1 ? 0.88 : 1.0;
+    const perHitPower = hitCount > 1 ? (powerMult * aoeFactor * 1.03) / hitCount : powerMult * aoeFactor;
     for (const target of targets) {
-      const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
-      hits.push(hit);
+      for (let hIdx = 0; hIdx < hitCount; hIdx++) {
+        if (target.hp <= 0) break;
+        const hit = applyDamageHit(battle, actor, target, move, dmgKind, perHitPower, rng, false);
+        hits.push(hit);
+      }
     }
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} na linha de frente (${totalDmg} dano total)!`);
@@ -2053,10 +2093,15 @@ export function stepBattle(battle, actionOverride = null) {
       ? pickAdjacentSecondTarget(pool, aliveFoes, first)
       : (pool.find((u) => u.uid !== first?.uid) || aliveFoes.find((u) => u.uid !== first?.uid) || null);
     targets = [first, second].filter(Boolean);
+    const hitCount = Math.max(1, Number(move?.hits || 1));
     const aoeFactor = targets.length > 1 ? 0.90 : 1.0;
+    const perHitPower = hitCount > 1 ? (powerMult * aoeFactor * 1.03) / hitCount : powerMult * aoeFactor;
     for (const target of targets) {
-      const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
-      hits.push(hit);
+      for (let hIdx = 0; hIdx < hitCount; hIdx++) {
+        if (target.hp <= 0) break;
+        const hit = applyDamageHit(battle, actor, target, move, dmgKind, perHitPower, rng, false);
+        hits.push(hit);
+      }
     }
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} em ${targets.length} alvo(s) (${totalDmg} dano total)!`);
@@ -2072,15 +2117,27 @@ export function stepBattle(battle, actionOverride = null) {
 
     if (primaryTarget) {
       targets = [primaryTarget];
-      const hit = applyDamageHit(battle, actor, primaryTarget, move, dmgKind, powerMult, rng, false);
-      hits.push(hit);
-      const critLabel = hit.crit ? ' CRITICO!' : '';
-      if (!hit.dodged && !hit.logiaImmune) {
-        battle.log.push(`${actor.shortName} usou ${moveName} em ${primaryTarget.shortName}: ${hit.damage} dano.${critLabel}`);
+      const hitCount = Math.max(1, Number(move?.hits || 1));
+      const perHitPower = hitCount > 1 ? (powerMult * 1.04) / hitCount : powerMult;
+      const targetHits = [];
+      for (let hIdx = 0; hIdx < hitCount; hIdx++) {
+        if (primaryTarget.hp <= 0) break;
+        const hit = applyDamageHit(battle, actor, primaryTarget, move, dmgKind, perHitPower, rng, false);
+        hits.push(hit);
+        targetHits.push(hit);
+      }
+      const totalDmg = targetHits.reduce((acc, h) => acc + h.damage, 0);
+      const critCount = targetHits.filter((h) => h.crit).length;
+      if (hitCount > 1) {
+        const critLabel = critCount > 0 ? ` (${critCount} CRIT!)` : '';
+        battle.log.push(`${actor.shortName} usou ${moveName} em ${primaryTarget.shortName}: ${totalDmg} dano em ${targetHits.length} golpes${critLabel}!`);
+      } else if (targetHits[0] && !targetHits[0].dodged && !targetHits[0].logiaImmune) {
+        const critLabel = targetHits[0].crit ? ' CRITICO!' : '';
+        battle.log.push(`${actor.shortName} usou ${moveName} em ${primaryTarget.shortName}: ${totalDmg} dano.${critLabel}`);
       }
 
       // Dano em respingo (Bomu Bomu / Mini Bala Buggy)
-      if (actor.splashPct > 0 && hit.damage > 0) {
+      if (actor.splashPct > 0 && totalDmg > 0) {
         const others = aliveFoes.filter((u) => u.uid !== primaryTarget.uid && u.hp > 0);
         for (const splashTarget of others) {
           const splashPower = Math.max(0.15, powerMult * actor.splashPct);

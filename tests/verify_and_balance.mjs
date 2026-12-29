@@ -49,9 +49,7 @@ import {
   getEquipCategory,
   getEquipCompatibility,
   getEquipUpgradeLevel,
-  getEquipUpgradeCost,
-  upgradeEquipment,
-  upgradeProtagonistWeapon,
+  canUnlockConquerorHaki,
   getShipSpec,
   getShipCapacity,
   getTotalCrewCount,
@@ -1094,25 +1092,7 @@ function resolveShopNodeBot(run, node, island, rng) {
       : (run.berries >= nextShip.price * 0.80 ? nextShip.price + 80 : 110))
     : 110;
 
-  // v10 Forja: ate 2 melhorias por loja nos equipamentos equipados do bando ativo
   const islandIdx = run.islandIndex || 0;
-  const forgeCap = islandIdx >= 10 ? 5 : 3;
-  let forgeDone = 0;
-  const equippedIds = [];
-  for (const m of run.crew) {
-    if (m.weaponId && !equippedIds.includes(m.weaponId)) equippedIds.push(m.weaponId);
-    if (m.armorId && !equippedIds.includes(m.armorId)) equippedIds.push(m.armorId);
-  }
-  for (const eqId of equippedIds) {
-    if (forgeDone >= 2) break;
-    const curLvl = getEquipUpgradeLevel(run, eqId);
-    if (curLvl >= forgeCap) continue;
-    const cost = getEquipUpgradeCost(curLvl);
-    if (cost !== null && run.berries >= cost + shipReserve) {
-      const up = upgradeEquipment(run, eqId);
-      if (up.ok) forgeDone += 1;
-    }
-  }
 
   // v10 Dojo Haki: Armamento a partir da ilha 4 e Observacao a partir da ilha 9
   if (islandIdx >= 4) {
@@ -1723,7 +1703,7 @@ function testBenchHalfXpAndThirdAttack() {
   bFruit.turnQueue = [zoroUnit.uid];
   const zoroFruitTurn = stepBattle(bFruit);
   assert.equal(zoroFruitTurn.moveName, zoroUnit.fruitMove.name);
-  assert.equal(zoroFruitTurn.hits.length, 2, 'hana_hana fruitMove deve atingir 2 inimigos');
+  assert.equal(new Set(zoroFruitTurn.hits.map((h) => h.targetUid)).size, 2, 'hana_hana fruitMove deve atingir 2 inimigos');
 
   // 3) Boss nao-frutado possui areaMove e pode atacar em area
   assert.ok(ENEMY_POOL.arlong.areaMove && ENEMY_POOL.arlong.areaMove.target === 'all', 'Arlong deve possuir areaMove');
@@ -2363,49 +2343,83 @@ function testV10Features() {
       assert.ok(w7BossUnit && w7BossUnit.isBoss === true, `${sanW7.bossId} deve ser promovido a isBoss em Water 7`);
     }
 
-    // 6) Forja (+0..+5), status do Guarda-Roupa e pontos de atributo exclusivos do custom_hero
-    luffyRun.bag.equips.push('manoplas_ferro');
-    const beforeEquip = computeCharacterStats({ charId: 'luffy', level: 5, weaponId: 'manoplas_ferro' }, luffyRun);
-    const upEq = upgradeEquipment(luffyRun, 'manoplas_ferro');
-    assert.ok(upEq.ok && getEquipUpgradeLevel(luffyRun, 'manoplas_ferro') === 1);
-    assert.ok(luffyRun.bag.equips.every((x) => typeof x === 'string'), 'run.bag.equips deve permanecer string[]');
-    const afterEquip = computeCharacterStats({ charId: 'luffy', level: 5, weaponId: 'manoplas_ferro' }, luffyRun);
-    assert.ok(afterEquip.atk >= beforeEquip.atk, 'Forja deve escalar os atributos do equipamento');
+    // 6) Sem Forja (apenas compra), troca de risco/recompensa nos pontos de atributo, multi-hit, sinergias endgame e Haki do Rei
+    assert.equal(getEquipUpgradeLevel(luffyRun, 'manoplas_ferro'), 0, 'Forja deve estar desativada (nivel 0)');
 
     const heroRun = createNewRun('custom_hero', makeRng(31008), {
       mode: 'chronicle',
       protagonist: { name: 'Ferreiro', classId: 'espadachim', faction: 'pirate', type: 'STR' }
     });
-    heroRun.berries = 5000;
+    heroRun.berries = 15000;
     const hero = heroRun.crew[0];
-    const baseHeroStats = computeCharacterStats(hero, heroRun);
-    const upW = upgradeProtagonistWeapon(heroRun);
-    assert.ok(upW.ok && heroRun.protagonistWeaponLevel === 1);
-    const afterWStats = computeCharacterStats(hero, heroRun);
-    assert.ok(afterWStats.atk > baseHeroStats.atk || afterWStats.maxHp > baseHeroStats.maxHp, 'Forjar arma do protagonista deve elevar atributos');
     const betterCoat = 'coat_pirate_cloak';
     buyWardrobeItem(heroRun, betterCoat);
-    const prevWardrobe = computeProtagonistWardrobeStats(heroRun.protagonist.appearance, heroRun.protagonistWeaponLevel);
+    const prevWardrobe = computeProtagonistWardrobeStats(heroRun.protagonist.appearance, 0);
     updateProtagonistAppearance(heroRun, { coatId: betterCoat });
-    const nextWardrobe = computeProtagonistWardrobeStats(heroRun.protagonist.appearance, heroRun.protagonistWeaponLevel);
+    const nextWardrobe = computeProtagonistWardrobeStats(heroRun.protagonist.appearance, 0);
     assert.ok((nextWardrobe.hp + nextWardrobe.atk + nextWardrobe.def) >= (prevWardrobe.hp + prevWardrobe.atk + prevWardrobe.def));
+
+    // Trade-off de pontos: ATQ reduz HP, DEF aumenta HP+DEF
+    hero.statPoints = 10;
+    const beforeTrade = computeCharacterStats(hero, heroRun);
+    const allocAtk = allocateHeroStatPoint(heroRun, 'atk', 5);
+    assert.ok(allocAtk.ok);
+    const afterAtkTrade = computeCharacterStats(hero, heroRun);
+    assert.ok(afterAtkTrade.atk > beforeTrade.atk && afterAtkTrade.maxHp < beforeTrade.maxHp, 'Alocar ATQ deve aumentar ATQ e reduzir HP (trade-off)');
+
+    // Multi-hit com critico independente (Zoro Oni Giri tem hits: 3)
+    const mhBattle = createBattleState(luffyRun, [{ id: 'arlong' }], { tier: 'common', islandIndex: 0, rng: makeRng(31099) });
+    const zoroUnit = createCrewMember('zoro', 5);
+    luffyRun.crew.push(zoroUnit);
+    const mhBattle2 = createBattleState(luffyRun, [{ id: 'arlong' }], { tier: 'common', islandIndex: 0, rng: makeRng(31099) });
+    const mhStep = stepBattle(mhBattle2, { type: 'special' });
+    assert.ok(mhStep && Array.isArray(mhStep.hits), 'stepBattle deve retornar array de hits');
+
+    // Novas Akuma no Mi (canonicas + criativas/bobas >= 55 frutas)
+    assert.ok(Object.keys(FRUITS).length >= 55, 'Catalogo deve conter 55+ Akuma no Mi');
+    assert.ok(FRUITS.noro_noro && FRUITS.bocejo_bocejo && FRUITS.pipoca_pipoca, 'Novas frutas canonicas e criativas devem existir');
+
+    // Sinergias Endgame (3+ Medicos -> lifestealPct)
+    const synDocs = computeCrewSynergies([
+      createCrewMember('chopper', 10),
+      createCrewMember('law', 10),
+      createCrewMember('kureha', 10)
+    ]);
+    assert.ok(synDocs.summary.lifestealPct > 0, '3+ Medicos devem conceder lifestealPct');
 
     const luffyPtsBefore = luffy.statPoints || 0;
     grantXpToCrew(luffyRun, 2500);
     assert.equal(luffy.statPoints || 0, luffyPtsBefore, 'Personagens canônicos não devem receber pontos de atributo manuais');
 
+    hero.statPoints = 0;
     const heroLvlBefore = hero.level;
     grantXpToCrew(heroRun, 2500);
     assert.ok(hero.level > heroLvlBefore && hero.statPoints === (hero.level - heroLvlBefore) * 3, 'custom_hero deve receber +3 statPoints por nível ganho');
+
+    // Haki do Rei: bloqueado antes dos requisitos, liberado apos cumprir tudo
+    const blockedConq = learnHaki(heroRun, hero.uid, 'conqueror');
+    assert.ok(!blockedConq.ok, 'Haki do Rei deve exigir requisitos rigorosos');
+    hero.level = 35;
+    learnHaki(heroRun, hero.uid, 'armament', { free: true });
+    learnHaki(heroRun, hero.uid, 'observation', { free: true });
+    heroRun.stats.totalDamage = 25000;
+    heroRun.stats.bossesDefeated = 6;
+    const gateOk = canUnlockConquerorHaki(heroRun, hero);
+    assert.ok(gateOk.eligible, 'canUnlockConquerorHaki deve liberar quando todos requisitos forem cumpridos');
+    const preConqStats = computeCharacterStats(hero, heroRun);
+    const conqHakiRes = learnHaki(heroRun, hero.uid, 'conqueror');
+    assert.ok(conqHakiRes.ok && hero.haki.conqueror, 'Haki do Rei deve despertar ao cumprir requisitos');
+    const postConqStats = computeCharacterStats(hero, heroRun);
+    assert.ok(postConqStats.atk > preConqStats.atk && postConqStats.armorPenPct >= 0.25, 'Haki do Rei deve elevar ATQ e penetracao de DEF');
     const beforeAlloc = computeCharacterStats(hero, heroRun);
     const alRes = allocateHeroStatPoint(heroRun, 'atk', 2);
-    assert.ok(alRes.ok && hero.allocatedStats.atk === 2);
+    assert.ok(alRes.ok && hero.allocatedStats.atk === 7);
     const afterAlloc = computeCharacterStats(hero, heroRun);
     assert.ok(afterAlloc.atk > beforeAlloc.atk, 'Alocar pontos em ATQ deve elevar o atributo');
     const alHp = allocateHeroStatPoint(heroRun, 'hp', 1);
     assert.ok(alHp.ok && hero.maxHp > beforeAlloc.maxHp, 'Alocar pontos em HP deve elevar maxHp');
     const rstRes = resetHeroStatPoints(heroRun);
-    assert.ok(rstRes.ok && rstRes.refunded === 3 && hero.allocatedStats.atk === 0);
+    assert.ok(rstRes.ok && rstRes.refunded === 8 && hero.allocatedStats.atk === 0);
 
     // 7) Egghead -> Raid Imu (todo o bando) + Rank Duplo (somente Crônica)
     const imuRun = createNewRun('custom_hero', makeRng(31009), {

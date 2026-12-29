@@ -9,8 +9,8 @@ import {
   getTypeMultiplier,
   getHeroAvailableActions,
   previewActionTargets
-} from '../sim/battle_engine.js?v=10';
-import { playAttackVfx } from './battle_vfx.js?v=10';
+} from '../sim/battle_engine.js?v=11';
+import { playAttackVfx, spawnZoanTransformPoof } from './battle_vfx.js?v=11';
 import {
   playClick,
   playHit,
@@ -645,18 +645,18 @@ export function renderBattleView(container, run, node, battle, actions) {
     };
   }
 
-  function spawnFloatingText(uid, text, kind = 'damage', offsetY = 0) {
+  function spawnFloatingText(uid, text, kind = 'damage', offsetY = 0, offsetX = 0) {
     const center = getUnitVisualCenter(uid);
     if (!center || !vfxLayer) return;
     const nodeEl = document.createElement('div');
     nodeEl.className = `vfx-float vfx-float-${kind}`;
     nodeEl.textContent = text;
-    nodeEl.style.left = `${center.x}px`;
+    nodeEl.style.left = `${center.x + offsetX}px`;
     nodeEl.style.top = `${center.y + offsetY}px`;
     vfxLayer.appendChild(nodeEl);
     setTimeout(() => {
       nodeEl.remove();
-    }, 950);
+    }, 1050);
   }
 
   function spawnImpactBurst(uid, dmgKind) {
@@ -811,13 +811,11 @@ export function renderBattleView(container, run, node, battle, actions) {
     actorRef.cardEl.classList.remove('is-attacking');
     void actorRef.cardEl.offsetWidth;
     actorRef.cardEl.classList.add('is-attacking');
-    const dur = Math.max(190, Math.min(340, SPEED_DELAYS[speed] * 0.44));
-    setTimeout(() => actorRef.cardEl.classList.remove('is-attacking'), dur + 40);
+    const dur = Math.max(240, Math.min(440, SPEED_DELAYS[speed] * 0.52));
+    setTimeout(() => actorRef.cardEl.classList.remove('is-attacking'), dur + 50);
 
-    const isMelee = dmgKind === 'impact' || dmgKind === 'slash';
+    const isMelee = (dmgKind === 'impact' || dmgKind === 'slash') && actor.row !== 'back';
     if (
-      isMelee &&
-      actor.row !== 'back' &&
       firstHit?.targetUid &&
       firstHit.targetUid !== actor.uid &&
       typeof actorRef.bodyEl.animate === 'function'
@@ -825,29 +823,34 @@ export function renderBattleView(container, run, node, battle, actions) {
       const from = getUnitVisualCenter(actor.uid);
       const to = getUnitVisualCenter(firstHit.targetUid);
       if (from && to) {
-        const dx = (to.x - from.x) * 0.62;
-        const dy = (to.y - from.y) * 0.62;
+        const lungeRatio = isMelee ? 0.78 : 0.16;
+        const dx = (to.x - from.x) * lungeRatio;
+        const dy = (to.y - from.y) * lungeRatio;
         const prevZ = actorRef.cardEl.style.zIndex;
-        actorRef.cardEl.classList.add('is-dashing');
-        actorRef.cardEl.style.zIndex = '180';
+        if (isMelee) {
+          actorRef.cardEl.classList.add('is-dashing');
+          actorRef.cardEl.style.zIndex = '180';
+        }
         const dashAnim = actorRef.bodyEl.animate(
           [
             { transform: 'translate(0, 0) scale(1)' },
-            { transform: `translate(${dx}px, ${dy}px) scale(${isSpecial ? 1.12 : 1.06})`, offset: 0.45 },
+            { transform: `translate(${dx}px, ${dy}px) scale(${isSpecial ? 1.14 : 1.07})`, offset: isMelee ? 0.44 : 0.35 },
             { transform: 'translate(0, 0) scale(1)' }
           ],
-          { duration: dur, easing: 'ease-in-out' }
+          { duration: isMelee ? dur : Math.round(dur * 0.8), easing: 'ease-in-out' }
         );
         dashAnim.onfinish = () => {
-          actorRef.cardEl.classList.remove('is-dashing');
-          actorRef.cardEl.style.zIndex = prevZ;
+          if (isMelee) {
+            actorRef.cardEl.classList.remove('is-dashing');
+            actorRef.cardEl.style.zIndex = prevZ;
+          }
         };
         return;
       }
     }
 
     if (typeof actorRef.bodyEl.animate === 'function') {
-      const lungeX = actor.side === 'ally' ? 20 : -20;
+      const lungeX = actor.side === 'ally' ? 24 : -24;
       actorRef.bodyEl.animate(
         [
           { transform: 'translateX(0) scale(1)' },
@@ -860,68 +863,67 @@ export function renderBattleView(container, run, node, battle, actions) {
   }
 
   function triggerHitEffects(actorUid, hit, dmgKind, actorType, actorRole = '', options = {}) {
-    const { isSpecialMove = false } = options;
+    const { isSpecialMove = false, isMultiHit = false, hitIndex = 0 } = options;
     const targetRef = cardRefs.get(hit.targetUid);
-
-    if (actorUid && hit.targetUid && actorUid !== hit.targetUid && dmgKind !== 'electric' && dmgKind !== 'slash' && dmgKind !== 'impact' && dmgKind !== 'ice' && dmgKind !== 'dark' && dmgKind !== 'fire' && dmgKind !== 'explosive' && dmgKind !== 'pierce') {
-      spawnProjectile(actorUid, hit.targetUid, dmgKind, actorType, actorRole);
-    }
+    const fanX = isMultiHit ? ((hitIndex % 3) - 1) * 20 : 0;
+    const fanY = isMultiHit ? -(hitIndex % 4) * 16 : 0;
 
     if (hit.dodged) {
       if (targetRef) {
         targetRef.cardEl.classList.remove('is-dodging');
         void targetRef.cardEl.offsetWidth;
         targetRef.cardEl.classList.add('is-dodging');
-        setTimeout(() => targetRef.cardEl.classList.remove('is-dodging'), 300);
+        setTimeout(() => targetRef.cardEl.classList.remove('is-dodging'), 320);
       }
     } else if (!hit.healAmount && !(hit.damage === 0 && hit.tags && hit.tags.length > 0 && !hit.logiaImmune)) {
       if (targetRef) {
         targetRef.cardEl.classList.remove('is-hit');
         void targetRef.cardEl.offsetWidth;
         targetRef.cardEl.classList.add('is-hit');
-        setTimeout(() => targetRef.cardEl.classList.remove('is-hit'), 260);
+        setTimeout(() => targetRef.cardEl.classList.remove('is-hit'), 280);
       }
     }
 
-    const delayShow = (dmgKind === 'electric' || actorUid === hit.targetUid) ? 20 : 110;
+    const isRangedKind = ['fire', 'ice', 'dark', 'pierce', 'explosive'].includes(dmgKind);
+    const delayShow = (dmgKind === 'electric' || actorUid === hit.targetUid) ? 25 : (isRangedKind ? 155 : 115);
     setTimeout(() => {
       if (destroyed) return;
       if (hit.healAmount > 0) {
         spawnImpactBurst(hit.targetUid, 'heal');
-        spawnFloatingText(hit.targetUid, `+${hit.healAmount} HP`, 'heal', -12);
+        spawnFloatingText(hit.targetUid, `+${hit.healAmount} HP`, 'heal', -12 + fanY, fanX);
         return;
       }
       if (hit.damage === 0 && hit.tags && hit.tags.length > 0 && !hit.dodged && !hit.logiaImmune) {
         spawnImpactBurst(hit.targetUid, 'heal');
-        spawnFloatingText(hit.targetUid, hit.tags[0], 'super', -12);
+        spawnFloatingText(hit.targetUid, hit.tags[0], 'super', -12 + fanY, fanX);
         return;
       }
       if (hit.logiaImmune) {
-        spawnFloatingText(hit.targetUid, 'INTANGÍVEL LOGIA!', 'tag', -10);
+        spawnFloatingText(hit.targetUid, 'INTANGÍVEL LOGIA!', 'tag', -10 + fanY, fanX);
         return;
       }
       if (hit.dodged) {
-        spawnFloatingText(hit.targetUid, 'ESQUIVA!', 'tag', -10);
+        spawnFloatingText(hit.targetUid, 'ESQUIVA!', 'tag', -10 + fanY, fanX);
         return;
       }
 
       spawnImpactBurst(hit.targetUid, dmgKind);
 
       if ((hit.crit || isSpecialMove) && hit.damage > 0) {
-        triggerScreenShake(isSpecialMove ? 260 : 180);
+        triggerScreenShake(isSpecialMove ? 280 : 190);
       }
 
       const dmgText = hit.crit ? `-${hit.damage} CRIT!` : `-${hit.damage}`;
-      spawnFloatingText(hit.targetUid, dmgText, hit.crit ? 'crit' : 'damage', -8);
+      spawnFloatingText(hit.targetUid, dmgText, hit.crit ? 'crit' : 'damage', -8 + fanY, fanX);
 
       if (hit.tags && hit.tags.length > 0) {
-        spawnFloatingText(hit.targetUid, hit.tags[0], 'tag', -28);
+        spawnFloatingText(hit.targetUid, hit.tags[0], 'tag', -28 + fanY, fanX);
       } else if (actorType) {
         const targetUnit = [...battle.allies, ...battle.enemies].find((u) => u.uid === hit.targetUid);
         if (targetUnit) {
           const mult = getTypeMultiplier(actorType, targetUnit.type);
           if (mult > 1.05) {
-            spawnFloatingText(hit.targetUid, 'SUPER EFETIVO!', 'super', -28);
+            spawnFloatingText(hit.targetUid, 'SUPER EFETIVO!', 'super', -28 + fanY, fanX);
           }
         }
       }
@@ -1290,16 +1292,25 @@ export function renderBattleView(container, run, node, battle, actions) {
     const ref = cardRefs.get(actor.uid);
     if (!ref?.spriteEl || !ref.transformSpriteUrl) return;
     if (ref.transformTimer) clearTimeout(ref.transformTimer);
+    const aura = fruit.transformAuraColor || '#facc15';
+    const center = getUnitVisualCenter(actor.uid);
+    if (center && vfxLayer) {
+      spawnZoanTransformPoof(vfxLayer, center, aura, false);
+    }
     ref.spriteEl.src = ref.transformSpriteUrl;
     ref.cardEl.classList.add('is-transformed');
     ref.cardEl.style.setProperty('--transform-scale', String(fruit.transformScale || 1.22));
-    ref.cardEl.style.setProperty('--transform-aura', fruit.transformAuraColor || '#facc15');
+    ref.cardEl.style.setProperty('--transform-aura', aura);
     ref.transformTimer = setTimeout(() => {
       if (destroyed || !ref.spriteEl) return;
+      const revertCenter = getUnitVisualCenter(actor.uid);
+      if (revertCenter && vfxLayer) {
+        spawnZoanTransformPoof(vfxLayer, revertCenter, aura, true);
+      }
       ref.spriteEl.src = ref.baseSpriteUrl || ref.spriteEl.src;
       ref.cardEl.classList.remove('is-transformed');
       ref.transformTimer = null;
-    }, Math.max(520, holdMs));
+    }, Math.max(680, holdMs));
   }
 
   function showBattleOutcome() {
@@ -1580,7 +1591,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       hits.forEach((hit, hitIdx) => {
         const hitDelay = hitIdx * hitStepMs;
         if (hitDelay === 0) {
-          triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit });
+          triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit, hitIndex: hitIdx });
         } else {
           setTimeout(() => {
             if (destroyed) return;
@@ -1591,7 +1602,7 @@ export function renderBattleView(container, run, node, battle, actions) {
                 playHit(step.dmgKind);
               }
             }
-            triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit });
+            triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit, hitIndex: hitIdx });
           }, hitDelay);
         }
       });

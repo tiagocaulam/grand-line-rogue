@@ -43,22 +43,66 @@ export function spawnSpecialBanner(vfxLayer, actor, moveName, accentColor = '#fa
   );
 }
 
+export function spawnZoanTransformPoof(vfxLayer, center, auraColor = '#facc15', isRevert = false) {
+  if (!vfxLayer || !center) return;
+  const puffs = Array.from({ length: 8 }, (_, idx) => {
+    const ang = (idx / 8) * 360 + Math.round(Math.random() * 18);
+    const dist = isRevert ? 26 + (idx % 2) * 12 : 34 + (idx % 3) * 14;
+    const size = isRevert ? 22 : 28;
+    return `<span class="vfx-zoan-puff" style="--ang:${ang}deg;--dist:${dist}px;--psize:${size}px"></span>`;
+  }).join('');
+  spawnTempEl(
+    vfxLayer,
+    `vfx-zoan-poof ${isRevert ? 'is-revert' : ''}`,
+    `<span class="vfx-zoan-flash" style="--aura:${esc(auraColor)}"></span>${puffs}`,
+    `left:${center.x}px;top:${center.y}px;--aura:${esc(auraColor)};`,
+    640
+  );
+}
+
+export function spawnTravelingProjectile(vfxLayer, from, to, dmgKind = 'pierce', color = '#facc15', isHeavy = false, travelMs = 230) {
+  if (!vfxLayer || !from || !to) return;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const deg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const proj = document.createElement('div');
+  proj.className = `vfx-travel-proj is-${esc(dmgKind || 'pierce')} ${isHeavy ? 'is-heavy' : ''}`;
+  proj.style.cssText = `left:${from.x}px;top:${from.y}px;--proj-color:${esc(color)};`;
+  proj.innerHTML = `
+    <span class="vfx-travel-tail" style="transform:rotate(${deg}deg)"></span>
+    <span class="vfx-travel-core"></span>
+  `;
+  vfxLayer.appendChild(proj);
+  if (typeof proj.animate === 'function') {
+    const anim = proj.animate(
+      [
+        { transform: 'translate(-50%, -50%) scale(0.75)', opacity: 0.95 },
+        { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(${isHeavy ? 1.35 : 1.1})`, opacity: 1 }
+      ],
+      { duration: travelMs, easing: 'cubic-bezier(0.22, 0.8, 0.36, 1)', fill: 'forwards' }
+    );
+    anim.onfinish = () => proj.remove();
+  } else {
+    setTimeout(() => proj.remove(), travelMs);
+  }
+}
+
 export function spawnSlashEffect(vfxLayer, center, isHeavy = false, color = '#48e5ff') {
   if (!vfxLayer || !center) return;
   const angles = isHeavy ? [-42, 42] : [-38 + Math.round((Math.random() - 0.5) * 16)];
   angles.forEach((deg, idx) => {
-    const size = isHeavy ? 128 : 104;
+    const size = isHeavy ? 142 : 114;
     spawnTempEl(
       vfxLayer,
       `vfx-slash-arc ${isHeavy ? 'is-heavy' : ''}`,
       `
         <svg viewBox="0 0 96 96" width="${size}" height="${size}" aria-hidden="true">
-          <path d="M10,84 Q42,36 86,10 Q56,48 16,88 Z" fill="${esc(color)}" opacity="0.92" />
+          <path d="M10,84 Q42,36 86,10 Q56,48 16,88 Z" fill="${esc(color)}" opacity="0.94" />
           <path d="M18,78 Q45,42 78,16 Q54,48 22,82 Z" fill="#ffffff" />
         </svg>
       `,
-      `left:${center.x}px;top:${center.y}px;--slash-rot:${deg}deg;animation-delay:${idx * 65}ms;`,
-      isHeavy ? 410 : 300
+      `left:${center.x}px;top:${center.y}px;--slash-rot:${deg}deg;animation-delay:${idx * 75}ms;`,
+      isHeavy ? 560 : 420
     );
   });
 }
@@ -80,7 +124,7 @@ export function spawnPunchEffect(vfxLayer, center, isHeavy = false, color = '#ff
       <span class="vfx-speed-line" style="--ang:315deg"></span>
     `,
     `left:${center.x}px;top:${center.y}px;`,
-    isHeavy ? 380 : 280
+    isHeavy ? 520 : 390
   );
 }
 
@@ -360,6 +404,43 @@ export function playAttackVfx(ctx, payload) {
   const isQuake = moveFruitId === 'gura_gura' || actor.fruitId === 'gura_gura' || /gura|terremoto|quake|tsunami/.test(lowerName);
   const isLaser = moveFruitId === 'pika_pika' || actor.fruitId === 'pika_pika' || /yasakani|beam|laser|pika|radical/.test(lowerName);
 
+  const isRangedActor = actor.row === 'back' || ['fire', 'ice', 'dark', 'pierce', 'explosive'].includes(dmgKind);
+  const travelMs = isSpecialMove ? 250 : 210;
+
+  // Para múltiplos golpes no mesmo alvo, limita a 4 rajadas visuais escalonadas
+  const targetHitCounts = new Map();
+  const hitCenters = [];
+  for (const h of hits) {
+    if (h.healAmount || h.dodged || h.logiaImmune) continue;
+    const c = getUnitVisualCenter(h.targetUid);
+    if (!c) continue;
+    const prevCount = targetHitCounts.get(h.targetUid) || 0;
+    if (prevCount >= 4) continue;
+    targetHitCounts.set(h.targetUid, prevCount + 1);
+    hitCenters.push({ center: c, idxOnTarget: prevCount });
+  }
+
+  const spawnBurst = (c, delayMs) => {
+    setTimeout(() => {
+      if (!vfxLayer.isConnected) return;
+      if (isQuake) {
+        spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, true);
+      } else if (dmgKind === 'electric') {
+        spawnSkyLightningEffect(vfxLayer, c, isSpecialMove || isFruitSpecial);
+      } else if (dmgKind === 'slash') {
+        spawnSlashEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, '#48e5ff');
+      } else if (dmgKind === 'fire' || dmgKind === 'explosive') {
+        spawnFireEruptionEffect(vfxLayer, c, isSpecialMove || isFruitSpecial);
+      } else if (dmgKind === 'ice') {
+        spawnIceSpikesEffect(vfxLayer, c, isSpecialMove || isFruitSpecial);
+      } else if (dmgKind === 'dark') {
+        spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, false);
+      } else {
+        spawnPunchEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, accent);
+      }
+    }, delayMs);
+  };
+
   if (isGatling && from) {
     const primary = validTargets[0];
     spawnGatlingBarrage(vfxLayer, from, primary, {
@@ -367,66 +448,50 @@ export function playAttackVfx(ctx, payload) {
       isFire: dmgKind === 'fire' || lowerName.includes('red hawk') || lowerName.includes('rocc'),
       gear: moveFruitId === 'gomu_gomu' || actor.fruitId === 'gomu_gomu'
     });
-    if (triggerScreenShake && (isSpecialMove || isFruitSpecial)) triggerScreenShake(320);
-    return;
-  }
-
-  if (isQuake) {
-    validTargets.forEach((c) => spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, true));
-    if (triggerScreenShake) triggerScreenShake(isSpecialMove ? 380 : 240);
+    if (triggerScreenShake && (isSpecialMove || isFruitSpecial)) triggerScreenShake(340);
     return;
   }
 
   if (isLaser && from) {
-    validTargets.forEach((c) => spawnLaserBeam(vfxLayer, from, c, '#fef08a', isSpecialMove || isFruitSpecial));
-    if (triggerScreenShake && isSpecialMove) triggerScreenShake(240);
-    return;
-  }
-
-  if (dmgKind === 'electric') {
-    validTargets.forEach((c, idx) => {
-      setTimeout(() => spawnSkyLightningEffect(vfxLayer, c, isSpecialMove || isFruitSpecial), idx * 55);
+    hitCenters.forEach(({ center, idxOnTarget }, idx) => {
+      const delay = idxOnTarget * 85 + idx * 35;
+      setTimeout(() => {
+        if (vfxLayer.isConnected) {
+          spawnLaserBeam(vfxLayer, from, center, '#fef08a', isSpecialMove || isFruitSpecial);
+        }
+      }, delay);
     });
-    if (triggerScreenShake && (isSpecialMove || isFruitSpecial)) triggerScreenShake(280);
-    return;
-  }
-
-  if (dmgKind === 'slash') {
-    validTargets.forEach((c, idx) => {
-      setTimeout(() => spawnSlashEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, '#48e5ff'), idx * 50);
-    });
-    return;
-  }
-
-  if (dmgKind === 'fire' || dmgKind === 'explosive') {
-    validTargets.forEach((c, idx) => {
-      setTimeout(() => spawnFireEruptionEffect(vfxLayer, c, isSpecialMove || isFruitSpecial), idx * 50);
-    });
-    if (triggerScreenShake && (isSpecialMove || isFruitSpecial)) triggerScreenShake(260);
-    return;
-  }
-
-  if (dmgKind === 'ice') {
-    validTargets.forEach((c, idx) => {
-      setTimeout(() => spawnIceSpikesEffect(vfxLayer, c, isSpecialMove || isFruitSpecial), idx * 55);
-    });
-    return;
-  }
-
-  if (dmgKind === 'dark') {
-    validTargets.forEach((c, idx) => {
-      setTimeout(() => spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, false), idx * 50);
-    });
+    if (triggerScreenShake && isSpecialMove) triggerScreenShake(280);
     return;
   }
 
   if (dmgKind === 'pierce' && from) {
-    validTargets.forEach((c) => spawnLaserBeam(vfxLayer, from, c, '#ffd166', isSpecialMove || isFruitSpecial));
+    hitCenters.forEach(({ center, idxOnTarget }, idx) => {
+      const delay = idxOnTarget * 85 + idx * 35;
+      setTimeout(() => {
+        if (vfxLayer.isConnected) {
+          spawnLaserBeam(vfxLayer, from, center, '#ffd166', isSpecialMove || isFruitSpecial);
+        }
+      }, delay);
+    });
     return;
   }
 
-  // Default impact
-  validTargets.forEach((c, idx) => {
-    setTimeout(() => spawnPunchEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, accent), idx * 45);
+  hitCenters.forEach(({ center, idxOnTarget }, idx) => {
+    const stagger = idxOnTarget * 95 + idx * 42;
+    if (from && isRangedActor && dmgKind !== 'electric' && !isQuake) {
+      setTimeout(() => {
+        if (vfxLayer.isConnected) {
+          spawnTravelingProjectile(vfxLayer, from, center, dmgKind, accent, isSpecialMove || isFruitSpecial, travelMs);
+        }
+      }, stagger);
+      spawnBurst(center, stagger + Math.round(travelMs * 0.72));
+    } else {
+      spawnBurst(center, stagger);
+    }
   });
+
+  if (triggerScreenShake && (isSpecialMove || isFruitSpecial || isQuake)) {
+    triggerScreenShake(isQuake ? 400 : 300);
+  }
 }

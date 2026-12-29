@@ -9,15 +9,10 @@ import {
   upgradeMemberMove,
   learnHaki,
   getHakiCost,
+  canUnlockConquerorHaki,
   getNextMoveUpgrade,
   getMemberUpgradeableSkills,
   getMemberActiveSpecial,
-  getEquipUpgradeLevel,
-  getEquipUpgradeCost,
-  getScaledEquipmentStats,
-  upgradeEquipment,
-  upgradeProtagonistWeapon,
-  MAX_EQUIP_UPGRADE_LEVEL,
   getOwnedFruitIds,
   addFruitToBagUnique,
   getSellPrice,
@@ -216,10 +211,16 @@ export function renderShopView(container, run, node, state, actions) {
     const member = allMembers.find((m) => m.uid === selectedUid);
     const tpl = CREW_POOL[member.charId];
     const skills = getMemberUpgradeableSkills(member);
-    const armCost = getHakiCost('armament') || 420;
-    const obsCost = getHakiCost('observation') || 420;
+    const armCost = getHakiCost('armament') || 650;
+    const obsCost = getHakiCost('observation') || 650;
+    const conqCost = getHakiCost('conqueror') || 2500;
     const hasArm = Boolean(member.haki?.armament);
     const hasObs = Boolean(member.haki?.observation);
+    const hasConq = Boolean(member.haki?.conqueror);
+    const conqGate = canUnlockConquerorHaki(run, member);
+    const conqChecksHtml = conqGate.checks
+      .map((c) => `<div style="font-size:0.72rem;color:${c.met ? '#4ade80' : '#fca5a5'}">${c.met ? '✓' : '✗'} ${esc(c.label)}</div>`)
+      .join('');
 
     const pickerHtml = allMembers.map((m) => {
       const mt = CREW_POOL[m.charId];
@@ -294,94 +295,18 @@ export function renderShopView(container, run, node, state, actions) {
               ${hasObs ? 'Já Dominado ✓' : `Despertar (${formatBerries(obsCost)})`}
             </button>
           </article>
-        </div>
-      </div>
-    `;
-  }
-
-  function renderForgeTab() {
-    const isChronicleLocal = run.mode === 'chronicle' && Boolean(run.protagonist);
-    const ownedMap = new Map();
-    for (const eqId of run.bag?.equips || []) {
-      if (EQUIPMENTS[eqId] && !ownedMap.has(eqId)) {
-        ownedMap.set(eqId, { id: eqId, holders: [] });
-      }
-    }
-    for (const m of [...(run.crew || []), ...(run.bench || [])]) {
-      const mName = CREW_POOL[m.charId]?.shortName || m.charId;
-      for (const eqId of [m.weaponId, m.armorId]) {
-        if (eqId && EQUIPMENTS[eqId]) {
-          if (!ownedMap.has(eqId)) ownedMap.set(eqId, { id: eqId, holders: [] });
-          ownedMap.get(eqId).holders.push(mName);
-        }
-      }
-    }
-
-    let heroWeaponCardHtml = '';
-    if (isChronicleLocal) {
-      const wLvl = Math.max(0, Math.min(MAX_EQUIP_UPGRADE_LEVEL, Math.floor(run.protagonistWeaponLevel || 0)));
-      const cost = getEquipUpgradeCost(wLvl);
-      const canAfford = cost !== null && (run.berries || 0) >= cost;
-      const curStats = computeProtagonistWardrobeStats(run.protagonist.appearance, wLvl);
-      const nextStats = cost !== null ? computeProtagonistWardrobeStats(run.protagonist.appearance, wLvl + 1) : curStats;
-      heroWeaponCardHtml = `
-        <article class="forge-card pixel-panel is-hero-weapon">
-          <div class="forge-card-top">
-            <span class="forge-tag">★ ARMA DO PROTAGONISTA</span>
-            <span class="forge-lvl-pill">+${wLvl}/${MAX_EQUIP_UPGRADE_LEVEL}</span>
-          </div>
-          <h3>${esc(run.protagonist.name)} — Trajes & Arma</h3>
-          <p class="forge-stats-line">Atual: <strong>${esc(formatGearStatsSummary(curStats) || 'Base')}</strong></p>
-          ${cost !== null
-            ? `<p class="forge-next-line">Próx (+${wLvl + 1}): <strong>${esc(formatGearStatsSummary(nextStats))}</strong></p>`
-            : `<p class="forge-next-line is-max">Aprimoramento Máximo (+5)!</p>`}
-          <button type="button" class="btn btn-xs btn-gold btn-block" data-forge-hero-weapon="1" ${cost === null || !canAfford ? 'disabled' : ''}>
-            ${cost === null ? 'Máximo (+5)' : !canAfford ? `Precisa ${formatBerries(cost)}` : `Forjar Arma (${formatBerries(cost)})`}
-          </button>
-        </article>
-      `;
-    }
-
-    const equipCardsHtml = Array.from(ownedMap.values()).map(({ id, holders }) => {
-      const eq = EQUIPMENTS[id];
-      const lvl = getEquipUpgradeLevel(run, id);
-      const cost = getEquipUpgradeCost(lvl);
-      const canAfford = cost !== null && (run.berries || 0) >= cost;
-      const curStats = getScaledEquipmentStats(eq, lvl);
-      const nextStats = cost !== null ? getScaledEquipmentStats(eq, lvl + 1) : curStats;
-      return `
-        <article class="forge-card pixel-panel">
-          <div class="forge-card-top">
-            <div class="forge-item-title">
-              ${itemIconHtml('equipment', id, 28)}
-              <div>
-                <strong>${esc(eq.name)} ${lvl > 0 ? `<span class="equip-plus-tag">+${lvl}</span>` : ''}</strong>
-                <small>${holders.length ? `Em uso: ${esc(holders.join(', '))}` : 'Na bolsa'}</small>
-              </div>
+          <article class="dojo-skill-card pixel-panel is-conqueror" style="grid-column: 1 / -1; border-color: ${hasConq ? '#f43f5e' : '#a855f7'};">
+            <div class="dojo-skill-head">
+              <span class="dojo-skill-badge" style="background:#7e22ce;color:#fff;">👑 HAKI DO REI</span>
+              <span class="dojo-skill-lvl">${hasConq ? 'DESPERTADO' : conqGate.eligible ? 'PRONTO!' : 'BLOQUEADO'}</span>
             </div>
-            <span class="forge-lvl-pill">+${lvl}/${MAX_EQUIP_UPGRADE_LEVEL}</span>
-          </div>
-          <p class="forge-stats-line">Atual: <strong>${esc(formatEquipStatsLine(curStats))}</strong></p>
-          ${cost !== null
-            ? `<p class="forge-next-line">Próx (+${lvl + 1}): <strong>${esc(formatEquipStatsLine(nextStats))}</strong></p>`
-            : `<p class="forge-next-line is-max">Forja Máxima (+5)!</p>`}
-          <button type="button" class="btn btn-xs btn-gold btn-block" data-forge-equip="${esc(id)}" ${cost === null || !canAfford ? 'disabled' : ''}>
-            ${cost === null ? 'Máximo (+5)' : !canAfford ? `Precisa ${formatBerries(cost)}` : `Forjar +${lvl + 1} (${formatBerries(cost)})`}
-          </button>
-        </article>
-      `;
-    }).join('');
-
-    if (!heroWeaponCardHtml && !equipCardsHtml) {
-      return `<div class="pixel-panel muted-box">Você ainda não possui equipamentos para forjar. Compre no Arsenal ou vença chefes!</div>`;
-    }
-
-    return `
-      <div class="forge-layout">
-        <p class="muted-note">Cada nível de forja fortalece em <strong>+16%</strong> todos os atributos do equipamento (até +5).</p>
-        <div class="forge-grid">
-          ${heroWeaponCardHtml}
-          ${equipCardsHtml}
+            <div class="dojo-skill-name">Haoshoku Haki (Haki do Conquistador)</div>
+            <div class="dojo-skill-meta">+22% ATQ, +18% VON, +10% HP, +8% Crítico, ignora 25% DEF e +15% dano em Chefes/Imu.</div>
+            ${!hasConq ? `<div class="conq-req-list" style="margin:6px 0;display:grid;gap:2px;">${conqChecksHtml}</div>` : ''}
+            <button type="button" class="btn btn-xs btn-gold btn-block" data-dojo-haki="conqueror" ${hasConq || !conqGate.eligible || (run.berries || 0) < conqCost ? 'disabled' : ''}>
+              ${hasConq ? 'Já Dominado ✓' : !conqGate.eligible ? 'Cumpra os requisitos acima' : `Despertar Haki do Rei (${formatBerries(conqCost)})`}
+            </button>
+          </article>
         </div>
       </div>
     `;
@@ -628,7 +553,7 @@ export function renderShopView(container, run, node, state, actions) {
     const activeTryCount = Object.keys(tryMap).length;
     const sheetsReady = areCustomizerSheetsLoaded();
     const preview = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
-    const previewGearStats = computeProtagonistWardrobeStats(previewApp, run.protagonistWeaponLevel || 0);
+    const previewGearStats = computeProtagonistWardrobeStats(previewApp, 0);
     const previewGearText = formatGearStatsSummary(previewGearStats);
 
     const countForFilter = (fid) => {
@@ -801,7 +726,6 @@ export function renderShopView(container, run, node, state, actions) {
 
   let bodyHtml = '';
   if (tab === 'dojo') bodyHtml = renderDojoTab();
-  else if (tab === 'forge') bodyHtml = renderForgeTab();
   else if (tab === 'arsenal') bodyHtml = renderArsenalTab();
   else if (tab === 'blackmarket') bodyHtml = renderBlackMarketTab();
   else if (tab === 'sell') bodyHtml = renderSellTab();
@@ -820,7 +744,6 @@ export function renderShopView(container, run, node, state, actions) {
       <div class="subtab-bar">
         <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna</button>
         <button type="button" class="subtab-btn ${tab === 'dojo' ? 'is-active' : ''}" data-shop-tab="dojo">🥋 Dojo</button>
-        <button type="button" class="subtab-btn ${tab === 'forge' ? 'is-active' : ''}" data-shop-tab="forge">🔨 Forja</button>
         ${isChronicle ? `<button type="button" class="subtab-btn ${tab === 'wardrobe' ? 'is-active' : ''}" data-shop-tab="wardrobe">🧵 Alfaiate</button>` : ''}
         <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal</button>
         <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Frutas</button>
@@ -875,33 +798,6 @@ export function renderShopView(container, run, node, state, actions) {
         playSpecial();
         actions.onSave();
         showToast(`${CREW_POOL[res.member.charId]?.shortName} despertou ${kind === 'armament' ? 'Haki do Armamento' : 'Haki da Observação'}!`, 'success');
-      } else {
-        showToast(res.reason, 'error');
-      }
-      actions.onRefresh();
-    });
-  });
-
-  container.querySelector('[data-forge-hero-weapon]')?.addEventListener('click', () => {
-    const res = upgradeProtagonistWeapon(run);
-    if (res.ok) {
-      playSpecial();
-      actions.onSave();
-      showToast(`Arma do protagonista forjada para +${res.level}!`, 'success');
-    } else {
-      showToast(res.reason, 'error');
-    }
-    actions.onRefresh();
-  });
-
-  container.querySelectorAll('[data-forge-equip]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const eqId = btn.dataset.forgeEquip;
-      const res = upgradeEquipment(run, eqId);
-      if (res.ok) {
-        playSpecial();
-        actions.onSave();
-        showToast(`${EQUIPMENTS[eqId]?.name} forjado para +${res.level}!`, 'success');
       } else {
         showToast(res.reason, 'error');
       }

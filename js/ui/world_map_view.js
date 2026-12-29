@@ -222,7 +222,7 @@ export function renderWorldMapView(container, run, state, actions) {
             </button>
             ${(selConquered || selIsCurrent) ? `
               <button type="button" class="btn btn-secondary btn-block" data-port-tailor="${esc(selNode.islandId)}">
-                🧵 Taverna, Dojo & Forja
+                🧵 Taverna, Dojo & Alfaiate
               </button>
             ` : ''}
           </div>

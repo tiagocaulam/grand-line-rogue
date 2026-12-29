@@ -11835,3 +11835,75 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
     font-size: 0.78rem;
   }
 }
+
+/* ---- Traveling Projectiles & Zoan Transform Smoke ---- */
+.vfx-travel-proj {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  z-index: 65;
+}
+.vfx-travel-proj.is-heavy {
+  width: 34px;
+  height: 34px;
+}
+.vfx-travel-core {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 15%, var(--proj-color, #facc15) 60%, transparent 100%);
+  box-shadow: 0 0 14px var(--proj-color, #facc15), 0 0 26px var(--proj-color, #facc15);
+}
+.vfx-travel-tail {
+  position: absolute;
+  right: 50%;
+  top: 50%;
+  width: 44px;
+  height: 8px;
+  margin-top: -4px;
+  transform-origin: 100% 50%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent 0%, var(--proj-color, #facc15) 100%);
+  opacity: 0.88;
+}
+.vfx-zoan-poof {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  z-index: 70;
+  transform: translate(-50%, -50%);
+}
+.vfx-zoan-flash {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 68px;
+  height: 68px;
+  transform: translate(-50%, -50%) scale(0.3);
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffffff 15%, var(--aura, #facc15) 65%, transparent 100%);
+  animation: vfxZoanFlash 0.56s ease-out forwards;
+}
+.vfx-zoan-puff {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--psize, 26px);
+  height: var(--psize, 26px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f8fafc 20%, #cbd5e1 65%, rgba(148, 163, 184, 0) 100%);
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
+  animation: vfxZoanPuff 0.62s ease-out forwards;
+}
+@keyframes vfxZoanFlash {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.3); }
+  55% { opacity: 0.75; transform: translate(-50%, -50%) scale(1.25); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.55); }
+}
+@keyframes vfxZoanPuff {
+  0% { opacity: 0.95; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)) translateX(4px) scale(0.5); }
+  65% { opacity: 0.8; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)) translateX(var(--dist, 34px)) scale(1.25); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)) translateX(calc(var(--dist, 34px) + 12px)) scale(1.55); }
+}

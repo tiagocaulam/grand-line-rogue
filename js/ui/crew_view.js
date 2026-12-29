@@ -44,7 +44,6 @@ import {
   equipItemToMember,
   getEquipCategory,
   getEquipCompatibility,
-  getEquipUpgradeLevel,
   getShipSpec,
   getShipCapacity,
   getTotalCrewCount,
@@ -1187,8 +1186,6 @@ export function renderCrewDetailModal(container, run, state, actions) {
   const skillList = getMemberUpgradeableSkills(member);
   const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
   const isShichibukai = Boolean(member.isShichibukai || (isMarineChronicle && isPirateCrewId(member.charId)));
-  const weaponLvl = weapon ? getEquipUpgradeLevel(run, weapon.id) : 0;
-  const armorLvl = armor ? getEquipUpgradeLevel(run, armor.id) : 0;
   const isCustomHero = member.charId === 'custom_hero';
   const pendingStatPts = isCustomHero ? Math.max(0, Math.floor(member.statPoints || 0)) : 0;
   const allocatedStats = member.allocatedStats || { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
@@ -1200,11 +1197,11 @@ export function renderCrewDetailModal(container, run, state, actions) {
   const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
 
   const statAllocRows = [
-    { key: 'hp', label: 'HP', gain: `+${STAT_POINT_GAINS.hp}` },
-    { key: 'atk', label: 'ATQ', gain: `+${STAT_POINT_GAINS.atk}` },
-    { key: 'def', label: 'DEF', gain: `+${STAT_POINT_GAINS.def}` },
-    { key: 'spd', label: 'VEL', gain: `+${STAT_POINT_GAINS.spd}` },
-    { key: 'wil', label: 'VON', gain: `+${STAT_POINT_GAINS.wil}` }
+    { key: 'hp', label: 'HP', gain: `+${STAT_POINT_GAINS.hp} HP` },
+    { key: 'atk', label: 'ATQ', gain: `+${STAT_POINT_GAINS.atk} ATQ · -2 HP` },
+    { key: 'def', label: 'DEF', gain: `+${STAT_POINT_GAINS.def} DEF · +4 HP` },
+    { key: 'spd', label: 'VEL', gain: `+${STAT_POINT_GAINS.spd} VEL · -1.5 HP` },
+    { key: 'wil', label: 'VON', gain: `+${STAT_POINT_GAINS.wil} VON · -1.5 HP` }
   ];
 
   const skillBoxClass = (slot) => {
@@ -1255,6 +1252,13 @@ export function renderCrewDetailModal(container, run, state, actions) {
           <div class="mini-stat"><span>CRIT</span><strong>${Math.round(stats.critChance * 100)}%</strong></div>
           <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
         </div>
+        ${(member.haki?.armament || member.haki?.observation || member.haki?.conqueror) ? `
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 8px;">
+            ${member.haki?.armament ? `<span class="tag-pill" style="background:rgba(59,130,246,0.2);border-color:#60a5fa;">🛡 Armamento</span>` : ''}
+            ${member.haki?.observation ? `<span class="tag-pill" style="background:rgba(16,185,129,0.2);border-color:#34d399;">👁 Observação</span>` : ''}
+            ${member.haki?.conqueror ? `<span class="tag-pill" style="background:rgba(168,85,247,0.28);border-color:#c084fc;color:#f5d0fe;">👑 Haki do Rei</span>` : ''}
+          </div>
+        ` : ''}
 
         ${isCustomHero ? `
           <section class="hero-stat-alloc-panel">
@@ -1331,7 +1335,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
             <div class="pirate-gear-slot-body">
               ${weapon ? itemIconHtml('equipment', weapon.id, 32) : iconSvg('sword', 24)}
               <div class="pirate-gear-slot-meta">
-                <strong>${weapon ? `${esc(weapon.name)}${weaponLvl > 0 ? ` <span class="equip-plus-tag">+${weaponLvl}</span>` : ''}` : 'Slot Vazio'}</strong>
+                <strong>${weapon ? esc(weapon.name) : 'Slot Vazio'}</strong>
                 <span>${weapon ? esc(weapon.shortEffect) : 'Equipe pela Bolsa'}</span>
               </div>
               ${weapon ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-unequip-uid="${esc(member.uid)}" data-detail-unequip-slot="weapon">Guardar</button>` : ''}
@@ -1346,7 +1350,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
             <div class="pirate-gear-slot-body">
               ${armor ? itemIconHtml('equipment', armor.id, 32) : iconSvg('shield', 24)}
               <div class="pirate-gear-slot-meta">
-                <strong>${armor ? `${esc(armor.name)}${armorLvl > 0 ? ` <span class="equip-plus-tag">+${armorLvl}</span>` : ''}` : 'Slot Vazio'}</strong>
+                <strong>${armor ? esc(armor.name) : 'Slot Vazio'}</strong>
                 <span>${armor ? esc(armor.shortEffect) : 'Equipe pela Bolsa'}</span>
               </div>
               ${armor ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-unequip-uid="${esc(member.uid)}" data-detail-unequip-slot="armor">Guardar</button>` : ''}
@@ -1598,7 +1602,7 @@ export function renderWardrobeModal(container, run, state, actions) {
 
   const ownedOr = (list) => list.filter((it) => it.col === -1 || it.starter || owned.has(it.id));
   const preview = composeAvatarSync(app, { name: run.protagonist.name, type: run.protagonist.type });
-  const totalWardrobeStats = computeProtagonistWardrobeStats(app, run.protagonistWeaponLevel || 0);
+  const totalWardrobeStats = computeProtagonistWardrobeStats(app, 0);
   const totalWardrobeText = formatGearStatsSummary(totalWardrobeStats);
 
   const swatchRow = (label, palettes, selId, attr) => `
@@ -2003,10 +2007,9 @@ export function renderBagDetailModal(container, run, state, actions) {
     `;
   } else if (sel.kind === 'equipment') {
     const eq = EQUIPMENTS[sel.id];
-    const eqLvl = getEquipUpgradeLevel(run, sel.id);
     const eqCat = getEquipCategory(eq);
     const eqCatLabel = eqCat === 'weapon' ? 'Arma' : 'Vestimenta';
-    modalTitle = `${eq.name}${eqLvl > 0 ? ` +${eqLvl}` : ''} (${eqCatLabel})`;
+    modalTitle = `${eq.name} (${eqCatLabel})`;
     const targetMember = resolveTargetMember((m) => getEquipCompatibility(m.charId, eq) === 'affinity', false);
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const compat = targetMember ? getEquipCompatibility(targetMember.charId, eq) : 'neutral';
@@ -2017,7 +2020,7 @@ export function renderBagDetailModal(container, run, state, actions) {
       <div class="bag-inspect-head">
         ${itemIconHtml('equipment', sel.id, 34)}
         <div class="bag-inspect-meta">
-          <strong>${esc(eq.name)} ${eqLvl > 0 ? `<span class="equip-plus-tag">+${eqLvl}</span>` : ''} (${esc(eqCatLabel)} · ${esc(eq.rarity)})</strong>
+          <strong>${esc(eq.name)} (${esc(eqCatLabel)} · ${esc(eq.rarity)})</strong>
           <p>${esc(eq.shortEffect)}</p>
         </div>
       </div>
@@ -2030,7 +2033,7 @@ export function renderBagDetailModal(container, run, state, actions) {
       })}
       ${targetMember ? `
         <div class="bag-buff-preview">
-          <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}${eqLvl > 0 ? ` (+${Math.round(eqLvl * 16)}% Forja)` : ''}</div>
+          <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}</div>
           ${compat === 'incompatible'
             ? `<div class="bag-buff-blocked">Arma incompatível com ${esc(targetTpl?.role || 'classe')}! Penalidade: -15% ATQ e -12% VEL.</div>`
             : compat === 'affinity' && eq.classBonusText
