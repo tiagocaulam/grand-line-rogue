@@ -26,12 +26,14 @@ import {
   awardIslandBounties,
   awardIslandClearReward,
   loadBountyRank,
-  recordRunToBountyRank
+  recordRunToBountyRank,
+  loadImuRank,
+  recordRunToImuRank
 } from './core/state.js';
-import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js?v=9';
+import { DEFAULT_PROTAGONIST_APPEARANCE, getWeaponIdForClass } from './data/customizer_catalog.js?v=10';
 import { WORLD_NODES, getMarineSanitizedIsland } from './data/world_graph.js';
 import { getMarineRankForRenown, getNextMarineRank } from './data/factions.js';
-import { createBattleState } from './sim/battle_engine.js?v=9';
+import { createBattleState, createImuRaidBattleState } from './sim/battle_engine.js?v=10';
 import {
   isMuted,
   toggleMute,
@@ -59,17 +61,17 @@ import {
   renderWantedPosterHtml,
   animateBountyCounters
 } from './ui/helpers.js';
-import { renderMapView } from './ui/map_view.js?v=9';
+import { renderMapView } from './ui/map_view.js?v=10';
 import { renderRecruitView } from './ui/recruit_view.js';
-import { renderBattleView } from './ui/battle_view.js?v=9';
-import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js?v=9';
-import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js?v=9';
+import { renderBattleView } from './ui/battle_view.js?v=10';
+import { renderCrewView, renderBagView, renderWantedView, renderWardrobeModal, renderCrewDetailModal, renderBagDetailModal } from './ui/crew_view.js?v=10';
+import { renderShopView, renderEventView, renderTreasureView } from './ui/shop_event_view.js?v=10';
 import { renderShipyardPanel, bindShipyardEvents } from './ui/shipyard_view.js';
 import { exportRunSummaryImage, computeCrewPhotoLayout } from './ui/run_export.js';
 import { getTrimmedSpriteUrl, getUnitBattleSpriteUrl } from './ui/sprite_trim.js';
-import { renderCharacterCreatorView } from './ui/character_creator_view.js?v=9';
+import { renderCharacterCreatorView } from './ui/character_creator_view.js?v=10';
 import { renderWorldMapView } from './ui/world_map_view.js';
-import { composeAvatarAsync } from './ui/avatar_composer.js?v=9';
+import { composeAvatarAsync } from './ui/avatar_composer.js?v=10';
 
 const appRoot = document.getElementById('app');
 let lastRenderedScreen = null;
@@ -140,14 +142,82 @@ const appState = {
   equipPickerIndex: null,
   pendingBagItemId: null,
   selectedBagSlot: null,
-  bagTargetUid: null
+  bagTargetUid: null,
+  rankBoardTab: 'bounty'
 };
 
-function renderBountyRankBoard(rankList, highlightRunId = null, title = 'Mural de Recompensas (Top 10)') {
-  const top10 = (rankList || []).slice(0, 10);
-  if (top10.length === 0) return '';
+function renderGlobalRankBoard(bountyList, imuList, highlightRunId = null, activeTab = 'bounty') {
+  const safeBounty = (bountyList || []).slice(0, 10);
+  const safeImu = (imuList || []).slice(0, 10);
+  if (safeBounty.length === 0 && safeImu.length === 0) return '';
 
-  const rowsHtml = top10.map((entry, index) => {
+  const tab = activeTab === 'imu' ? 'imu' : 'bounty';
+
+  const tabsHtml = `
+    <div class="rank-tabs-bar" role="tablist" aria-label="Abas do Ranking Global">
+      <button type="button" role="tab" aria-selected="${tab === 'bounty' ? 'true' : 'false'}" class="rank-tab-btn ${tab === 'bounty' ? 'is-active' : ''}" data-rank-tab="bounty">
+        💰 Recompensa (${safeBounty.length})
+      </button>
+      <button type="button" role="tab" aria-selected="${tab === 'imu' ? 'true' : 'false'}" class="rank-tab-btn is-imu ${tab === 'imu' ? 'is-active' : ''}" data-rank-tab="imu">
+        👑 Dano ao Imu — Crônica (${safeImu.length})
+      </button>
+    </div>
+  `;
+
+  if (tab === 'imu') {
+    const imuRowsHtml = safeImu.map((entry, index) => {
+      const capTpl = CREW_POOL[entry.captainId];
+      const isCurrent = Boolean(highlightRunId && entry.runId === highlightRunId);
+      const isMarineEntry = entry.faction === 'marine';
+      const factionBadge = `<span class="faction-pill is-${esc(entry.faction || 'pirate')}">${isMarineEntry ? 'MARINHA' : 'PIRATA'}</span>`;
+      const hpLeft = typeof entry.imuHpPctLeft === 'number' ? `${entry.imuHpPctLeft.toFixed(2)}%` : '—';
+      const statusLabel = entry.victory ? 'Derrotou Imu!' : `${entry.turnsSurvived || 1} turnos`;
+      const statusCls = entry.victory ? 'is-champion' : 'is-imu-raid';
+      return `
+        <tr class="rank-row ${isCurrent ? 'is-current-run' : ''}">
+          <td class="rank-pos">#${index + 1}</td>
+          <td class="rank-captain">
+            <img class="rank-avatar pixel-art" ${getPortraitAttrs(capTpl?.images?.thumb, entry.captainName || 'Herói', capTpl?.type)} alt="" />
+            <span>${esc(entry.captainName || capTpl?.shortName || 'Herói')}</span>
+            ${factionBadge}
+            ${isCurrent ? `<span class="rank-you-badge">Atual</span>` : ''}
+          </td>
+          <td class="rank-island">${entry.crewSize || 1} tripulantes</td>
+          <td class="rank-status"><span class="rank-status-pill ${statusCls}">${esc(statusLabel)}</span></td>
+          <td class="rank-bounty is-imu-dmg">${esc(formatNumber(entry.imuDamage || 0))} <small>(${hpLeft} HP)</small></td>
+        </tr>
+      `;
+    }).join('');
+
+    return `
+      <section class="bounty-rank-panel pixel-panel">
+        <div class="rank-panel-head">
+          <h2 class="bounty-rank-title">Ranking Global — Dano ao Imu (Crônica)</h2>
+          ${tabsHtml}
+        </div>
+        ${safeImu.length === 0 ? `
+          <p class="muted-note rank-empty-note">Nenhum registro ainda. Conclua Egghead no Modo Crônica e enfrente Imu com todo o bando para registrar seu recorde!</p>
+        ` : `
+          <div class="bounty-rank-table-wrap">
+            <table class="bounty-rank-table">
+              <thead>
+                <tr>
+                  <th>Pos.</th>
+                  <th>Capitão</th>
+                  <th>Bando</th>
+                  <th>Resistência</th>
+                  <th>Dano ao Imu</th>
+                </tr>
+              </thead>
+              <tbody>${imuRowsHtml}</tbody>
+            </table>
+          </div>
+        `}
+      </section>
+    `;
+  }
+
+  const rowsHtml = safeBounty.map((entry, index) => {
     const capTpl = CREW_POOL[entry.captainId];
     const isCurrent = Boolean(highlightRunId && entry.runId === highlightRunId);
     const islandNum = Math.min(ISLAND_LIST.length, Math.max(1, Number(entry.islandReached || 1)));
@@ -182,23 +252,42 @@ function renderBountyRankBoard(rankList, highlightRunId = null, title = 'Mural d
 
   return `
     <section class="bounty-rank-panel pixel-panel">
-      <h2 class="bounty-rank-title">${esc(title)}</h2>
-      <div class="bounty-rank-table-wrap">
-        <table class="bounty-rank-table">
-          <thead>
-            <tr>
-              <th>Pos.</th>
-              <th>Capitão</th>
-              <th>Ilha Alcançada</th>
-              <th>Status</th>
-              <th>Recompensa</th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
+      <div class="rank-panel-head">
+        <h2 class="bounty-rank-title">Mural de Recompensas (Top 10)</h2>
+        ${tabsHtml}
       </div>
+      ${safeBounty.length === 0 ? `
+        <p class="muted-note rank-empty-note">Nenhuma recompensa registrada ainda.</p>
+      ` : `
+        <div class="bounty-rank-table-wrap">
+          <table class="bounty-rank-table">
+            <thead>
+              <tr>
+                <th>Pos.</th>
+                <th>Capitão</th>
+                <th>Ilha Alcançada</th>
+                <th>Status</th>
+                <th>Recompensa</th>
+              </tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      `}
     </section>
   `;
+}
+
+function bindRankBoardTabs(container, onSwitch) {
+  container.querySelectorAll('[data-rank-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.rankTab === 'imu' ? 'imu' : 'bounty';
+      if (appState.rankBoardTab === next) return;
+      playClick();
+      appState.rankBoardTab = next;
+      onSwitch?.();
+    });
+  });
 }
 
 function getBagTotalCount(run) {
@@ -360,7 +449,7 @@ function renderHomeView(container) {
         <div class="recruit-move-box">
           <div class="recruit-move-head">
             <span class="recruit-move-label">Golpe Especial</span>
-            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · ${Math.round((special.power || 1.5) * 100)}%</span>
+            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.target === 'all' ? ' · Área' : ''} · ${Math.round((special.power || 1.5) * 100)}%</span>
           </div>
           <div class="recruit-move-name">${esc(special.name)}</div>
           <div class="recruit-move-sub">
@@ -403,7 +492,7 @@ function renderHomeView(container) {
     </svg>
   `;
 
-  const rankHtml = showStarters ? '' : renderBountyRankBoard(loadBountyRank());
+  const rankHtml = showStarters ? '' : renderGlobalRankBoard(loadBountyRank(), loadImuRank(), null, appState.rankBoardTab);
 
   container.innerHTML = `
     <div class="home-screen">
@@ -500,6 +589,8 @@ function renderHomeView(container) {
       });
     });
   }
+
+  bindRankBoardTabs(container, () => render());
 
   container.querySelector('[data-continue-run]')?.addEventListener('click', () => {
     playClick();
@@ -599,10 +690,29 @@ function renderHomeView(container) {
   });
 }
 
+function launchImuRaid() {
+  const run = appState.run;
+  if (!run || run.mode !== 'chronicle') return;
+  playSpecial();
+  if (!run.eggheadCleared) {
+    markWorldIslandConquered(run, 'egghead');
+    saveRun(run);
+  }
+  appState.activeModal = null;
+  appState.selectedCrewUid = null;
+  appState.selectedBagSlot = null;
+  appState.selectedNodeId = null;
+  appState.activeNodeId = null;
+  appState.activeBattle = createImuRaidBattleState(run);
+  appState.screen = 'battle';
+  render();
+}
+
 function renderIslandVictoryView(container, run) {
   const conqueredIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const nextIsland = ISLAND_LIST[run.islandIndex + 1];
   const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  const isEggheadChronicle = run.mode === 'chronicle' && conqueredIsland.id === 'egghead';
 
   const bountyReport = isMarineChronicle ? { alreadyAwarded: true, awards: [] } : awardIslandBounties(run, run.islandIndex);
   const itemReport = awardIslandClearReward(run, run.islandIndex);
@@ -666,6 +776,16 @@ function renderIslandVictoryView(container, run) {
     `;
   }
 
+  const imuPrepBannerHtml = isEggheadChronicle ? `
+    <section class="imu-record-banner is-prep pixel-panel">
+      <div class="imu-record-kicker">👑 DESAFIO FINAL LIBERADO — TRONO VAZIO</div>
+      <h2 class="imu-record-title">O Soberano do Mundo aguarda todo o seu bando!</h2>
+      <p class="imu-record-desc">
+        <strong>Todos os ${(run.crew?.length || 0) + (run.bench?.length || 0)} tripulantes</strong> (titulares e reservas) lutarão juntos com HP cheio contra <strong>Imu</strong> (99.999.999 HP). O objetivo é sobreviver e causar o máximo de dano possível para o Ranking Global!
+      </p>
+    </section>
+  ` : '';
+
   container.innerHTML = `
     <div class="victory-screen">
       <div class="victory-card pixel-panel">
@@ -673,6 +793,8 @@ function renderIslandVictoryView(container, run) {
         <h1 class="pixel-yellow-title">${esc(conqueredIsland.name)} ${isMarineChronicle ? 'Assegurada!' : 'Libertada!'}</h1>
 
         ${ceremonyHtml}
+
+        ${imuPrepBannerHtml}
 
         <section class="island-bonus-section stagger-item" style="--stagger-idx:${awards.length + 1}">
           <div class="bonus-claimed-box">
@@ -694,9 +816,18 @@ function renderIslandVictoryView(container, run) {
         </div>
 
         <div class="victory-footer-cta">
-          <button type="button" class="btn btn-gold" data-next-island="1">
-            ${run.mode === 'chronicle' ? 'Voltar à Carta Náutica!' : `Navegar para ${esc(nextIsland?.name || 'a Próxima Ilha')}!`}
-          </button>
+          ${isEggheadChronicle ? `
+            <button type="button" class="btn btn-gold imu-launch-cta" data-launch-imu-raid="1">
+              👑 ENFRENTAR IMU — TODO O BANDO!
+            </button>
+            <button type="button" class="btn btn-secondary" data-next-island="1">
+              Preparar na Carta Náutica
+            </button>
+          ` : `
+            <button type="button" class="btn btn-gold" data-next-island="1">
+              ${run.mode === 'chronicle' ? 'Voltar à Carta Náutica!' : `Navegar para ${esc(nextIsland?.name || 'a Próxima Ilha')}!`}
+            </button>
+          `}
         </div>
       </div>
     </div>
@@ -712,12 +843,16 @@ function renderIslandVictoryView(container, run) {
     render();
   });
 
+  container.querySelector('[data-launch-imu-raid]')?.addEventListener('click', () => {
+    launchImuRaid();
+  });
+
   container.querySelector('[data-next-island]')?.addEventListener('click', () => {
     playClick();
     if (run.mode === 'chronicle') {
       const worldRes = markWorldIslandConquered(run, conqueredIsland.id);
       saveRun(run);
-      if (worldRes.victory) {
+      if (worldRes.victory && !worldRes.readyForImu) {
         recordRunToBountyRank(run);
         saveRun(run);
         appState.screen = 'campaign_victory';
@@ -727,7 +862,9 @@ function renderIslandVictoryView(container, run) {
         appState.selectedNodeId = null;
         appState.activeNodeId = null;
         appState.screen = 'world_map';
-        if (worldRes.unlockedSeas?.length) {
+        if (worldRes.readyForImu) {
+          showToast('Imu desbloqueado! Prepare seu bando e clique em Enfrentar Imu na Carta Náutica.', 'success');
+        } else if (worldRes.unlockedSeas?.length) {
           showToast('Novo Mar desbloqueado na Carta Náutica!', 'success');
         }
       }
@@ -816,6 +953,7 @@ function renderCampaignVictoryView(container, run) {
     awardIslandBounties(run, run.islandIndex);
   }
   const rankList = recordRunToBountyRank(run);
+  const imuRankList = run.mode === 'chronicle' && run.imuRecord ? recordRunToImuRank(run) : loadImuRank();
   saveRun(run);
 
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
@@ -831,6 +969,21 @@ function renderCampaignVictoryView(container, run) {
   const finalIslandName = ISLAND_LIST[ISLAND_LIST.length - 1]?.name || 'Egghead';
   const totalConquered = run.mode === 'chronicle' ? (run.world?.completedIslandIds?.length || 0) : ISLAND_LIST.length;
   const marineRank = isMarineChronicle ? getMarineRankForRenown(run.marineRenown || 0) : null;
+  const imuRec = run.imuRecord || null;
+
+  const imuRecordBannerHtml = imuRec ? `
+    <section class="imu-record-banner pixel-panel">
+      <div class="imu-record-kicker">👑 RECORDE DA RAID — IMU</div>
+      <div class="imu-record-main">
+        <div class="imu-record-dmg">${esc(formatNumber(imuRec.damageDealt || 0))} <small>de dano total</small></div>
+        <div class="imu-record-meta">
+          <span>⏱ ${imuRec.turnsSurvived || 1} turnos resistidos</span>
+          <span>❤ ${(typeof imuRec.imuHpPctLeft === 'number' ? imuRec.imuHpPctLeft : 100).toFixed(2)}% HP restante</span>
+          ${imuRec.defeatedImu ? `<span class="rank-status-pill is-champion">Lendário: Imu Derrotado!</span>` : ''}
+        </div>
+      </div>
+    </section>
+  ` : '';
 
   const summaryBannerHtml = isMarineChronicle
     ? `
@@ -878,13 +1031,15 @@ function renderCampaignVictoryView(container, run) {
   container.innerHTML = `
     <div class="victory-screen campaign-victory-screen">
       <div class="campaign-hero-card pixel-panel">
-        <div class="victory-kicker">Campanha Completa</div>
-        <h1 class="pixel-yellow-title">Vitória até ${esc(finalIslandName)}!</h1>
+        <div class="victory-kicker">${imuRec ? 'Raid Final Concluída' : 'Campanha Completa'}</div>
+        <h1 class="pixel-yellow-title">${imuRec ? 'Confronto Contra Imu Registrado!' : `Vitória até ${esc(finalIslandName)}!`}</h1>
         <p class="victory-desc">
           ${isMarineChronicle
             ? `De Shells Town até ${esc(finalIslandName)}, os mares foram pacificados pela ${esc(crewTitle)}!`
             : `De Shells Town até ${esc(finalIslandName)}, todos os mares se curvaram diante do ${esc(crewTitle)}!`}
         </p>
+
+        ${imuRecordBannerHtml}
 
         ${renderCrewGroupStageHtml(allCrew)}
 
@@ -909,12 +1064,13 @@ function renderCampaignVictoryView(container, run) {
         </div>
       </div>
 
-      ${renderBountyRankBoard(rankList, run.runId)}
+      ${renderGlobalRankBoard(rankList, imuRankList, run.runId, appState.rankBoardTab)}
     </div>
   `;
 
   bindExportRunButton(container, run);
   hydrateGroupStageSprites(container);
+  bindRankBoardTabs(container, () => render());
 
   container.querySelector('[data-campaign-restart]')?.addEventListener('click', () => {
     playClick();
@@ -936,6 +1092,7 @@ function renderCampaignVictoryView(container, run) {
 
 function renderRunDefeatView(container, run) {
   const rankList = recordRunToBountyRank(run);
+  const imuRankList = loadImuRank();
   const reachedIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
   const mvp = getRunMvpInfo(allCrew);
@@ -972,12 +1129,13 @@ function renderRunDefeatView(container, run) {
         </div>
       </div>
 
-      ${renderBountyRankBoard(rankList, run.runId)}
+      ${renderGlobalRankBoard(rankList, imuRankList, run.runId, appState.rankBoardTab)}
     </div>
   `;
 
   bindExportRunButton(container, run);
   hydrateGroupStageSprites(container);
+  bindRankBoardTabs(container, () => render());
 
   container.querySelector('[data-defeat-home]')?.addEventListener('click', () => {
     playClick();
@@ -1024,8 +1182,10 @@ function startBattleForNode(node, enemyIdsOverride = null, tierOverride = null) 
   const effectiveIslandIdx = run.mode === 'chronicle' && typeof run.map?.effectiveIslandIndex === 'number'
     ? run.map.effectiveIslandIndex
     : run.islandIndex;
+  const revisitCount = run.mode === 'chronicle' ? (run.map?.revisitCount || 0) : 0;
+  const bossId = node.payload?.bossId || island.bossId || null;
   appState.activeNodeId = node.id;
-  appState.activeBattle = createBattleState(run, enemyIds, { tier, islandIndex: effectiveIslandIdx });
+  appState.activeBattle = createBattleState(run, enemyIds, { tier, islandIndex: effectiveIslandIdx, revisitCount, bossId });
   appState.screen = 'battle';
   render();
 }
@@ -1368,6 +1528,9 @@ function render() {
         appState.activeModal = 'wardrobe';
         render();
       },
+      onLaunchImuRaid: () => {
+        launchImuRaid();
+      },
       onGoHome: () => {
         saveRun(run);
         appState.activeModal = null;
@@ -1512,7 +1675,7 @@ function render() {
         if (res.ok) {
           playVictory();
           completeNodeAndSave(run, node, saveRun);
-          const removedName = CREW_POOL[res.removed?.charId]?.shortName || 'tripulante';
+          const removedName = CREW_POOL[res.replaced?.charId]?.shortName || 'tripulante';
           showToast(`${CREW_POOL[charId]?.shortName} substituiu ${removedName}!`, 'success');
           appState.selectedNodeId = null;
           appState.activeNodeId = null;
@@ -1544,14 +1707,32 @@ function render() {
       getAutoSpecial: () => appState.autoSpecial,
       setAutoSpecial: (v) => { appState.autoSpecial = v; },
       onVictorySync: () => {
-        completeNodeAndSave(run, node, saveRun);
+        if (!appState.activeBattle?.isImuRaid && node) {
+          completeNodeAndSave(run, node, saveRun);
+        } else {
+          saveRun(run);
+        }
       },
       onDefeatSync: () => {
         saveRun(run);
       },
       onFinish: (isVictory, isBoss) => {
+        const wasImuRaid = Boolean(appState.activeBattle?.isImuRaid);
         appState.activeBattle = null;
         appState.selectedNodeId = null;
+        if (wasImuRaid) {
+          run.status = 'victory';
+          if (run.mode === 'chronicle') {
+            recordRunToImuRank(run);
+          }
+          recordRunToBountyRank(run);
+          saveRun(run);
+          appState.activeNodeId = null;
+          appState.rankBoardTab = 'imu';
+          appState.screen = 'campaign_victory';
+          render();
+          return;
+        }
         if (!isVictory) {
           run.status = 'defeat';
           recordRunToBountyRank(run);
@@ -1566,14 +1747,10 @@ function render() {
             const curIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
             if (curIsland?.id === 'egghead') {
               markWorldIslandConquered(run, curIsland.id);
-              if (run.faction !== 'marine') awardIslandBounties(run, run.islandIndex);
-              recordRunToBountyRank(run);
               saveRun(run);
-              appState.screen = 'campaign_victory';
-            } else {
-              appState.islandBonusMode = null;
-              appState.screen = 'island_victory';
             }
+            appState.islandBonusMode = null;
+            appState.screen = 'island_victory';
             render();
             return;
           }

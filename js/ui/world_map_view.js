@@ -11,6 +11,8 @@ import {
   WORLD_NODE_LIST,
   getAvailableWorldIslandIds,
   getChronicleEffectiveIslandIndex,
+  getIslandRevisitCount,
+  getRevisitDifficultyProfile,
   getMarineSanitizedIsland,
   isSeaUnlocked
 } from '../data/world_graph.js';
@@ -35,10 +37,13 @@ export function renderWorldMapView(container, run, state, actions) {
   state.selectedWorldIslandId = selectedIslandId;
 
   const heroTpl = CREW_POOL.custom_hero || CREW_POOL[run.starterId];
+  const heroMember = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+  const pendingStatPts = Math.max(0, Math.floor(heroMember?.statPoints || 0));
   const marineRank = isMarine ? getMarineRankForRenown(run.marineRenown || 0) : null;
   const nextRank = isMarine ? getNextMarineRank(run.marineRenown || 0) : null;
   const totalCrew = getTotalCrewCount(run);
   const shipCap = getShipCapacity(run);
+  const canFightImu = Boolean(run.eggheadCleared && !run.imuRecord);
 
   // Linhas SVG Log Pose entre ilhas vizinhas dentro do mar atual
   const drawnPairs = new Set();
@@ -69,6 +74,7 @@ export function renderWorldMapView(container, run, state, actions) {
     const isCurrent = node.islandId === world.currentIslandId;
     const isAvailable = availableSet.has(node.islandId) && isSeaUnlocked(world, node.sea);
     const isSelected = node.islandId === selectedIslandId;
+    const revCount = getIslandRevisitCount(world, node.islandId);
     const statusCls = isConquered ? 'is-done' : isAvailable ? 'is-open' : 'is-locked';
 
     return `
@@ -77,11 +83,12 @@ export function renderWorldMapView(container, run, state, actions) {
         class="wmap-pin ${statusCls} ${isCurrent ? 'is-current' : ''} ${isSelected ? 'is-selected' : ''} ${node.isFinal ? 'is-final' : ''}"
         style="left:${node.x}%;top:${node.y}%;"
         data-world-island="${esc(node.islandId)}"
-        title="${esc(isl.name)}"
+        title="${esc(isl.name)}${revCount > 0 ? ` (Revisita +${revCount})` : ''}"
       >
         <span class="wmap-pin-dot">
           ${isConquered ? '✓' : isCurrent ? '⚓' : node.isFinal ? '★' : isAvailable ? '●' : '🔒'}
         </span>
+        ${revCount > 0 ? `<span class="wmap-revisit-pill">×${revCount + 1}</span>` : ''}
         <span class="wmap-pin-label">${esc(isl.name)}</span>
       </button>
     `;
@@ -96,6 +103,10 @@ export function renderWorldMapView(container, run, state, actions) {
   const selUnlocked = availableSet.has(selNode.islandId) && isSeaUnlocked(world, selNode.sea);
   const selConquered = completedSet.has(selNode.islandId);
   const selIsCurrent = selNode.islandId === world.currentIslandId;
+  const nextRevisitCount = selConquered
+    ? getIslandRevisitCount(world, selNode.islandId) + 1
+    : getIslandRevisitCount(world, selNode.islandId);
+  const selRevisitProfile = nextRevisitCount > 0 ? getRevisitDifficultyProfile(nextRevisitCount) : null;
 
   const statusText = selConquered
     ? 'Conquistada'
@@ -146,7 +157,13 @@ export function renderWorldMapView(container, run, state, actions) {
           </div>
         </div>
         <div class="wmap-actions">
-          <button type="button" class="btn btn-xs btn-secondary" data-open-crew="1">Bando (${totalCrew}/${shipCap})</button>
+          ${canFightImu ? `
+            <button type="button" class="btn btn-xs btn-danger imu-launch-cta" data-launch-imu="1">👑 Enfrentar Imu!</button>
+          ` : ''}
+          <button type="button" class="btn btn-xs btn-secondary has-badge-rel" data-open-crew="1">
+            Bando (${totalCrew}/${shipCap})
+            ${pendingStatPts > 0 ? `<span class="stat-pts-pulse-pin">⭐ +${pendingStatPts}</span>` : ''}
+          </button>
           <button type="button" class="btn btn-xs btn-secondary" data-open-bag="1">Bolsa</button>
           <button type="button" class="btn btn-xs btn-secondary" data-open-wardrobe="1">Guarda-Roupa</button>
           <button type="button" class="btn btn-xs btn-secondary" data-world-home="1">Início</button>
@@ -177,24 +194,35 @@ export function renderWorldMapView(container, run, state, actions) {
           </div>
           <img class="wmap-info-thumb pixel-art" src="${esc(rawSelIsl.mapBg)}" alt="${esc(selIsl.name)}" />
           <p class="wmap-info-desc">${esc(selIsl.description)}</p>
+          ${selRevisitProfile ? `
+            <div class="revisit-danger-banner">
+              <strong>⚠ Revisita #${nextRevisitCount}: ${esc(selRevisitProfile.dangerLabel)}</strong>
+              <span>+${selRevisitProfile.levelBonus} Níveis · HP ×${selRevisitProfile.hpMult.toFixed(2)} · ATQ ×${selRevisitProfile.atkMult.toFixed(2)} · Haki +${selRevisitProfile.hakiBonus}</span>
+            </div>
+          ` : ''}
           <div class="wmap-info-stats">
-            <div><span>Nível Escalado</span><strong>Nv. ${selEffRange[0]}–${selEffRange[1]}</strong></div>
+            <div><span>Nível Escalado</span><strong>Nv. ${selEffRange[0] + (selRevisitProfile?.levelBonus || 0)}–${selEffRange[1] + (selRevisitProfile?.levelBonus || 0)}</strong></div>
             <div><span>${isMarine ? 'Alvo Pirata' : 'Chefe da Ilha'}</span><strong>${esc(selBoss?.shortName || selIsl.bossId)}</strong></div>
             <div><span>Inimigos</span><strong>${isMarine ? 'Somente Piratas' : 'Piratas & Marinha'}</strong></div>
           </div>
 
           <div class="wmap-info-btns">
+            ${canFightImu ? `
+              <button type="button" class="btn btn-danger btn-block imu-launch-cta" data-launch-imu="1">
+                👑 ENFRENTAR IMU — RAID FINAL!
+              </button>
+            ` : ''}
             <button
               type="button"
               class="btn btn-gold btn-block"
               data-sail-island="${esc(selNode.islandId)}"
               ${selUnlocked ? '' : 'disabled'}
             >
-              ${selIsCurrent && !selConquered ? 'Continuar Exploração da Ilha' : selConquered ? 'Reexplorar Ilha' : 'Navegar para esta Ilha →'}
+              ${selIsCurrent && !selConquered ? 'Continuar Exploração da Ilha' : selConquered ? `Reexplorar (${selRevisitProfile?.dangerLabel || 'Difícil'})` : 'Navegar para esta Ilha →'}
             </button>
             ${(selConquered || selIsCurrent) ? `
               <button type="button" class="btn btn-secondary btn-block" data-port-tailor="${esc(selNode.islandId)}">
-                🧵 Taverna & Alfaiate do Porto
+                🧵 Taverna, Dojo & Forja
               </button>
             ` : ''}
           </div>
@@ -203,6 +231,13 @@ export function renderWorldMapView(container, run, state, actions) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-launch-imu]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      actions.onLaunchImuRaid?.();
+    });
+  });
 
   container.querySelectorAll('[data-world-sea]').forEach((btn) => {
     btn.addEventListener('click', () => {

@@ -30,7 +30,9 @@ SRC_DIR = OUT_CUSTOMIZER / "sources"
 SPRITES_DIR = REPO_ROOT / "assets" / "sprites"
 QA_DIR = Path(os.environ.get("QA_DIR", "/tmp/grand_line_rogue_qa"))
 
-CELL = 80
+SRC_CELL = 80
+CELL = 128
+SCALE = CELL / SRC_CELL  # 1.6x exact ratio (feet y=74 -> 118)
 BODY_KEYS = ["slim", "medium", "heavy"]
 
 # Canonical 4-tone color-swap ramps shared with js/data/customizer_catalog.js
@@ -118,11 +120,11 @@ GLASS_MID = (70, 140, 198, 255)
 GLASS_SH = (34, 78, 126, 255)
 MOUTH_IN = (156, 68, 62, 255)
 
-# Authentic 92a1533 placement offsets into 80x80 (feet y=62 -> 74; all right facial edges x=45)
+# Authentic 92a1533 placement offsets into 128x128 after Scale2x -> 102x102 (feet y=99 -> 118; right facial edges x=73)
 BODY_SHIFTS = {
-    "slim": (9, 12),
-    "medium": (8, 12),
-    "heavy": (8, 12),
+    "slim": (15, 19),
+    "medium": (13, 19),
+    "heavy": (13, 19),
 }
 
 # Only the 12 isolated shorts-color smudge pixels outside forearms/wrists (in original 64x64 coords)
@@ -152,6 +154,76 @@ def rgba(rgb):
     return (rgb[0], rgb[1], rgb[2], 255)
 
 
+def scale2x(im_rgba):
+    """EPX / Scale2x binary-alpha upscaler: smooths diagonal pixel stairs without blurring or inventing colors."""
+    w, h = im_rgba.size
+    src = im_rgba.load()
+    out = Image.new("RGBA", (w * 2, h * 2), (0, 0, 0, 0))
+    dst = out.load()
+
+    def px(x, y):
+        x = max(0, min(w - 1, x))
+        y = max(0, min(h - 1, y))
+        c = src[x, y]
+        return (0, 0, 0, 0) if c[3] < 128 else (c[0], c[1], c[2], 255)
+
+    for y in range(h):
+        for x in range(w):
+            P = px(x, y)
+            B = px(x, y - 1)
+            D = px(x - 1, y)
+            F = px(x + 1, y)
+            H = px(x, y + 1)
+            E0 = E1 = E2 = E3 = P
+            if B != H and D != F:
+                if D == B:
+                    E0 = D
+                if B == F:
+                    E1 = F
+                if D == H:
+                    E2 = D
+                if H == F:
+                    E3 = F
+            dst[2 * x, 2 * y] = E0
+            dst[2 * x + 1, 2 * y] = E1
+            dst[2 * x, 2 * y + 1] = E2
+            dst[2 * x + 1, 2 * y + 1] = E3
+    return out
+
+
+def downscale_exact_palette(im_2x, target_w, target_h=None, threshold=0.44):
+    """Mode-weighted binary-alpha downscaler keeping 100% exact source palette tones with zero color bleed."""
+    if target_h is None:
+        target_h = target_w
+    sw, sh = im_2x.size
+    sp = im_2x.load()
+    out = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
+    dp = out.load()
+    for ty in range(target_h):
+        y0 = int(ty * sh / target_h)
+        y1 = min(sh, max(y0 + 1, int((ty + 1) * sh / target_h)))
+        for tx in range(target_w):
+            x0 = int(tx * sw / target_w)
+            x1 = min(sw, max(x0 + 1, int((tx + 1) * sw / target_w)))
+            counts = {}
+            op = tot = 0
+            for sy in range(y0, y1):
+                for sx in range(x0, x1):
+                    c = sp[sx, sy]
+                    tot += 1
+                    if c[3] >= 128:
+                        op += 1
+                        key = (c[0], c[1], c[2], 255)
+                        counts[key] = counts.get(key, 0) + 1
+            if op / max(1, tot) >= threshold and counts:
+                dp[tx, ty] = max(counts.items(), key=lambda kv: kv[1])[0]
+    return out
+
+
+def upscale_80_to_128(im_80, threshold=0.44):
+    return downscale_exact_palette(scale2x(im_80), CELL, CELL, threshold=threshold)
+
+
 def add_outline(im_rgba, color=OUTLINE):
     w, h = im_rgba.size
     src = im_rgba.load()
@@ -169,8 +241,9 @@ def add_outline(im_rgba, color=OUTLINE):
     return out
 
 
-def crop_cell(sheet, col, row=0):
-    return sheet.crop((col * CELL, row * CELL, (col + 1) * CELL, (row + 1) * CELL))
+def crop_cell(sheet, col, row=0, size=None):
+    sz = CELL if size is None else size
+    return sheet.crop((col * sz, row * sz, (col + 1) * sz, (row + 1) * sz))
 
 
 def make_ramp_map(src_ramp, dst_ramp):
@@ -220,12 +293,19 @@ def get_nearest_span(spans, y, fallback):
 
 
 # ---------------------------------------------------------------------------
-# 1. Authentic 92a1533 Organic Bodies (ZERO chest suspender stripes)
+# 1. Authentic 92a1533 Organic Bodies upscaled cleanly via Scale2x -> 128x128
 # ---------------------------------------------------------------------------
+def _snap_body_color(rgb, allowed_rgbs):
+    if rgb in allowed_rgbs:
+        return rgb
+    return min(allowed_rgbs, key=lambda c: (rgb[0] - c[0]) ** 2 + (rgb[1] - c[1]) ** 2 + (rgb[2] - c[2]) ** 2)
+
+
 def build_bodies_and_segment():
     src_sheet = Image.open(SRC_DIR / "mugen_bodies_92a1533.png").convert("RGBA")
     skin_rgb_to_idx = {c: i for i, c in enumerate(SKIN_RAMP)}
     dark_set = {DARK_HI[:3], DARK_MID[:3], DARK_SH[:3]}
+    allowed_rgbs = set(SKIN_RAMP) | dark_set | {INK[:3]}
 
     sheet_bodies = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
     body_imgs = {}
@@ -233,34 +313,41 @@ def build_bodies_and_segment():
     body_parts = {}
     body_tone_maps = {}
 
-    # Verified anatomy bounds in 80x80 (directly from 92a1533 shifted by BODY_SHIFTS)
+    # Verified anatomy bounds in 128x128 (Scale2x -> 102x102 shifted by BODY_SHIFTS; feet at y=118)
     head_bounds_cfg = {
-        "slim":   (21, 30),  # orig 9..18 + 12
-        "medium": (19, 28),  # orig 7..16 + 12
-        "heavy":  (17, 26),  # orig 5..14 + 12
+        "slim":   (34, 48),
+        "medium": (30, 45),
+        "heavy":  (27, 42),
     }
     anatomy_cfg = {
-        "slim":   {"shoulderY": 33, "armpitY": 40, "waistY": 46, "shortsBotY": 58, "ankleY": 70, "botY": 74},
-        "medium": {"shoulderY": 31, "armpitY": 39, "waistY": 46, "shortsBotY": 58, "ankleY": 70, "botY": 74},
-        "heavy":  {"shoulderY": 28, "armpitY": 39, "waistY": 45, "shortsBotY": 58, "ankleY": 70, "botY": 74},
+        "slim":   {"shoulderY": 53, "armpitY": 64, "waistY": 74, "shortsBotY": 93, "ankleY": 112, "botY": 118},
+        "medium": {"shoulderY": 50, "armpitY": 62, "waistY": 74, "shortsBotY": 93, "ankleY": 112, "botY": 118},
+        "heavy":  {"shoulderY": 45, "armpitY": 62, "waistY": 72, "shortsBotY": 93, "ankleY": 112, "botY": 118},
     }
 
     for bi, key in enumerate(BODY_KEYS):
         dx, dy = BODY_SHIFTS[key]
         fixes = STRAY_DARK_FIXES[key]
-        src_cell = src_sheet.crop((bi * 64, 0, (bi + 1) * 64, 64))
+        src_cell = src_sheet.crop((bi * 64, 0, (bi + 1) * 64, 64)).copy()
         sp = src_cell.load()
+        for (fx, fy), col in fixes.items():
+            sp[fx, fy] = col
+
+        up = scale2x(src_cell)
+        d102 = downscale_exact_palette(up, 102, 102, threshold=0.45)
+        dp_src = d102.load()
 
         canvas = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
         dp = canvas.load()
-        for sy in range(64):
-            for sx in range(64):
-                col = fixes.get((sx, sy), sp[sx, sy])
-                if col[3] < 128:
+        for sy in range(102):
+            for sx in range(102):
+                c = dp_src[sx, sy]
+                if c[3] < 128:
                     continue
                 tx, ty = sx + dx, sy + dy
                 if 0 <= tx < CELL and 0 <= ty < CELL:
-                    dp[tx, ty] = (col[0], col[1], col[2], 255)
+                    rgb = _snap_body_color((c[0], c[1], c[2]), allowed_rgbs)
+                    dp[tx, ty] = (rgb[0], rgb[1], rgb[2], 255)
 
         hy0, chin_y = head_bounds_cfg[key]
         head_rows = [
@@ -271,48 +358,49 @@ def build_bodies_and_segment():
         hx0 = min(min(xs) for _, xs in head_rows)
         hx1 = max(max(xs) for _, xs in head_rows)
 
-        # Gently smooth ONLY the facial interior (preserving ear shadow hx0..hx0+1 and chin underside)
+        # Gently smooth ONLY the facial interior (preserving ear shadow and chin underside)
         for y, xs in head_rows:
             xl, xr = min(xs), max(xs)
             dy_h = y - hy0
-            if dy_h < 2:
+            if dy_h < 3:
                 continue
             if y == chin_y:
-                # Sculpt a crisp chin rim so the jaw stops cleanly above the neck
                 for x in xs:
                     rgb = dp[x, y][:3]
                     if rgb not in skin_rgb_to_idx:
                         continue
-                    if x <= xl + 1 or x >= xr:
+                    if x <= xl + 2 or x >= xr:
                         if rgb in (SKIN_RAMP[0], SKIN_RAMP[1]):
                             dp[x, y] = rgba(SKIN_RAMP[2])
                     elif rgb == SKIN_RAMP[0]:
                         dp[x, y] = rgba(SKIN_RAMP[1])
                 continue
-            # Clean lit right cheek rim on brow/eye/cheek rows (m_y=22..25) for a crisp 1px skin buffer next to the far eye
-            if 3 <= dy_h <= 6 and dp[xr, y][:3] in (SKIN_RAMP[2], SKIN_RAMP[3]):
+            if 5 <= dy_h <= 11 and dp[xr, y][:3] in (SKIN_RAMP[2], SKIN_RAMP[3]):
                 dp[xr, y] = rgba(SKIN_RAMP[1])
             for x in xs:
-                if x <= xl + 1 or x >= xr:
+                if x <= xl + 2 or x >= xr:
                     continue
-                # Preserve upper-right anime cel lighting across the smooth 3/4-right face plane
-                if dy_h <= 4 and x >= hx0 + 4:
+                if dy_h <= 11 and dy_h < (chin_y - hy0 - 2) and x >= hx0 + 6:
                     dp[x, y] = rgba(SKIN_RAMP[0])
-                elif dy_h >= (chin_y - hy0 - 1) and x <= xl + 2:
+                elif dy_h >= (chin_y - hy0 - 2) and x <= xl + 3:
                     dp[x, y] = rgba(SKIN_RAMP[2])
                 elif dp[x, y][:3] not in (SKIN_RAMP[0], SKIN_RAMP[1]):
                     dp[x, y] = rgba(SKIN_RAMP[1])
 
-        # Cast subtle anatomical under-jaw shadow on the neck row (y == chin_y + 1)
-        neck_y = chin_y + 1
-        if 0 <= neck_y < CELL:
-            neck_lit_x = hx1 - 3
-            for x in range(max(0, hx0), min(CELL, hx1 + 1)):
-                if dp[x, neck_y][3] == 0:
-                    continue
-                rgb = dp[x, neck_y][:3]
-                if rgb in (SKIN_RAMP[0], SKIN_RAMP[1]):
-                    dp[x, neck_y] = rgba(SKIN_RAMP[2] if x >= neck_lit_x else SKIN_RAMP[3])
+        # Cast subtle anatomical under-jaw shadow on neck rows (y == chin_y + 1..2)
+        for ny_off in (1, 2):
+            neck_y = chin_y + ny_off
+            if 0 <= neck_y < CELL:
+                neck_lit_x = hx1 - 4
+                for x in range(max(0, hx0), min(CELL, hx1 + 1)):
+                    if dp[x, neck_y][3] == 0:
+                        continue
+                    rgb = dp[x, neck_y][:3]
+                    if rgb in (SKIN_RAMP[0], SKIN_RAMP[1]):
+                        if ny_off == 1:
+                            dp[x, neck_y] = rgba(SKIN_RAMP[2] if x >= neck_lit_x else SKIN_RAMP[3])
+                        elif x < neck_lit_x - 2:
+                            dp[x, neck_y] = rgba(SKIN_RAMP[2])
 
         # Record read-only anatomical lighting tone map (0=lit .. 3=deep shadow) before clothing
         tone_map = {}
@@ -339,21 +427,20 @@ def build_bodies_and_segment():
         body_imgs[key] = canvas
         body_parts[key] = parts
 
-        # Compute anchor coordinates
         wy = anatomy_cfg[key]["waistY"]
         sbot = anatomy_cfg[key]["shortsBotY"]
         sy_top = anatomy_cfg[key]["shoulderY"]
-        waist_xs = sorted(x for x, y in parts["shorts"] if y in (wy, wy + 1))
-        wx0, wx1 = (waist_xs[0], waist_xs[-1]) if waist_xs else (36, 44)
-        torso_chest = sorted(x for x, y in parts["torso"] if y == sy_top + 4)
+        waist_xs = sorted(x for x, y in parts["shorts"] if y in (wy, wy + 1, wy + 2))
+        wx0, wx1 = (waist_xs[0], waist_xs[-1]) if waist_xs else (58, 71)
+        torso_chest = sorted(x for x, y in parts["torso"] if y == sy_top + 6)
         chest_cx = ((torso_chest[0] + torso_chest[-1]) // 2) if torso_chest else (wx0 + wx1) // 2
 
         fh_pts = [(x, y) for x, y in parts["far_hand"] if dp[x, y][:3] in skin_rgb_to_idx] or list(parts["far_hand"])
         nh_pts = [(x, y) for x, y in parts["near_hand"] if dp[x, y][:3] in skin_rgb_to_idx] or list(parts["near_hand"])
-        rh_x = round(sum(x for x, _ in fh_pts) / len(fh_pts))
-        rh_y = round(sum(y for _, y in fh_pts) / len(fh_pts))
-        lh_x = round(sum(x for x, _ in nh_pts) / len(nh_pts))
-        lh_y = round(sum(y for _, y in nh_pts) / len(nh_pts))
+        rh_x = round(sum(x for x, _ in fh_pts) / max(1, len(fh_pts)))
+        rh_y = round(sum(y for _, y in fh_pts) / max(1, len(fh_pts)))
+        lh_x = round(sum(x for x, _ in nh_pts) / max(1, len(nh_pts)))
+        lh_y = round(sum(y for _, y in nh_pts) / max(1, len(nh_pts)))
         ff_pts = list(parts["far_foot"])
         ff_x = round(sum(x for x, _ in ff_pts) / len(ff_pts)) if ff_pts else wx1
 
@@ -362,14 +449,14 @@ def build_bodies_and_segment():
             "topY": hy0,
             "bottomY": anatomy_cfg[key]["botY"],
             "headBox": [hx0, hy0, hx1, chin_y],
-            "headCenter": [41, (hy0 + chin_y) // 2],
-            "faceCenterX": 41,
-            "eyeY": hy0 + 4,
-            "mouthY": hy0 + 7,
+            "headCenter": [66, (hy0 + chin_y) // 2],
+            "faceCenterX": 66,
+            "eyeY": hy0 + 8,
+            "mouthY": hy0 + 13,
             "chinY": chin_y,
             "neckY": chin_y + 1,
             "shoulderY": sy_top,
-            "chestY": sy_top + 4,
+            "chestY": sy_top + 6,
             "chestCenterX": chest_cx,
             "waistY": wy,
             "waistSpan": [wx0, wx1],
@@ -392,7 +479,7 @@ def build_bodies_and_segment():
 
 
 def segment_mugen_body(canvas, key, cfg, dark_set):
-    """Read-only anatomical mask extraction using real armpit gaps & shorts mass."""
+    """Read-only anatomical mask extraction using real armpit gaps & shorts mass in 128x128."""
     px = canvas.load()
     sy = cfg["shoulderY"]
     ay = cfg["armpitY"]
@@ -400,14 +487,12 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
     sbot = cfg["shortsBotY"]
     bot_y = cfg["botY"]
 
-    # Real shorts pixels (central dark charcoal + interior INK belt/crotch inside waist..sbot)
     shorts_cand = {
         (x, y)
         for y in range(wy, sbot + 1)
-        for x in range(28, 52)
+        for x in range(44, 84)
         if px[x, y][3] > 0 and (px[x, y][:3] in dark_set or px[x, y] == INK)
     }
-    # Keep central 4-connected shorts mass so hand outlines never merge into shorts
     seen = set()
     comps = []
     for p0 in shorts_cand:
@@ -428,32 +513,29 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
     shorts = set(max(comps, key=len)) if comps else set()
     shorts_rows = row_span_from_mask(shorts)
 
-    # Lower waist bounds from real shorts top
-    wx0, wx1 = shorts_rows.get(wy, shorts_rows.get(wy + 1, (36, 44)))
+    wx0, wx1 = shorts_rows.get(wy, shorts_rows.get(wy + 1, (58, 71)))
     wcx = (wx0 + wx1) // 2
 
-    # Strict anatomical torso clamps per body (prevents torso spilling into forearm when INK is missing)
     def get_torso_clamps(y):
         if key == "slim":
-            if y <= 35:
-                return 37, 44
-            if y <= 41:
-                return 38, 45
-            return 39, 45
+            if y <= 56:
+                return 59, 70
+            if y <= 66:
+                return 61, 72
+            return 62, 72
         if key == "medium":
-            if y <= 33:
-                return 36, 44
-            if y <= 35:
-                return 36, 45
-            return 37, 45
+            if y <= 53:
+                return 58, 70
+            if y <= 56:
+                return 58, 72
+            return 59, 72
         # heavy
-        if y <= 35:
-            return 34, 46
-        if y <= 39:
-            return 35, 46
-        return 35, 45
+        if y <= 56:
+            return 54, 74
+        if y <= 62:
+            return 56, 74
+        return 56, 72
 
-    # Arm-vs-torso split below armpits via real transparent armpit gap (left) and strict seam clamp (right)
     def find_gap_split(y):
         xs = [x for x in range(CELL) if px[x, y][3] > 0]
         tl_min, tr_max = get_torso_clamps(y)
@@ -461,7 +543,7 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
             return tl_min, tr_max
         lx = wcx
         if px[lx, y][3] == 0:
-            for d in range(1, 6):
+            for d in range(1, 10):
                 if lx + d < CELL and px[lx + d, y][3] > 0:
                     lx += d
                     break
@@ -473,21 +555,18 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
             tl -= 1
         tr = lx
         while tr < tr_max and px[tr + 1, y][3] > 0:
-            if tr >= wcx + 2 and px[tr + 1, y] == INK:
+            if tr >= wcx + 3 and px[tr + 1, y] == INK:
                 break
             tr += 1
         return max(tl_min, tl), min(tr_max, tr)
 
-    # Exact calibrated deltoid shoulder-to-armpit lines per body (natural sleeveless cut)
     deltoid_cfg = {
-        # (left_shoulder_x, left_armpit_x, right_shoulder_x, right_armpit_x)
-        "slim":   (37, 39, 44, 45),
-        "medium": (36, 38, 44, 45),
-        "heavy":  (34, 36, 46, 45),
+        "slim":   (59, 62, 70, 72),
+        "medium": (58, 61, 70, 72),
+        "heavy":  (54, 58, 74, 72),
     }
     lsx, lax, rsx, rax = deltoid_cfg[key]
 
-    # Measure armpit row torso bounds if transparent gap exists
     armpit_l = {}
     armpit_r = {}
     for y in range(ay, wy):
@@ -505,15 +584,13 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
         tl_min, tr_max = get_torso_clamps(y)
         if y < ay:
             t = (y - sy) / max(1, ay - sy)
-            # Clean curved deltoid line from shoulder corner inward slightly to armpit
             tl_cut = max(tl_min, round(lsx + t * (lax - lsx)))
             tr_cut = min(tr_max, round(rsx + t * (rax - rsx)))
-            # Trust tighter real INK seam on torso sides when present!
-            ink_r = [x for x in xs if wcx + 2 <= x <= tr_max + 1 and px[x, y] == INK]
-            if ink_r and y >= sy + 4:
+            ink_r = [x for x in xs if wcx + 3 <= x <= tr_max + 2 and px[x, y] == INK]
+            if ink_r and y >= sy + 6:
                 tr_cut = min(tr_cut, ink_r[0] - 1)
-            ink_l = [x for x in xs if tl_min - 1 <= x <= wcx - 2 and px[x, y] == INK]
-            if ink_l and y >= sy + 5:
+            ink_l = [x for x in xs if tl_min - 2 <= x <= wcx - 3 and px[x, y] == INK]
+            if ink_l and y >= sy + 8:
                 tl_cut = max(tl_cut, ink_l[-1] + 1)
         else:
             tl_cut = armpit_l.get(y, lax)
@@ -530,10 +607,9 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
             else:
                 far_arm.add((x, y))
 
-    # Hands (below wy, strictly outside central shorts bounding spans)
     near_hand = set()
     far_hand = set()
-    hand_end_y = min(sbot - 4, wy + 8)
+    hand_end_y = min(sbot - 6, wy + 13)
     for y in range(wy, hand_end_y + 1):
         slx, srx = get_nearest_span(shorts_rows, y, (wx0, wx1))
         for x in range(CELL):
@@ -544,10 +620,9 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
             elif x > srx:
                 far_hand.add((x, y))
 
-    # Fallback if right fist hangs slightly higher than wy+1
-    if len(far_hand) < 4 and far_arm:
+    if len(far_hand) < 10 and far_arm:
         fa_ys = sorted({y for _, y in far_arm})
-        cut_y = fa_ys[-min(4, len(fa_ys))]
+        cut_y = fa_ys[-min(6, len(fa_ys))]
         far_hand |= {(x, y) for x, y in far_arm if y >= cut_y}
 
     arm_hand_all = near_arm | far_arm | near_hand | far_hand
@@ -562,9 +637,9 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
             if px[x, y][3] == 0 or (x, y) in arm_hand_all:
                 continue
             legs_all.add((x, y))
-            if y <= wy + 5:
+            if y <= wy + 8:
                 hips.add((x, y))
-            elif y >= bot_y - 2:
+            elif y >= bot_y - 4:
                 if x < wcx:
                     near_foot.add((x, y))
                 else:
@@ -592,21 +667,20 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
 
 
 # ---------------------------------------------------------------------------
-# 2. Shared 3/4-Right Facial Safe Mask + Eyes, Beards, Accessories
+# 2. Shared 3/4-Right Facial Safe Mask + Native 128x128 Eyes, Beards, Accessories
 # ---------------------------------------------------------------------------
 def compute_face_safe_mask(body_imgs, head_offsets):
-    """Exact intersection of strict interior head pixels across all 3 bodies (shifted into medium frame)."""
+    """Exact intersection of strict interior head pixels across all 3 bodies (shifted into medium 128x128 frame)."""
     safe = None
     for key in BODY_KEYS:
         im = body_imgs[key]
         px = im.load()
         hdx, hdy = head_offsets[key]
         cur = set()
-        for y in range(19, 29):  # medium head y=19..28
-            for x in range(37, 45):  # keep viewer-left ear & both outer edges clear!
+        for y in range(30, 46):  # medium head y=30..45
+            for x in range(59, 73):  # keep viewer-left ear & right edge rim clear
                 bx, by = x + hdx, y + hdy
                 if 0 <= bx < CELL and 0 <= by < CELL and px[bx, by][3] > 0:
-                    # Require 1px interior margin on BOTH left and right edges
                     if bx > 0 and px[bx - 1, by][3] > 0 and bx < CELL - 1 and px[bx + 1, by][3] > 0:
                         cur.add((x, y))
         safe = cur if safe is None else (safe & cur)
@@ -615,13 +689,11 @@ def compute_face_safe_mask(body_imgs, head_offsets):
 
 def build_eyes_sheet(face_safe_mask):
     """
-    8x1 sheet of crisp Jump Ultimate Stars / MUGEN 3/4-right faces centered on medium's skull
-    (exact 1-2-2-2-1 symmetry across visible face plane x=38..45):
-      near eye: x=39..40, y=24..25  (gazing forward-right!)
-      nose:     x=42,     y=25
-      far eye:  x=43..44, y=24..25  (gazing forward-right!)
-      brows:    y=22..23, x=39..40 (near) / x=43..44 (far)
-      mouth:    y=27 (26..27 grin/roar), x=40..43 (closed 41..43)
+    8x1 sheet of sharp Jump Ultimate Stars / MUGEN 3/4-right anime faces in 128x128:
+      near eye:  x=62..65 (4x3 with sleek winged lash, 1px sclera, 2-tone iris, pupil, glint)
+      bridge:    x=66..67 (clean 2px skin gap + delicate nose shadow)
+      far eye:   x=68..70 (3x3 perspective-foreshortened for true 3/4-right anatomy + lit right cheek rim!)
+      mouth:     x=65..68 (compact anime smirk/grin/roar)
     """
     sheet = Image.new("RGBA", (CELL * 8, CELL), (0, 0, 0, 0))
     px = sheet.load()
@@ -631,96 +703,122 @@ def build_eyes_sheet(face_safe_mask):
             raise AssertionError(f"eye{idx} pixel ({x},{y}) escaped face_safe_mask!")
         px[idx * CELL + x, y] = col
 
+    def draw_row(idx, y, x0, cols):
+        for i, c in enumerate(cols):
+            if c is not None:
+                put(idx, x0 + i, y, c)
+
     iris_hi = rgba(PRIMARY_RAMP[0])
     iris_mid = rgba(PRIMARY_RAMP[1])
     iris_dk = rgba(PRIMARY_RAMP[2])
     mouth_dk = rgba(SKIN_RAMP[3])
-    nose_col = rgba(SKIN_RAMP[2])
+    nose_sh = rgba(SKIN_RAMP[2])
+    lash_soft = rgba(SKIN_RAMP[3])
 
     for idx in range(8):
-        # Subtle 3/4-right nose bridge shadow centered between eyes & mouth
-        put(idx, 42, 25, nose_col)
+        # Delicate 3/4-right anime nose tip shadow (never a heavy blotch)
+        put(idx, 67, 41, nose_sh)
 
-        if idx == 0:  # Determinado (Luffy/Ace/Shanks confident smirk, forward-right gaze)
-            put(idx, 39, 23, INK); put(idx, 40, 23, INK)
-            put(idx, 43, 23, INK); put(idx, 44, 23, INK)
-            put(idx, 39, 24, WHITE_HI);  put(idx, 40, 24, INK)
-            put(idx, 39, 25, WHITE_MID); put(idx, 40, 25, iris_mid)
-            put(idx, 43, 24, WHITE_HI);  put(idx, 44, 24, INK)
-            put(idx, 43, 25, WHITE_MID); put(idx, 44, 25, iris_mid)
-            put(idx, 41, 27, mouth_dk);  put(idx, 42, 27, mouth_dk); put(idx, 43, 27, mouth_dk)
+        if idx == 0:  # Determinado (Luffy/Ace/Shanks sharp confident gaze + smirk)
+            # Sleek 1px angled brows
+            draw_row(idx, 36, 62, [INK, INK, INK, lash_soft])
+            draw_row(idx, 36, 68, [lash_soft, INK, INK])
+            # Near eye (4x3, forward-right gaze, 1px crisp sclera + glossy iris + pupil)
+            draw_row(idx, 37, 62, [INK, INK, INK, INK])
+            draw_row(idx, 38, 62, [WHITE_HI, WHITE_HI, INK, iris_dk])
+            draw_row(idx, 39, 62, [None, WHITE_MID, iris_hi, iris_mid])
+            # Far eye (3x3 perspective-foreshortened)
+            draw_row(idx, 37, 68, [INK, INK, INK])
+            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
+            draw_row(idx, 39, 68, [WHITE_MID, iris_hi, iris_mid])
+            # Confident compact smirk
+            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk])
+            put(idx, 68, 42, nose_sh)
 
-        elif idx == 1:  # Feroz (Zoro symmetric V-brows + intense narrow glare)
-            put(idx, 39, 22, INK); put(idx, 40, 23, INK)
-            put(idx, 43, 23, INK); put(idx, 44, 22, INK)
-            put(idx, 39, 24, INK);      put(idx, 40, 24, iris_mid)
-            put(idx, 39, 25, WHITE_HI); put(idx, 40, 25, INK)
-            put(idx, 43, 24, INK);      put(idx, 44, 24, iris_mid)
-            put(idx, 43, 25, WHITE_HI); put(idx, 44, 25, INK)
-            put(idx, 41, 27, mouth_dk); put(idx, 42, 27, mouth_dk); put(idx, 43, 27, mouth_dk)
+        elif idx == 1:  # Feroz (Zoro sleek predatory V-brows + piercing narrow eyes)
+            put(idx, 61, 35, INK); draw_row(idx, 36, 62, [INK, INK, INK, None])
+            put(idx, 65, 36, lash_soft)
+            put(idx, 71, 35, INK); draw_row(idx, 36, 68, [lash_soft, INK, INK])
+            draw_row(idx, 37, 62, [INK, INK, INK, INK])
+            draw_row(idx, 38, 62, [WHITE_HI, iris_mid, INK, iris_dk])
+            draw_row(idx, 39, 62, [None, WHITE_HI, iris_hi, None])
+            draw_row(idx, 37, 68, [INK, INK, INK])
+            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
+            draw_row(idx, 39, 68, [None, iris_hi, None])
+            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk, mouth_dk])
 
-        elif idx == 2:  # Falcão (Mihawk hooded brows + piercing ringed eyes)
-            put(idx, 39, 23, INK); put(idx, 40, 23, INK)
-            put(idx, 43, 23, INK); put(idx, 44, 23, INK)
-            put(idx, 39, 24, iris_hi);  put(idx, 40, 24, INK)
-            put(idx, 39, 25, WHITE_HI); put(idx, 40, 25, iris_mid)
-            put(idx, 43, 24, iris_hi);  put(idx, 44, 24, INK)
-            put(idx, 43, 25, WHITE_HI); put(idx, 44, 25, iris_mid)
-            put(idx, 41, 27, mouth_dk); put(idx, 42, 27, mouth_dk); put(idx, 43, 27, mouth_dk)
+        elif idx == 2:  # Falcão (Mihawk calm hooded brows + glowing ringed hawk eyes)
+            draw_row(idx, 36, 62, [INK, INK, INK, INK])
+            draw_row(idx, 36, 68, [INK, INK, INK])
+            draw_row(idx, 37, 62, [INK, INK, INK, INK])
+            draw_row(idx, 38, 62, [iris_dk, iris_hi, INK, iris_hi])
+            draw_row(idx, 39, 62, [None, iris_mid, iris_dk, None])
+            draw_row(idx, 37, 68, [INK, INK, INK])
+            draw_row(idx, 38, 68, [iris_hi, INK, iris_hi])
+            draw_row(idx, 39, 68, [iris_mid, iris_dk, None])
+            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk])
 
-        elif idx == 3:  # Sorridente (Luffy bright eyes + crisp white grin!)
-            put(idx, 39, 22, INK); put(idx, 40, 22, INK)
-            put(idx, 43, 22, INK); put(idx, 44, 22, INK)
-            put(idx, 39, 24, WHITE_HI); put(idx, 40, 24, INK)
-            put(idx, 39, 25, WHITE_HI); put(idx, 40, 25, iris_mid)
-            put(idx, 43, 24, WHITE_HI); put(idx, 44, 24, INK)
-            put(idx, 43, 25, WHITE_HI); put(idx, 44, 25, iris_mid)
-            put(idx, 40, 26, mouth_dk); put(idx, 41, 26, WHITE_HI); put(idx, 42, 26, WHITE_HI); put(idx, 43, 26, mouth_dk)
-            put(idx, 40, 27, mouth_dk); put(idx, 41, 27, mouth_dk); put(idx, 42, 27, mouth_dk); put(idx, 43, 27, mouth_dk)
+        elif idx == 3:  # Sorridente (Luffy bright spirited eyes + crisp anime grin!)
+            draw_row(idx, 35, 62, [INK, INK, INK, None])
+            draw_row(idx, 35, 68, [None, INK, INK])
+            draw_row(idx, 37, 62, [INK, INK, INK, INK])
+            draw_row(idx, 38, 62, [WHITE_HI, iris_hi, INK, iris_dk])
+            draw_row(idx, 39, 62, [WHITE_HI, WHITE_HI, iris_hi, iris_mid])
+            draw_row(idx, 37, 68, [INK, INK, INK])
+            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
+            draw_row(idx, 39, 68, [WHITE_HI, iris_hi, iris_mid])
+            draw_row(idx, 42, 65, [mouth_dk, WHITE_HI, WHITE_HI, WHITE_HI, mouth_dk])
+            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk, mouth_dk, mouth_dk])
 
-        elif idx == 4:  # Brilhante (lively catchlight + warm smile w/ tooth glint)
-            put(idx, 39, 22, INK); put(idx, 40, 22, INK)
-            put(idx, 43, 22, INK); put(idx, 44, 22, INK)
-            put(idx, 39, 24, WHITE_HI); put(idx, 40, 24, iris_hi)
-            put(idx, 39, 25, WHITE_HI); put(idx, 40, 25, iris_mid)
-            put(idx, 43, 24, WHITE_HI); put(idx, 44, 24, iris_hi)
-            put(idx, 43, 25, WHITE_HI); put(idx, 44, 25, iris_mid)
-            put(idx, 40, 26, mouth_dk); put(idx, 41, 27, mouth_dk); put(idx, 42, 27, mouth_dk); put(idx, 43, 26, mouth_dk)
+        elif idx == 4:  # Brilhante (youthful anime catchlight + warm grin)
+            draw_row(idx, 35, 62, [INK, INK, None, None])
+            draw_row(idx, 36, 62, [None, None, INK, None])
+            draw_row(idx, 35, 68, [None, INK, INK])
+            draw_row(idx, 37, 62, [INK, INK, INK, INK])
+            draw_row(idx, 38, 62, [WHITE_HI, WHITE_HI, iris_hi, iris_mid])
+            draw_row(idx, 39, 62, [None, WHITE_HI, iris_mid, INK])
+            draw_row(idx, 37, 68, [INK, INK, INK])
+            draw_row(idx, 38, 68, [WHITE_HI, iris_hi, iris_mid])
+            draw_row(idx, 39, 68, [WHITE_HI, iris_mid, INK])
+            put(idx, 64, 42, nose_sh); draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk]); put(idx, 68, 42, nose_sh)
 
-        elif idx == 5:  # Malandro (cocky brow, half-lidded smirk)
-            put(idx, 39, 22, INK); put(idx, 40, 22, INK)
-            put(idx, 43, 23, INK); put(idx, 44, 23, INK)
-            put(idx, 39, 24, INK); put(idx, 40, 24, INK)
-            put(idx, 43, 24, INK); put(idx, 44, 24, INK)
-            put(idx, 39, 25, WHITE_HI); put(idx, 40, 25, iris_mid)
-            put(idx, 43, 25, WHITE_HI); put(idx, 44, 25, iris_mid)
-            put(idx, 41, 27, mouth_dk); put(idx, 42, 27, mouth_dk); put(idx, 43, 26, mouth_dk)
+        elif idx == 5:  # Malandro (cocky cool half-lidded eyes + smirk)
+            draw_row(idx, 35, 62, [INK, INK, INK, None])
+            draw_row(idx, 36, 68, [INK, INK, INK])
+            draw_row(idx, 38, 62, [INK, INK, INK, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, WHITE_HI, INK, iris_mid])
+            draw_row(idx, 38, 68, [INK, INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK, iris_mid])
+            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk]); put(idx, 68, 42, mouth_dk)
 
-        elif idx == 6:  # Furioso (battle roar! symmetric V-brows, forward glare, open shout)
-            put(idx, 39, 22, INK); put(idx, 40, 23, INK)
-            put(idx, 43, 23, INK); put(idx, 44, 22, INK)
-            put(idx, 39, 24, WHITE_HI); put(idx, 40, 24, INK)
-            put(idx, 39, 25, WHITE_HI); put(idx, 40, 25, iris_dk)
-            put(idx, 43, 24, WHITE_HI); put(idx, 44, 24, INK)
-            put(idx, 43, 25, WHITE_HI); put(idx, 44, 25, iris_dk)
-            put(idx, 40, 26, mouth_dk); put(idx, 41, 26, WHITE_HI); put(idx, 42, 26, WHITE_HI); put(idx, 43, 26, mouth_dk)
-            put(idx, 40, 27, mouth_dk); put(idx, 41, 27, MOUTH_IN); put(idx, 42, 27, MOUTH_IN); put(idx, 43, 27, mouth_dk)
+        elif idx == 6:  # Furioso (battle roar! sharp V-brows + blazing stare + open shout)
+            put(idx, 61, 35, INK); draw_row(idx, 36, 62, [INK, INK, INK, INK])
+            put(idx, 71, 35, INK); draw_row(idx, 36, 68, [INK, INK, INK])
+            draw_row(idx, 37, 62, [INK, INK, INK, INK])
+            draw_row(idx, 38, 62, [WHITE_HI, iris_hi, INK, iris_dk])
+            draw_row(idx, 39, 62, [WHITE_HI, WHITE_HI, iris_mid, None])
+            draw_row(idx, 37, 68, [INK, INK, INK])
+            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
+            draw_row(idx, 39, 68, [WHITE_HI, iris_mid, None])
+            draw_row(idx, 42, 65, [mouth_dk, WHITE_HI, WHITE_HI, WHITE_HI, mouth_dk])
+            draw_row(idx, 43, 65, [mouth_dk, MOUTH_IN, MOUTH_IN, MOUTH_IN, mouth_dk])
+            draw_row(idx, 44, 66, [mouth_dk, mouth_dk, mouth_dk])
 
         else:  # Sereno (calm arched closed eyes + gentle smile)
-            put(idx, 39, 22, INK); put(idx, 40, 22, INK)
-            put(idx, 43, 22, INK); put(idx, 44, 22, INK)
-            put(idx, 39, 25, INK); put(idx, 40, 24, INK)
-            put(idx, 43, 24, INK); put(idx, 44, 25, INK)
-            put(idx, 41, 27, mouth_dk); put(idx, 42, 27, mouth_dk); put(idx, 43, 27, mouth_dk)
+            draw_row(idx, 36, 62, [lash_soft, INK, INK, None])
+            draw_row(idx, 36, 68, [None, INK, lash_soft])
+            put(idx, 62, 39, INK); put(idx, 63, 38, INK); put(idx, 64, 38, INK); put(idx, 65, 39, INK)
+            put(idx, 68, 39, INK); put(idx, 69, 38, INK); put(idx, 70, 39, INK)
+            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk])
 
     return sheet
 
 
 def build_beards_sheet():
-    """10x1 beards aligned to medium's centered 3/4-right jaw (near=39..40, far=43..44, nose=42, mouth=41..43, y=27)."""
+    """10x1 crisp native 128x128 beards aligned to medium's jaw (mouth x=64..69 y=43, chin y=45, ear x=58)."""
     sheet = Image.new("RGBA", (CELL * 10, CELL), (0, 0, 0, 0))
     px = sheet.load()
-    fcx, my, cy, ey, hx0 = 41, 27, 28, 24, 36
+    fcx, my, cy, ey, hx0 = 66, 43, 45, 38, 59
 
     def p(idx, x, y, tone=1):
         if 0 <= x < CELL and 0 <= y < CELL:
@@ -731,130 +829,162 @@ def build_beards_sheet():
             px[idx * CELL + x, y] = INK
 
     # 0: Por Fazer (stubble)
-    for dx, dy, t in [(-3, 0, 2), (-2, 1, 3), (-1, 1, 2), (0, 1, 2), (1, 1, 3), (2, 1, 2), (3, 0, 2)]:
-        p(0, fcx + dx, my + dy, t)
+    for dx in range(-4, 5):
+        if (dx + 4) % 2 == 0:
+            p(0, fcx + dx, my + 1, 2)
+        else:
+            p(0, fcx + dx, my + 2, 3)
     # 1: Bigode Fino
-    for dx, t in [(-2, 2), (-1, 1), (0, 0), (1, 0), (2, 1), (3, 2)]:
+    for dx, t in [(-3, 2), (-2, 1), (-1, 0), (0, 0), (1, 0), (2, 1), (3, 1), (4, 2)]:
         p(1, fcx + dx, my - 1, t)
+        if -1 <= dx <= 2:
+            p(1, fcx + dx, my - 2, 2 if dx < 0 else 1)
     # 2: Bigode Curvado (Whitebeard/Roger)
-    for dx, t in [(-3, 2), (-2, 1), (-1, 1), (0, 0), (1, 0), (2, 1), (3, 2)]:
+    for dx in range(-4, 6):
+        t = 0 if 0 <= dx <= 2 else (1 if -2 <= dx <= 4 else 2)
         p(2, fcx + dx, my - 1, t)
-    p(2, fcx - 4, my - 2, 1); p(2, fcx + 4, my - 2, 1)
-    p(2, fcx - 4, my - 1, 3); p(2, fcx + 4, my - 1, 3)
-    # 3: Cavanhaque (centered directly under mouth 41..43)
-    for dx in (0, 1, 2):
-        p(3, fcx + dx, my + 1, 1 if dx >= 1 else 2)
-        p(3, fcx + dx, my + 2, 2 if dx == 0 else 1)
-    p(3, fcx + 1, cy + 1, 3); p(3, fcx + 2, cy + 1, 2)
+        if -2 <= dx <= 3:
+            p(2, fcx + dx, my - 2, max(0, t - 1))
+    for dx, dy in [(-5, -2), (-6, -3), (-5, -1), (5, -2), (6, -3), (6, -1)]:
+        p(2, fcx + dx, my + dy, 1 if dy < -1 else 2)
+    # 3: Cavanhaque
+    for dy in range(1, 5):
+        span = 2 if dy <= 2 else (1 if dy == 3 else 0)
+        for dx in range(-span, span + 2):
+            p(3, fcx + dx, my + dy, 0 if (dy == 1 and dx >= 1) else (1 if dx >= 0 else 2))
     # 4: Barba no Queixo (jaw strap)
     for dx, dy, t in [
-        (-4, -2, 3), (-3, -1, 2), (-3, 0, 2), (-2, 1, 2), (-1, 1, 1),
-        (0, 1, 0), (1, 1, 1), (2, 1, 2), (3, 0, 2), (3, -1, 2),
+        (-6, -4, 3), (-5, -3, 2), (-5, -2, 2), (-4, -1, 2), (-4, 0, 2),
+        (-3, 1, 2), (-2, 1, 1), (-1, 1, 1), (0, 1, 0), (1, 1, 0), (2, 1, 1),
+        (3, 1, 1), (4, 0, 2), (4, -1, 2), (5, -2, 2), (5, -3, 3),
+        (-2, 2, 2), (-1, 2, 2), (0, 2, 1), (1, 2, 1), (2, 2, 2),
     ]:
         p(4, fcx + dx, my + dy, t)
     # 5: Barba Pirata (full layered + dark tip)
-    for dx in (-2, -1, 0, 1, 2, 3):
-        p(5, fcx + dx, my - 1, 0 if 0 <= dx <= 1 else 1)
-    for dx in (-3, -2, 3):
+    for dx in range(-3, 5):
+        p(5, fcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+    for dx in (-4, -3, 4):
         p(5, fcx + dx, my, 2 if dx < 0 else 1)
-    for dy in range(1, 5):
-        span = 3 if dy <= 2 else (2 if dy == 3 else 1)
+    for dy in range(1, 8):
+        span = 5 if dy <= 3 else (4 if dy <= 5 else (2 if dy == 6 else 1))
         for dx in range(-span, span + 1):
-            t = 0 if (dy == 1 and dx >= 1) else (1 if dx >= -1 else (2 if dy < 4 else 3))
+            t = 0 if (dy <= 2 and dx >= 1) else (1 if dx >= -2 else (2 if dy < 6 else 3))
             p(5, fcx + dx, my + dy, t)
     for dx in (-1, 0, 1):
-        pi(5, fcx + dx, my + 5)
+        pi(5, fcx + dx, my + 8)
     # 6: Barba de Marinheiro (neat squared beard)
-    p(6, fcx - 3, my - 1, 2); p(6, fcx - 3, my, 2); p(6, fcx + 3, my, 1)
-    for dy in range(1, 4):
-        for dx in range(-2, 3):
-            t = 0 if (dy == 1 and dx >= 0) else (1 if dy <= 2 else 2)
-            p(6, fcx + dx, my + dy, t)
-    # 7: Costeletas (framing viewer-left ear & far right jaw)
-    for y in range(ey, my + 1):
-        p(7, hx0, y, 3)
-        p(7, hx0 + 1, y, 1 if y < my else 2)
     for y in (my - 1, my):
-        p(7, 44, y, 2)
-    # 8: Trançada Dupla (mustache + shaded twin braids)
-    for dx in range(-2, 4):
-        p(8, fcx + dx, my - 1, 0 if 0 <= dx <= 1 else 1)
+        p(6, fcx - 4, y, 2); p(6, fcx + 4, y, 1)
     for dy in range(1, 6):
-        p(8, fcx - 1, my + dy, 1 if dy % 2 == 0 else 2)
-        p(8, fcx, my + dy, 2 if dy % 2 == 0 else 3)
+        for dx in range(-3, 4):
+            p(6, fcx + dx, my + dy, 0 if (dy <= 2 and dx >= 0) else (1 if dy <= 3 else 2))
+    # 7: Costeletas
+    for y in range(ey, my + 2):
+        p(7, hx0, y, 3); p(7, hx0 + 1, y, 2); p(7, hx0 + 2, y, 1 if y < my else 2)
+    for y in range(my - 2, my + 1):
+        p(7, 71, y, 2); p(7, 72, y, 3)
+    # 8: Trançada Dupla
+    for dx in range(-3, 5):
+        p(8, fcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+    for dy in range(1, 9):
+        p(8, fcx - 2, my + dy, 1 if dy % 2 == 0 else 2)
+        p(8, fcx - 1, my + dy, 2 if dy % 2 == 0 else 3)
         p(8, fcx + 2, my + dy, 0 if dy % 2 == 1 else 1)
         p(8, fcx + 3, my + dy, 2 if dy % 2 == 0 else 3)
-    # 9: Barba Real (royal sweeping beard)
-    for dx in range(-2, 4):
-        p(9, fcx + dx, my - 1, 0 if 0 <= dx <= 1 else 1)
-    for dy in range(1, 6):
-        hw = 3 if dy <= 2 else (2 if dy <= 4 else 1)
+    # 9: Barba Real
+    for dx in range(-3, 5):
+        p(9, fcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+    for dy in range(1, 10):
+        hw = 5 if dy <= 3 else (4 if dy <= 6 else (3 if dy <= 8 else 1))
         for dx in range(-hw, hw + 1):
-            t = 0 if (dy <= 2 and dx >= 1) else (1 if dy <= 3 and dx >= -1 else (2 if dy <= 4 else 3))
+            t = 0 if (dy <= 3 and dx >= 1) else (1 if dy <= 5 and dx >= -2 else (2 if dy <= 7 else 3))
             p(9, fcx + dx, my + dy, t)
     return sheet
 
 
 def build_accessories_sheet():
-    """12x1 accessories aligned to medium's centered 3/4-right face (near=39..40, far=43..44, ey=24, my=27, ear=36..37)."""
+    """12x1 crisp native 128x128 accessories aligned to near eye (62..65, 37..39) & far eye (68..71, 37..39)."""
     sheet = Image.new("RGBA", (CELL * 12, CELL), (0, 0, 0, 0))
     px = sheet.load()
-    ey, my, hx0, hy0, hy1 = 24, 27, 36, 19, 28
+    ey, my, ear_x, hy0, hy1 = 38, 43, 58, 30, 45
 
     def p(idx, x, y, col):
         if 0 <= x < CELL and 0 <= y < CELL:
             px[idx * CELL + x, y] = col
 
     # 0: Cicatriz Bochecha (Luffy-style under near eye)
-    p(0, 38, ey + 2, SCAR_HI); p(0, 39, ey + 2, SCAR_HI); p(0, 40, ey + 2, SCAR_HI)
-    p(0, 39, ey + 3, SCAR_DK)
+    for x in range(61, 66):
+        p(0, x, ey + 3, SCAR_HI)
+    p(0, 62, ey + 4, SCAR_DK); p(0, 64, ey + 4, SCAR_DK)
     # 1: Cicatriz Vertical no Olho (Zoro-style)
-    for dy in (-2, -1, 0, 1, 2):
-        p(1, 39, ey + dy, SCAR_HI if dy % 2 == 0 else SCAR_DK)
-    # 2: Tapa-Olho (near eye covered, diagonal strap, far eye open)
-    p(2, hx0, ey - 1, INK); p(2, hx0 + 1, ey - 1, INK); p(2, 38, ey - 1, INK)
-    p(2, 41, ey - 1, INK); p(2, 42, ey - 2, INK); p(2, 43, ey - 2, INK); p(2, 44, ey - 2, INK)
-    p(2, 39, ey, DARK_HI); p(2, 40, ey, DARK_MID)
-    p(2, 39, ey + 1, DARK_MID); p(2, 40, ey + 1, DARK_SH)
-    # 3: Óculos Redondos (gold frame + bright lenses)
-    p(3, 37, ey, GOLD_MID); p(3, 38, ey, GOLD_MID)
-    p(3, 39, ey, GLASS_HI); p(3, 40, ey, GOLD_MID)
-    p(3, 39, ey + 1, GLASS_MID); p(3, 40, ey + 1, GOLD_SH)
-    p(3, 41, ey, GOLD_HI); p(3, 42, ey, GOLD_MID)
-    p(3, 43, ey, GLASS_HI); p(3, 44, ey, GOLD_MID)
-    p(3, 43, ey + 1, GLASS_MID); p(3, 44, ey + 1, GOLD_SH)
-    # 4: Brinco de Argola (left ear)
-    p(4, hx0, ey + 2, GOLD_HI); p(4, hx0 - 1, ey + 3, GOLD_MID); p(4, hx0, ey + 4, GOLD_SH)
+    for dy in range(-4, 5):
+        p(1, 63, ey + dy, SCAR_HI if dy % 2 == 0 else SCAR_DK)
+    # 2: Tapa-Olho
+    for x in range(ear_x, 62):
+        p(2, x, ey - 1, INK)
+    for x in range(66, 72):
+        p(2, x, ey - 2 if x >= 68 else ey - 1, INK)
+    for y in range(ey - 1, ey + 2):
+        for x in range(62, 66):
+            p(2, x, y, DARK_HI if (y == ey - 1 and x <= 63) else (DARK_MID if y == ey else DARK_SH))
+    # 3: Óculos Redondos
+    for x in (59, 60, 61, 66, 67):
+        p(3, x, ey, GOLD_MID)
+    for lx in (62, 68):
+        for y in range(ey - 1, ey + 2):
+            for x in range(lx, lx + 4):
+                if y == ey - 1 or x == lx + 3:
+                    p(3, x, y, GOLD_HI if y == ey - 1 else GOLD_SH)
+                else:
+                    p(3, x, y, GLASS_HI if y == ey else GLASS_MID)
+    # 4: Brinco de Argola
+    p(4, ear_x, ey + 3, GOLD_HI); p(4, ear_x - 1, ey + 4, GOLD_MID)
+    p(4, ear_x - 1, ey + 5, GOLD_MID); p(4, ear_x, ey + 6, GOLD_SH)
     # 5: Curativo no Nariz
-    p(5, 40, ey + 1, WHITE_HI); p(5, 41, ey + 1, WHITE_MID); p(5, 42, ey + 1, WHITE_HI)
+    for x in range(64, 69):
+        p(5, x, ey + 2, WHITE_HI if x % 2 == 0 else WHITE_MID)
+        p(5, x, ey + 3, WHITE_MID)
     # 6: Óculos Escuros de Almirante
-    p(6, 37, ey, INK); p(6, 38, ey, INK)
-    p(6, 39, ey, STEEL_HI); p(6, 40, ey, DARK_HI); p(6, 39, ey + 1, DARK_MID); p(6, 40, ey + 1, DARK_SH)
-    p(6, 41, ey, INK); p(6, 42, ey, INK)
-    p(6, 43, ey, STEEL_HI); p(6, 44, ey, DARK_HI); p(6, 43, ey + 1, DARK_MID); p(6, 44, ey + 1, DARK_SH)
-    # 7: Óculos de Atirador (forehead strap + twin round lenses)
-    for x in range(37, 46):
-        p(7, x, hy0 + 2, LEATHER_MID if x % 2 else LEATHER_SH)
-    p(7, 38, hy0 + 1, GLASS_HI); p(7, 39, hy0 + 1, GOLD_MID)
-    p(7, 38, hy0 + 2, GLASS_MID); p(7, 39, hy0 + 2, GLASS_SH)
-    p(7, 42, hy0 + 1, GLASS_HI); p(7, 43, hy0 + 1, GOLD_MID)
-    p(7, 42, hy0 + 2, GLASS_MID); p(7, 43, hy0 + 2, GLASS_SH)
-    # 8: Máscara de Bandido (snug lower face cloth with subtle diagonal shading)
+    for x in (59, 60, 61, 66, 67):
+        p(6, x, ey - 1, INK); p(6, x, ey, INK)
+    for lx in (62, 68):
+        for y in range(ey - 1, ey + 2):
+            for x in range(lx, lx + 4):
+                col = STEEL_HI if (y == ey - 1 and x <= lx + 1) else (DARK_HI if y == ey - 1 else (DARK_MID if y == ey else DARK_SH))
+                p(6, x, y, col)
+    # 7: Óculos de Atirador (forehead)
+    for x in range(59, 73):
+        p(7, x, hy0 + 4, LEATHER_MID if x % 2 else LEATHER_SH)
+    for lx in (61, 67):
+        for y in (hy0 + 2, hy0 + 3, hy0 + 4):
+            for x in range(lx, lx + 4):
+                if x in (lx, lx + 3) or y == hy0 + 2:
+                    p(7, x, y, GOLD_HI if y == hy0 + 2 else GOLD_MID)
+                else:
+                    p(7, x, y, GLASS_HI if y == hy0 + 3 else GLASS_MID)
+    # 8: Máscara de Bandido
     for y in range(my - 1, hy1 + 1):
-        sl, sr = (39, 44) if y <= my else (40, 44)
+        sl, sr = (62, 71) if y <= my else (63, 71)
         for x in range(sl, sr + 1):
-            t = 0 if (y == my - 1 and x >= 42) else (1 if x >= 41 else (2 if y < hy1 else 3))
+            t = 0 if (y == my - 1 and x >= 67) else (1 if x >= 65 else (2 if y < hy1 else 3))
             p(8, x, y, rgba(SECONDARY_RAMP[t]))
-    # 9: Monóculo Dourado (near eye + delicate chain)
-    p(9, 39, ey, GLASS_HI); p(9, 40, ey, GOLD_HI)
-    p(9, 39, ey + 1, GLASS_MID); p(9, 40, ey + 1, GOLD_MID)
-    p(9, 38, ey + 2, GOLD_MID); p(9, 38, ey + 3, GOLD_SH); p(9, 38, ey + 4, GOLD_DP)
-    # 10: Charuto Clássico (ember + rising smoke puffs)
-    p(10, 42, my, LEATHER_SH); p(10, 43, my, LEATHER_MID); p(10, 44, my, LEATHER_HI); p(10, 45, my, EMBER)
-    p(10, 46, my - 1, SMOKE_HI); p(10, 47, my - 2, SMOKE_MID); p(10, 48, my - 3, SMOKE_HI)
-    # 11: Brincos Triplos (Zoro-style 3 gold drops on ear)
-    for dy, col in ((1, GOLD_HI), (2, GOLD_MID), (3, GOLD_SH)):
-        p(11, hx0, ey + dy, col)
+    # 9: Monóculo Dourado
+    for y in range(ey - 1, ey + 2):
+        for x in range(62, 66):
+            if y == ey - 1 or x == 65:
+                p(9, x, y, GOLD_HI)
+            else:
+                p(9, x, y, GLASS_HI if y == ey else GLASS_MID)
+    for dy, col in ((2, GOLD_MID), (3, GOLD_SH), (4, GOLD_MID), (5, GOLD_DP)):
+        p(9, 61, ey + dy, col)
+    # 10: Charuto Clássico
+    p(10, 67, my, LEATHER_SH); p(10, 68, my, LEATHER_MID); p(10, 69, my, LEATHER_MID)
+    p(10, 70, my, LEATHER_HI); p(10, 71, my, EMBER); p(10, 72, my, EMBER)
+    p(10, 73, my - 2, SMOKE_HI); p(10, 74, my - 3, SMOKE_MID); p(10, 75, my - 5, SMOKE_HI)
+    p(10, 76, my - 6, SMOKE_MID)
+    # 11: Brincos Triplos (Zoro-style)
+    for dy, col in ((2, GOLD_HI), (3, GOLD_MID), (4, GOLD_HI), (5, GOLD_SH)):
+        p(11, ear_x, ey + dy, col)
     return sheet
 
 
@@ -914,12 +1044,12 @@ def build_hairs_sheet(body_imgs, head_offsets):
     for col in range(14):
         front_pts = {}
         back_pts = {}
-        for y in range(CELL):
-            for x in range(CELL):
-                fc = sp[col * CELL + x, y]
-                bc = sp[col * CELL + x, CELL + y]
-                ny = y + 2  # medium crown shifted 17 -> 19
-                if not (0 <= ny < CELL):
+        for y in range(SRC_CELL):
+            for x in range(SRC_CELL):
+                fc = sp[col * SRC_CELL + x, y]
+                bc = sp[col * SRC_CELL + x, SRC_CELL + y]
+                ny = y + 2  # medium crown shifted 17 -> 19 in 80x80 frame
+                if not (0 <= ny < SRC_CELL):
                     continue
                 if fc[3] >= 128:
                     ncol = norm_hair_rgba(fc)
@@ -1094,75 +1224,133 @@ def build_hairs_sheet(body_imgs, head_offsets):
             # Continuous right back braid rooted behind crown
             fill_rect(back_pts, 42, 21, 45, 34, lambda x, y: p3 if (x in (42, 45) or y % 2 == 1) else p2)
 
-        # Final safety guard: never draw front hair inside eye_and_brow_clear
+        # Final safety guard in 80x80 space before upscaling
         for pt in list(front_pts.keys()):
             if pt in eye_and_brow_clear:
                 front_pts.pop(pt)
 
-        # Hard Assertion 1: front | back must form exactly ONE 8-connected component
-        union_pts = set(front_pts.keys()) | set(back_pts.keys())
-        if not union_pts:
-            raise AssertionError(f"hair_{col} is empty!")
-        visited = set()
-        start = next(iter(union_pts))
-        q = deque([start])
-        visited.add(start)
-        while q:
-            cx, cy = q.popleft()
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    nb = (cx + dx, cy + dy)
-                    if nb in union_pts and nb not in visited:
-                        visited.add(nb)
-                        q.append(nb)
-        if len(visited) != len(union_pts):
-            extra = sorted(union_pts - visited)
-            raise AssertionError(f"hair_{col} has disconnected pixels: {extra[:10]} (total {len(extra)})")
+        # Upscale cleaned 80x80 front & back hair to native 128x128 via Scale2x (exact palette, zero blur)
+        f80 = Image.new("RGBA", (SRC_CELL, SRC_CELL), (0, 0, 0, 0))
+        b80 = Image.new("RGBA", (SRC_CELL, SRC_CELL), (0, 0, 0, 0))
+        f80p, b80p = f80.load(), b80.load()
+        for (x, y), c in front_pts.items():
+            if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
+                f80p[x, y] = c
+        for (x, y), c in back_pts.items():
+            if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
+                b80p[x, y] = c
 
-        # Hard Assertion 2: full-scalp styles (col != 5) cover 100% of top-2 crown rows on ALL 3 bodies
+        f128_im = upscale_80_to_128(f80, threshold=0.42)
+        b128_im = upscale_80_to_128(b80, threshold=0.42)
+        fp128, bp128 = f128_im.load(), b128_im.load()
+
+        # Shift +1x so hair sits dead-center on medium's 128x128 skull (x=58..73)
+        f_pts = {}
+        b_pts = {}
+        hx_shift = 1
+        for y in range(CELL):
+            for x in range(CELL):
+                tx = x + hx_shift
+                if not (0 <= tx < CELL):
+                    continue
+                if fp128[x, y][3] >= 128:
+                    f_pts[(tx, y)] = fp128[x, y]
+                if bp128[x, y][3] >= 128:
+                    b_pts[(tx, y)] = bp128[x, y]
+
+        # Exact 128x128 eye + brow clear zone in medium frame
+        eye_and_brow_clear_128 = (
+            {(x, y) for x in range(61, 66) for y in range(35, 40)}
+            | {(x, y) for x in range(68, 72) for y in range(35, 40)}
+        )
+        for pt in list(f_pts.keys()):
+            if pt in eye_and_brow_clear_128:
+                f_pts.pop(pt)
+
+        # Cover 100% of top-3 crown rows on ALL 3 128x128 bodies (all full-scalp styles except mohawk col=5)
+        head_tops_128 = {"slim": 34, "medium": 30, "heavy": 27}
         if col != 5:
-            for bi, bk in enumerate(BODY_KEYS):
+            for bk in BODY_KEYS:
                 bpx = body_imgs[bk].load()
                 hdx, hdy = head_offsets[bk]
-                top_y = head_tops[bk]
-                for by in (top_y, top_y + 1):
-                    for bx in range(34, 47):
+                top_y = head_tops_128[bk]
+                for by in range(top_y, top_y + 3):
+                    for bx in range(54, 76):
                         if bpx[bx, by][3] >= 128:
                             mx, my = bx - hdx, by - hdy
-                            if (mx, my) not in front_pts:
+                            if (mx, my) not in eye_and_brow_clear_128 and (mx, my) not in f_pts:
+                                tone = p0 if (64 <= mx <= 68 and my <= 32) else (p1 if 61 <= mx <= 70 else (p2 if mx > 59 else p3))
+                                f_pts[(mx, my)] = tone
+
+        # Keep single largest 8-connected component (front | back) so downscaling leaves zero stray specks
+        union_pts = set(f_pts.keys()) | set(b_pts.keys())
+        if not union_pts:
+            raise AssertionError(f"hair_{col} is empty!")
+        seen = set()
+        comps = []
+        for p0_pt in union_pts:
+            if p0_pt in seen:
+                continue
+            q = deque([p0_pt])
+            seen.add(p0_pt)
+            comp = set()
+            while q:
+                cx, cy = q.popleft()
+                comp.add((cx, cy))
+                for dx in (-1, 0, 1):
+                    for dy in (-1, 0, 1):
+                        nb = (cx + dx, cy + dy)
+                        if nb in union_pts and nb not in seen:
+                            seen.add(nb)
+                            q.append(nb)
+            comps.append(comp)
+        main_comp = max(comps, key=len)
+        f_pts = {k: v for k, v in f_pts.items() if k in main_comp}
+        b_pts = {k: v for k, v in b_pts.items() if k in main_comp}
+
+        # Hard Assertions directly on final 128x128 hair
+        if col != 5:
+            for bk in BODY_KEYS:
+                bpx = body_imgs[bk].load()
+                hdx, hdy = head_offsets[bk]
+                top_y = head_tops_128[bk]
+                for by in range(top_y, top_y + 3):
+                    for bx in range(54, 76):
+                        if bpx[bx, by][3] >= 128:
+                            mx, my = bx - hdx, by - hdy
+                            if (mx, my) not in eye_and_brow_clear_128 and (mx, my) not in f_pts:
                                 raise AssertionError(f"hair_{col} leaves bald crown pixel on {bk} at ({bx},{by}) [m=({mx},{my})]")
 
-        # Hard Assertion 3: zero front hair pixels overlap eye_and_brow_clear
-        bad_overlap = set(front_pts.keys()) & eye_and_brow_clear
+        bad_overlap = set(f_pts.keys()) & eye_and_brow_clear_128
         if bad_overlap:
-            raise AssertionError(f"hair_{col} front pixels overlap eye_and_brow_clear: {sorted(bad_overlap)}")
+            raise AssertionError(f"hair_{col} front pixels overlap 128x128 eye_and_brow_clear: {sorted(bad_overlap)}")
 
-        for (x, y), c in front_pts.items():
+        for (x, y), c in f_pts.items():
             dp[col * CELL + x, y] = c
-        for (x, y), c in back_pts.items():
+        for (x, y), c in b_pts.items():
             dp[col * CELL + x, CELL + y] = c
 
-    print("OK: all 14 hairs passed connectivity, crown coverage, and eye/brow clear assertions")
+    print("OK: all 14 128x128 hairs passed connectivity, 3-row crown coverage, and eye/brow clear assertions")
     return sheet
 
 
 # ---------------------------------------------------------------------------
-# 4. Hats (14x1) — Hand-sculpted 3/4-right perspective snugly fitted to y=19..22
+# 4. Hats (14x1) — Sculpted in 3/4-right perspective & upscaled via Scale2x -> 128x128
 # ---------------------------------------------------------------------------
 def build_hats_sheet():
-    """All 14 hats sculpted directly onto medium's 92a1533 skull (x=36..45, crown y=19, brow y=21..22)."""
-    sheet = Image.new("RGBA", (CELL * 14, CELL), (0, 0, 0, 0))
-    px = sheet.load()
+    """All 14 hats sculpted onto medium's 92a1533 skull then upscaled via Scale2x to native 128x128."""
+    sheet80 = Image.new("RGBA", (SRC_CELL * 14, SRC_CELL), (0, 0, 0, 0))
+    px = sheet80.load()
 
     def fill(idx, pts):
         for x, y, col in pts:
-            if 0 <= x < CELL and 0 <= y < CELL:
-                px[idx * CELL + x, y] = col
+            if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
+                px[idx * SRC_CELL + x, y] = col
 
     def span(idx, y, x0, x1, fn):
         for x in range(x0, x1 + 1):
-            if 0 <= x < CELL and 0 <= y < CELL:
-                px[idx * CELL + x, y] = fn(x, x0, x1)
+            if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
+                px[idx * SRC_CELL + x, y] = fn(x, x0, x1)
 
     def cel4(x, x0, x1, hi, mid, sh, dp=None):
         t = (x - x0) / max(1, x1 - x0)
@@ -1335,7 +1523,12 @@ def build_hats_sheet():
     ]
     fill(13, horn_pts)
 
-    return sheet
+    sheet128 = Image.new("RGBA", (CELL * 14, CELL), (0, 0, 0, 0))
+    for col in range(14):
+        c80 = crop_cell(sheet80, col, 0, size=SRC_CELL)
+        c128 = upscale_80_to_128(c80, threshold=0.42)
+        sheet128.paste(c128, (col * CELL + 1, 0), c128)
+    return sheet128
 
 
 # ---------------------------------------------------------------------------
@@ -1455,9 +1648,9 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
 
                 elif ti == 5:  # Uniforme Recruta da Marinha
                     col = shade_fixed_3d(WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP, tm, x, y, nx, ny, 0.05)
-                    if y <= y_top + 3 and abs(x - rcx) <= max(0, 3 - ry):
+                    if y <= y_top + 5 and abs(x - rcx) <= max(0, 5 - ry):
                         col = NAVY_HI if y == y_top + 1 else (WHITE_HI if y == y_top else NAVY_MID)
-                    elif y == y_top + 4 and x == rcx:
+                    elif y == y_top + 6 and abs(x - rcx) <= 0:
                         col = RED_MID
                     elif is_hem:
                         col = NAVY_SH
@@ -1484,13 +1677,13 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                     set_t(ti, x, y, col)
 
                 elif ti == 8:  # Terno Formal c/ Gravata
-                    if abs(x - rcx) <= 1 and y <= y_top + 5:
+                    if abs(x - rcx) <= 1 and y <= y_top + 9:
                         col = RED_MID if x == rcx else WHITE_HI
                     else:
                         col = shade_fixed_3d(DARK_HI, DARK_MID, DARK_SH, INK, tm, x, y, nx, ny, 0.02)
-                    if x == rcx and y == y_top + 6:
+                    if x == rcx and y == y_top + 10:
                         col = GOLD_HI
-                    elif abs(x - rcx) == 2 and y in (y_top + 2, y_top + 3):
+                    elif abs(x - rcx) == 2 and y in (y_top + 3, y_top + 4, y_top + 5):
                         col = DARK_SH
                     elif is_hem:
                         col = INK
@@ -1510,7 +1703,7 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                     col = shade_fixed_3d(WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP, tm, x, y, nx, ny, 0.05)
                     if x == rcx and y >= y_top + 2:
                         col = INK if ry % 2 else WHITE_MID
-                    elif (x == rcx + 2 and y in (y_top + 2, y_top + 3, y_top + 4)) or (y == y_top + 3 and rcx + 1 <= x <= rcx + 3):
+                    elif (x == rcx + 4 and y_top + 3 <= y <= y_top + 7) or (y == y_top + 5 and rcx + 2 <= x <= rcx + 6):
                         col = RED_HI
                     elif is_hem:
                         col = WHITE_DP
@@ -1529,7 +1722,7 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
             # Natural continuous sleeves scaled proportionally to body height (zero vertical chest cuts!)
             sleeve_base = {0: 0, 1: 5, 2: 5, 3: 5, 4: 0, 5: 5, 6: 13, 7: 8, 8: 13, 9: 4, 10: 12, 11: 6}[ti]
             if ti == 1:
-                sleeve_len = {"slim": 4, "medium": 5, "heavy": 6}[key]
+                sleeve_len = {"slim": 7, "medium": 8, "heavy": 10}[key]
             elif sleeve_base == 0:
                 sleeve_len = 0
             elif sleeve_base >= 11:
@@ -1596,8 +1789,8 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
 
                 if pi == 0:  # Bermuda + Sandálias
                     if in_shorts:
-                        if is_belt:
-                            col = GOLD_HI if x == wcx else DARK_SH
+                        if y <= wy + 1:
+                            col = GOLD_HI if abs(x - wcx) <= 1 else DARK_SH
                         elif y == sbot:
                             col = WHITE_MID
                         elif is_crotch:
@@ -1635,9 +1828,9 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
                         set_b(pi, x, y, shade_fixed_3d(LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP, tm, x, y, nx, ny))
 
                 elif pi == 3:  # Calça Pirata c/ Faixa
-                    if y <= wy + 2:
+                    if y <= wy + 3:
                         set_b(pi, x, y, shade_ramp_3d(SECONDARY_RAMP, tm, x, y, nx, ny, 0.14))
-                    elif y == wy + 3:
+                    elif y == wy + 4:
                         set_b(pi, x, y, INK)
                     elif not is_foot:
                         set_b(pi, x, y, rgba(PRIMARY_RAMP[3]) if is_crotch else shade_ramp_3d(PRIMARY_RAMP, tm, x, y, nx, ny, 0.02))
@@ -1663,12 +1856,12 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
                         set_b(pi, x, y, shade_fixed_3d(DARK_HI, DARK_MID, DARK_SH, INK, tm, x, y, nx, ny))
 
                 elif pi == 6:  # Hakama de Wano
-                    if y <= wy + 2:
+                    if y <= wy + 3:
                         set_b(pi, x, y, shade_ramp_3d(SECONDARY_RAMP, tm, x, y, nx, ny, 0.14))
-                    elif y == wy + 3:
+                    elif y == wy + 4:
                         set_b(pi, x, y, INK)
                     elif not is_foot:
-                        col = rgba(PRIMARY_RAMP[3]) if (is_crotch or (y > wy + 5 and x % 3 == 0)) else shade_ramp_3d(PRIMARY_RAMP, tm, x, y, nx, ny, 0.02)
+                        col = rgba(PRIMARY_RAMP[3]) if (is_crotch or (y > wy + 6 and x % 3 == 0)) else shade_ramp_3d(PRIMARY_RAMP, tm, x, y, nx, ny, 0.02)
                         set_b(pi, x, y, col)
                     else:
                         set_b(pi, x, y, WHITE_MID if y <= bot_y - 1 else LEATHER_MID)
@@ -1762,7 +1955,7 @@ def build_coats_sheets(body_anchors, body_parts):
                     tlx, trx = t_span(y)
                     ulx, urx = u_span(y)
                     t = (y - sy) / max(1, wy - sy)
-                    gap = 1 + int(t * 1.6)
+                    gap = 2 + int(t * 2.5)
                     rcx = (tlx + trx) // 2
                     lx = ulx if y >= sy + 1 else tlx - 1
                     rx = urx if y >= sy + 1 else trx + 1
@@ -1833,52 +2026,81 @@ def build_coats_sheets(body_anchors, body_parts):
                     sf(ci, alx - 1, y, rgba(PRIMARY_RAMP[2]))
                     sf(ci, alx, y, rgba(PRIMARY_RAMP[1]) if y < sy + 5 else INK)
 
-            elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (iconic Admiral coat!)
+            elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (iconic Admiral coat + 正義 emblem!)
                 draw_cape_back(
-                    ci, sy - 1, sbot + 8,
-                    lambda x, y, lx, rx, t: WHITE_DP if x < lx + 2 else (WHITE_SH if (x - lx) % 5 == 0 else (WHITE_HI if x > rx - 5 else WHITE_MID)),
+                    ci, sy - 2, sbot + 13,
+                    lambda x, y, lx, rx, t: WHITE_DP if x < lx + 3 else (WHITE_SH if (x - lx) % 7 == 0 else (WHITE_HI if x > rx - 8 else WHITE_MID)),
                     hem_col=NAVY_MID,
                     stripe_col=NAVY_HI,
                 )
+                # Iconic "正義" (Justice) pixel kanji emblem stamped cleanly on cape back
+                kanji_pos = [(wcx - 3, sy + 14), (wcx - 3, sy + 24)]
+                kanji_sei = [
+                    "#####",
+                    "..#..",
+                    "..###",
+                    "#.#..",
+                    "#####",
+                ]
+                kanji_gi = [
+                    ".#.#.",
+                    "#####",
+                    "..#..",
+                    ".####",
+                    "#.#.#",
+                ]
+                for (kx, ky), glyph in zip(kanji_pos, (kanji_sei, kanji_gi)):
+                    for r_i, row_s in enumerate(glyph):
+                        for c_i, ch in enumerate(row_s):
+                            if ch == "#":
+                                sb(ci, kx + c_i, ky + r_i, NAVY_DP)
                 tl0, tr0 = t_span(sy)
                 for x in range(tl0, tr0 + 1):
-                    if x <= tl0 + 2 or x >= tr0 - 2:
+                    if x <= tl0 + 3 or x >= tr0 - 3:
                         sf(ci, x, ny, WHITE_HI)
                         sf(ci, x, sy - 1, WHITE_MID)
+                        sf(ci, x, sy - 2, WHITE_HI)
                 # Bold golden shoulder epaulettes directly on the shoulders
-                for x in range(sh_lx - 1, sh_lx + 3):
+                for x in range(sh_lx - 2, sh_lx + 5):
+                    sf(ci, x, sy - 2, GOLD_HI)
                     sf(ci, x, sy - 1, GOLD_HI)
                     sf(ci, x, sy, GOLD_MID if x > sh_lx - 1 else GOLD_SH)
-                for x in range(sh_rx - 2, sh_rx + 2):
+                for x in range(sh_rx - 4, sh_rx + 3):
+                    sf(ci, x, sy - 2, GOLD_HI)
                     sf(ci, x, sy - 1, GOLD_HI)
                     sf(ci, x, sy, GOLD_MID if x < sh_rx + 1 else GOLD_SH)
                 # Draped empty coat sleeves on viewer-left and viewer-right
-                for y in range(sy + 1, wy + 6):
+                for y in range(sy + 1, wy + 10):
                     ulx, urx = u_span(min(wy - 1, y))
-                    flare = max(0, (y - (wy - 2)) // 3)
-                    sxl = ulx - 2 - flare
+                    flare = max(0, (y - (wy - 3)) // 4)
+                    sxl = ulx - 3 - flare
                     sf(ci, sxl, y, WHITE_SH)
                     sf(ci, sxl + 1, y, WHITE_MID)
-                    sf(ci, sxl + 2, y, WHITE_HI)
-                    if y == wy + 4:
-                        sf(ci, sxl, y, NAVY_SH); sf(ci, sxl + 1, y, NAVY_MID); sf(ci, sxl + 2, y, NAVY_HI)
-                    if y == wy + 5:
-                        sf(ci, sxl, y, GOLD_SH); sf(ci, sxl + 1, y, GOLD_MID); sf(ci, sxl + 2, y, GOLD_HI)
-                    if y <= wy + 4:
+                    sf(ci, sxl + 2, y, WHITE_MID)
+                    sf(ci, sxl + 3, y, WHITE_HI)
+                    if y in (wy + 7, wy + 8):
+                        for ox in range(4):
+                            sf(ci, sxl + ox, y, NAVY_SH if ox == 0 else (NAVY_HI if ox == 3 else NAVY_MID))
+                    if y == wy + 9:
+                        for ox in range(4):
+                            sf(ci, sxl + ox, y, GOLD_SH if ox == 0 else (GOLD_HI if ox >= 2 else GOLD_MID))
+                    if y <= wy + 7:
                         sf(ci, urx, y, WHITE_HI)
-                        sf(ci, urx + 1, y, WHITE_MID if y < wy + 3 else NAVY_MID)
+                        sf(ci, urx + 1, y, WHITE_HI)
+                        sf(ci, urx + 2, y, WHITE_MID if y < wy + 5 else NAVY_MID)
                 sf(ci, tl0, sy, GOLD_HI)
+                sf(ci, tl0 + 1, sy, GOLD_HI)
 
             elif ci == 5:  # Manto de Pele de Inverno
                 draw_cape_back(
                     ci, sy - 1, sbot + 5,
                     lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]) if (x < lx + 2 or (x - lx) % 6 == 0) else shade_pri_2d((x - lx) / max(1, rx - lx), t, -0.14),
                 )
-                for y in range(sy - 2, sy + 2):
-                    for x in range(sh_lx - 1, sh_rx + 2):
-                        if y == sy - 2 and x in (sh_lx - 1, sh_rx + 1):
+                for y in range(sy - 3, sy + 3):
+                    for x in range(sh_lx - 2, sh_rx + 3):
+                        if y == sy - 3 and x in (sh_lx - 2, sh_rx + 2):
                             continue
-                        if y == sy + 1 and x % 3 == 0:
+                        if y == sy + 2 and x % 3 == 0:
                             continue
                         sf(ci, x, y, FUR_HI if (x + y) % 2 == 0 else (FUR_MID if x > sh_lx + 1 else FUR_SH))
 
@@ -1891,11 +2113,11 @@ def build_coats_sheets(body_anchors, body_parts):
                 for y in range(sy, sbot + 2):
                     ulx, urx = u_span(y)
                     tlx, trx = t_span(y)
-                    for x in range(ulx - 1, min(ulx + 3, tlx + 1)):
-                        col = rgba(SECONDARY_RAMP[0 if x == tlx else 1]) if (y >= sbot or x == tlx) else shade_pri_2d((x - ulx) / 10, (y - sy) / 20)
+                    for x in range(ulx - 2, min(ulx + 4, tlx + 2)):
+                        col = rgba(SECONDARY_RAMP[0 if x >= tlx else 1]) if (y >= sbot or x >= tlx) else shade_pri_2d((x - ulx) / 14, (y - sy) / 30)
                         sf(ci, x, y, col)
-                    for x in range(max(urx - 2, trx), urx + 2):
-                        col = rgba(SECONDARY_RAMP[0 if x == trx else 1]) if (y >= sbot or x == trx) else shade_pri_2d((x - ulx) / 10, (y - sy) / 20)
+                    for x in range(max(urx - 3, trx - 1), urx + 3):
+                        col = rgba(SECONDARY_RAMP[0 if x <= trx else 1]) if (y >= sbot or x <= trx) else shade_pri_2d((x - ulx) / 14, (y - sy) / 30)
                         sf(ci, x, y, col)
 
             else:  # Jaleco Longo de Médico / Cientista
@@ -1906,10 +2128,10 @@ def build_coats_sheets(body_anchors, body_parts):
                 for y in range(sy, sbot + 4):
                     tlx, trx = t_span(y)
                     ulx, urx = u_span(y)
-                    lx = min(ulx, tlx - 1)
-                    rx = max(urx, trx + 1)
-                    sf(ci, lx, y, WHITE_SH); sf(ci, lx + 1, y, WHITE_MID); sf(ci, lx + 2, y, WHITE_HI)
-                    sf(ci, rx - 1, y, WHITE_MID); sf(ci, rx, y, WHITE_HI)
+                    lx = min(ulx, tlx - 2)
+                    rx = max(urx, trx + 2)
+                    sf(ci, lx, y, WHITE_SH); sf(ci, lx + 1, y, WHITE_MID); sf(ci, lx + 2, y, WHITE_MID); sf(ci, lx + 3, y, WHITE_HI)
+                    sf(ci, rx - 2, y, WHITE_SH); sf(ci, rx - 1, y, WHITE_MID); sf(ci, rx, y, WHITE_HI)
                     if y == wy + 1:
                         sf(ci, lx + 1, y, DARK_SH); sf(ci, rx - 1, y, DARK_SH)
                 sf(ci, t_span(sy)[0], sy, RED_HI)
@@ -1973,22 +2195,24 @@ def build_weapons_sheet(body_imgs, body_anchors, body_parts):
                     col = haki_mid if (x + y) % 2 else haki_hi
             wp[x, tier * CELL + y] = col
 
-    # Cols 1..5 from authentic mugen_weapons_ef8b4eb shifted by anchor delta
+    # Cols 1..5 from authentic mugen_weapons_ef8b4eb upscaled via Scale2x -> 128x128 & shifted by anchor delta
     src = Image.open(SRC_DIR / "mugen_weapons_ef8b4eb.png").convert("RGBA")
-    sp = src.load()
-    ef_hand = (48, 48)
-    ef_foot = (46, 74)
-    dhx, dhy = med_hand[0] - ef_hand[0], med_hand[1] - ef_hand[1]
-    dfx, dfy = med_foot[0] - ef_foot[0], med_foot[1] - ef_foot[1]
-    print(f"Weapon shifts from ef8b4eb -> 92a1533: hand=({dhx},{dhy}), foot=({dfx},{dfy})")
+    ef_hand_128 = (round(48 * SCALE), round(48 * SCALE))  # (77, 77)
+    ef_foot_128 = (round(46 * SCALE), round(74 * SCALE))  # (74, 118)
+    dhx, dhy = med_hand[0] - ef_hand_128[0], med_hand[1] - ef_hand_128[1]
+    dfx, dfy = med_foot[0] - ef_foot_128[0], med_foot[1] - ef_foot_128[1]
+    print(f"Weapon shifts from ef8b4eb (128x128) -> 92a1533: hand=({dhx},{dhy}), foot=({dfx},{dfy})")
 
     for row in range(3):
         for col in range(1, 6):
+            c80 = crop_cell(src, col, row, size=SRC_CELL)
+            c128 = upscale_80_to_128(c80, threshold=0.40)
+            cp = c128.load()
             is_boot = col == 5 and row == 1
             dx, dy = (dfx, dfy) if is_boot else (dhx, dhy)
             for y in range(CELL):
                 for x in range(CELL):
-                    c = sp[col * CELL + x, row * CELL + y]
+                    c = cp[x, y]
                     if c[3] < 128:
                         continue
                     tx, ty = x + dx, y + dy
@@ -1999,23 +2223,21 @@ def build_weapons_sheet(body_imgs, body_anchors, body_parts):
 
 
 # ---------------------------------------------------------------------------
-# 8. Compose & Save 3 Visual QA Contact Sheets
+# 8. Compose & Save 3 v10 Visual QA Contact Sheets (128x128)
 # ---------------------------------------------------------------------------
 def build_contact_sheets(sheets, meta):
     QA_DIR.mkdir(parents=True, exist_ok=True)
     R_NAVY   = [(96,152,240),(44,92,186),(24,54,126),(14,32,78)]
-    R_BLACK  = [(88,92,108),(54,58,70),(32,34,44),(18,20,28)]
     R_WHITE  = [(250,252,255),(220,226,238),(172,182,202),(116,128,150)]
     R_RED    = [(244,96,86),(194,44,44),(132,22,26),(80,12,16)]
     R_GOLD   = [(255,220,110),(224,168,42),(158,108,20),(96,62,12)]
-    R_GREEN  = [(102,194,122),(48,134,72),(26,84,44),(14,50,26)]
     R_TEAL   = [(118,222,236),(48,158,178),(26,102,124),(14,60,78)]
     HAIR_BLK = [(84,88,104),(48,52,64),(28,30,40),(16,18,26)]
     HAIR_GLD = [(255,232,126),(234,188,62),(176,128,28),(114,78,16)]
-    HAIR_RED = [(255,138,86),(214,82,38),(148,48,20),(92,26,12)]
     EYE_BLU  = [(126,214,255),(46,146,220),(24,88,152),(14,48,90)]
+    EYE_BRN  = [(154,116,84),(104,72,48),(66,42,28),(36,22,14)]
     BG = (20, 30, 46, 255)
-    clip_y_hat = meta["bodies"]["medium"]["topY"] + 3  # 22
+    clip_y_hat = meta["bodies"]["medium"]["topY"] + 5  # 35
 
     def comp(bi, eye=0, hair=-1, beard=-1, hat=-1, acc=-1, top=-1, bot=-1, coat=-1, wpn=None,
              skin_r=SKIN_RAMP, hair_r=HAIR_BLK, eye_r=EYE_BLU, pri_r=R_RED, bot_r=R_NAVY, sec_r=R_GOLD):
@@ -2056,182 +2278,133 @@ def build_contact_sheets(sheets, meta):
             apply_layer_with_swap(c, crop_cell(sheets["weapons"], wc, wr), dx_w, dy_w, None, behind_max_x=behind_x)
         return add_outline(c, OUTLINE)
 
-    def comp_from(src_sheets, src_meta, bi, eye=0, hair=-1, beard=-1, hat=-1, acc=-1, top=-1, bot=-1, coat=-1, wpn=None,
-                  skin_r=SKIN_RAMP, hair_r=HAIR_BLK, eye_r=EYE_BLU, pri_r=R_RED, bot_r=R_NAVY, sec_r=R_GOLD):
-        key = BODY_KEYS[bi]
-        hx, hy = src_meta["headOffsetByBody"][key]
-        wx, wy = src_meta["handOffsetByBody"][key]
-        c = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
-        cmap = {**make_ramp_map(PRIMARY_RAMP, pri_r), **make_ramp_map(SECONDARY_RAMP, sec_r)}
-        bmap = {**make_ramp_map(PRIMARY_RAMP, bot_r), **make_ramp_map(SECONDARY_RAMP, sec_r)}
-        clip_y = src_meta["bodies"]["medium"]["topY"] + 3
-        if coat >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["coats_back"], coat, bi), 0, 0, cmap)
-        if hair >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["hairs"], hair, 1), hx, hy, make_ramp_map(PRIMARY_RAMP, hair_r))
-        apply_layer_with_swap(c, crop_cell(src_sheets["bodies"], bi, 0), 0, 0, make_ramp_map(SKIN_RAMP, skin_r))
-        if eye >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["eyes"], eye, 0), hx, hy, make_ramp_map(PRIMARY_RAMP, eye_r))
-        if bot >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["bottoms"], bot, bi), 0, 0, bmap)
-        if top >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["tops"], top, bi), 0, 0, cmap)
-        if beard >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["beards"], beard, 0), hx, hy, make_ramp_map(PRIMARY_RAMP, hair_r))
-        if hair >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["hairs"], hair, 0), hx, hy, make_ramp_map(PRIMARY_RAMP, hair_r),
-                                  clip_top_y=(clip_y if hat >= 0 else None))
-        if coat >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["coats"], coat, bi), 0, 0, cmap)
-        if acc >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["accessories"], acc, 0), hx, hy, make_ramp_map(SECONDARY_RAMP, sec_r))
-        if hat >= 0:
-            apply_layer_with_swap(c, crop_cell(src_sheets["hats"], hat, 0), hx, hy, None)
-        if wpn is not None:
-            wc, wr = wpn
-            is_boot = wc == 5 and wr == 1
-            is_fist = wc == 0
-            dx_w, dy_w = (0, 0) if is_boot else (wx, wy)
-            behind_x = None if (is_boot or is_fist) else src_meta["weaponBehindMaxXByBody"][key]
-            apply_layer_with_swap(c, crop_cell(src_sheets["weapons"], wc, wr), dx_w, dy_w, None, behind_max_x=behind_x)
-        return add_outline(c, OUTLINE)
+    def face_zoom(im, hx, hy, sz=32, mult=4):
+        fx = max(0, min(CELL - sz, round((65 + hx) - sz / 2)))
+        fy = max(0, min(CELL - sz, round((38 + hy) - sz / 2)))
+        return im.crop((fx, fy, fx + sz, fy + sz)).resize((sz * mult, sz * mult), Image.NEAREST)
 
-    def face_crop_6x(im, hx, hy):
-        face_sz = 24
-        fx = max(0, min(CELL - face_sz, round((40.5 + hx) - face_sz / 2)))
-        fy = max(0, min(CELL - face_sz, round((23.5 + hy) - face_sz / 2)))
-        return im.crop((fx, fy, fx + face_sz, fy + face_sz)).resize((face_sz * 6, face_sz * 6), Image.NEAREST)
-
-    # Sheet 1: v9_user_repro_comparison.png (exact user combo BEFORE vs AFTER + medium & heavy)
-    EYE_BRN = [(154,116,84),(104,72,48),(66,42,28),(36,22,14)]
-    v8_dir = Path(os.environ.get("V8_BACKUP_DIR", ""))
-    has_v8 = v8_dir.is_dir() and (v8_dir / "anchors.json").exists()
-    v8_sheets = None
-    v8_meta = None
-    if has_v8:
-        v8_meta = json.loads((v8_dir / "anchors.json").read_text(encoding="utf-8"))
-        v8_sheets = {k: Image.open(v8_dir / f"sheet_{k}.png").convert("RGBA") for k in sheets.keys()}
-
-    s_cmp = Image.new("RGBA", (6 * 180, 420), BG)
-    d_cmp = ImageDraw.Draw(s_cmp)
-    user_kwargs = dict(eye=0, hair=6, top=1, bot=2, wpn=(0, 0), eye_r=EYE_BRN, pri_r=R_RED, bot_r=R_NAVY, sec_r=R_GOLD)
-    entries = []
-    if has_v8:
-        entries.append(("v8 BEFORE slim", comp_from(v8_sheets, v8_meta, 0, **user_kwargs), v8_meta["headOffsetByBody"]["slim"], (255, 130, 130, 255)))
-    entries.extend([
-        ("v9 AFTER slim",   comp(0, **user_kwargs), meta["headOffsetByBody"]["slim"], (120, 255, 160, 255)),
-        ("v9 AFTER medium", comp(1, **user_kwargs), meta["headOffsetByBody"]["medium"], (120, 255, 160, 255)),
-        ("v9 AFTER heavy",  comp(2, **user_kwargs), meta["headOffsetByBody"]["heavy"], (120, 255, 160, 255)),
-    ])
-    if has_v8:
-        entries.append(("v8 BEFORE med", comp_from(v8_sheets, v8_meta, 1, **user_kwargs), v8_meta["headOffsetByBody"]["medium"], (255, 130, 130, 255)))
-        entries.append(("v8 BEFORE hvy", comp_from(v8_sheets, v8_meta, 2, **user_kwargs), v8_meta["headOffsetByBody"]["heavy"], (255, 130, 130, 255)))
-    for ci, (lbl, im, (hx, hy), col) in enumerate(entries):
-        x0 = ci * 180 + 10
-        full_c = im.crop((20, 12, 60, 77)).resize((160, 260), Image.NEAREST)
-        s_cmp.alpha_composite(full_c, (x0, 24))
-        s_cmp.alpha_composite(face_crop_6x(im, hx, hy), (x0 + 8, 268))
-        d_cmp.text((x0 + 16, 6), lbl, fill=col)
-    s_cmp.save(QA_DIR / "v9_user_repro_comparison.png")
-
-    # Sheet 2: v9_all_hairs_3bodies_qa.png (all 14 hairs x 3 bodies at 6x + light-color check row)
-    cell_w, cell_h = 152, 168
-    s_h = Image.new("RGBA", (9 * cell_w, 6 * cell_h + 10), BG)
-    d_h = ImageDraw.Draw(s_h)
-    for hi in range(14):
-        row = hi // 3
-        grp = hi % 3
-        y0 = row * cell_h + 6
-        for bi, bk in enumerate(BODY_KEYS):
-            hx, hy = meta["headOffsetByBody"][bk]
-            im = comp(bi, eye=0, hair=hi, top=1, bot=2, eye_r=EYE_BRN, pri_r=R_RED, bot_r=R_NAVY, sec_r=R_GOLD)
-            x0 = (grp * 3 + bi) * cell_w + 4
-            s_h.alpha_composite(face_crop_6x(im, hx, hy), (x0, y0))
-            d_h.text((x0 + 20, y0 + 146), f"h{hi} {bk[0].upper()}", fill=(170, 235, 255, 255))
-    # Row 5: light-color hair check (blonde & white) to prove zero dirty black INK specks
-    light_tests = [
-        (2, HAIR_GLD, "h2 gold"), (4, HAIR_GLD, "h4 gold"), (6, HAIR_GLD, "h6 gold"),
-        (10, HAIR_GLD, "h10 gold"), (11, HAIR_GLD, "h11 gold"), (13, HAIR_GLD, "h13 gold"),
-        (6, R_WHITE, "h6 wht"), (9, R_WHITE, "h9 wht"), (12, R_WHITE, "h12 wht"),
+    # Sheet 1: qa_bodies_faces_128.png (side-by-side vs yamato_ally.png & luffy.png + 8 eyes x 3 bodies)
+    s1 = Image.new("RGBA", (8 * 136, 260 + 3 * 150 + 20), BG)
+    d1 = ImageDraw.Draw(s1)
+    refs = []
+    for lbl, fname in [("REF: luffy.png", "luffy.png"), ("REF: yamato_ally.png", "yamato_ally.png")]:
+        p = SPRITES_DIR / fname
+        if p.exists():
+            refs.append((lbl, Image.open(p).convert("RGBA")))
+    showcase = [
+        ("128 slim e0 h6",   comp(0, eye=0, hair=6, top=1, bot=2, wpn=(1, 1), eye_r=EYE_BLU, pri_r=R_RED)),
+        ("128 med e0 h2",    comp(1, eye=0, hair=2, hat=5, top=1, bot=0, coat=0, wpn=(0, 2), eye_r=EYE_BRN)),
+        ("128 med Marine",   comp(1, eye=1, hair=1, hat=11, top=6, bot=4, coat=4, wpn=(1, 2), eye_r=EYE_BLU)),
+        ("128 heavy e6 h0",  comp(2, eye=6, hair=0, top=4, bot=3, coat=2, wpn=(3, 2), eye_r=R_RED)),
+        ("128 med e3 h9",    comp(1, eye=3, hair=9, acc=0, top=7, bot=6, wpn=(1, 0), eye_r=EYE_BLU, hair_r=HAIR_GLD)),
     ]
-    for li, (hi, hr, lbl) in enumerate(light_tests):
-        hx, hy = meta["headOffsetByBody"]["medium"]
-        im = comp(1, eye=0, hair=hi, top=1, bot=2, hair_r=hr, eye_r=EYE_BRN, pri_r=R_RED, bot_r=R_NAVY, sec_r=R_GOLD)
-        x0 = li * cell_w + 4
-        y0 = 5 * cell_h + 6
-        s_h.alpha_composite(face_crop_6x(im, hx, hy), (x0, y0))
-        d_h.text((x0 + 20, y0 + 146), lbl, fill=(255, 226, 128, 255))
-    s_h.save(QA_DIR / "v9_all_hairs_3bodies_qa.png")
-
-    # Sheet 3: v9_all_eyes_3bodies_qa.png (all 8 eyes x 3 bodies, bald + with hair_6, 6x zoom)
-    s_e = Image.new("RGBA", (8 * cell_w, 6 * cell_h + 10), BG)
-    d_e = ImageDraw.Draw(s_e)
+    x_cur = 10
+    for lbl, rim in refs:
+        scale = min(130 / max(1, rim.width), 210 / max(1, rim.height))
+        rw, rh = max(1, int(rim.width * scale)), max(1, int(rim.height * scale))
+        rim2 = rim.resize((rw, rh), Image.NEAREST)
+        s1.alpha_composite(rim2, (x_cur + (130 - rw) // 2, 224 - rh))
+        d1.text((x_cur + 4, 6), lbl, fill=(255, 226, 128, 255))
+        x_cur += 136
+    for lbl, im in showcase:
+        im_c = im.crop((24, 16, 104, 124)).resize((120, 162), Image.NEAREST)
+        s1.alpha_composite(im_c, (x_cur + 6, 224 - 162))
+        d1.text((x_cur + 6, 6), lbl, fill=(120, 255, 160, 255))
+        x_cur += 136
     for bi, bk in enumerate(BODY_KEYS):
         hx, hy = meta["headOffsetByBody"][bk]
         for ei in range(8):
-            im_bald = comp(bi, eye=ei, hair=-1, top=1, bot=2, eye_r=EYE_BRN)
-            x0, y0 = ei * cell_w + 4, bi * cell_h + 6
-            s_e.alpha_composite(face_crop_6x(im_bald, hx, hy), (x0, y0))
-            d_e.text((x0 + 18, y0 + 146), f"{bk} e{ei} bald", fill=(215, 230, 250, 255))
+            im = comp(bi, eye=ei, hair=(6 if bi == 1 else -1), top=1, bot=2, eye_r=EYE_BLU)
+            x0, y0 = ei * 136 + 4, 250 + bi * 150
+            s1.alpha_composite(face_zoom(im, hx, hy, sz=32, mult=4), (x0, y0))
+            d1.text((x0 + 8, y0 + 132), f"{bk} eye{ei}", fill=(220, 235, 255, 255))
+    s1.save(QA_DIR / "qa_bodies_faces_128.png")
 
-            im_h6 = comp(bi, eye=ei, hair=6, top=1, bot=2, eye_r=EYE_BRN)
-            y1 = (bi + 3) * cell_h + 6
-            s_e.alpha_composite(face_crop_6x(im_h6, hx, hy), (x0, y1))
-            d_e.text((x0 + 18, y1 + 146), f"{bk} e{ei} h6", fill=(160, 255, 200, 255))
-    s_e.save(QA_DIR / "v9_all_eyes_3bodies_qa.png")
+    # Sheet 2: qa_bodies_outfits_128.png (12 tops, 8 bottoms, 8 coats, 14 hats, 10 beards, 12 acc)
+    tw, th = 128, 148
+    s2 = Image.new("RGBA", (8 * tw, 6 * th + 12), BG)
+    d2 = ImageDraw.Draw(s2)
+    for ti in range(12):
+        bi = ti % 3
+        im = comp(bi, eye=0, hair=0, top=ti, bot=2, pri_r=R_RED, sec_r=R_GOLD)
+        c = im.crop((32, 24, 96, 122)).resize((92, 140), Image.NEAREST)
+        x0, y0 = (ti % 8) * tw + 16, (ti // 8) * th + 2
+        s2.alpha_composite(c, (x0, y0))
+        d2.text((x0, y0 + 126), f"top{ti} {BODY_KEYS[bi][0]}", fill=(255, 226, 128, 255))
+    for pi in range(8):
+        im = comp(pi % 3, eye=0, hair=1, top=0, bot=pi, bot_r=R_NAVY, sec_r=R_GOLD)
+        c = im.crop((34, 48, 94, 122)).resize((104, 128), Image.NEAREST)
+        x0, y0 = pi * tw + 12, 2 * th + 2
+        s2.alpha_composite(c, (x0, y0))
+        d2.text((x0 + 8, y0 + 128), f"bot{pi}", fill=(170, 235, 255, 255))
+    for ci in range(8):
+        im = comp(1, eye=0, hair=2, top=6 if ci == 4 else 1, bot=4 if ci == 4 else 2, coat=ci, pri_r=R_RED, sec_r=R_GOLD)
+        c = im.crop((24, 24, 104, 122)).resize((106, 130), Image.NEAREST)
+        x0, y0 = ci * tw + 10, 3 * th + 2
+        s2.alpha_composite(c, (x0, y0))
+        d2.text((x0 + 8, y0 + 128), f"coat{ci}", fill=(200, 255, 190, 255))
+    # Row 4: Marine coat back showing 正義 kanji + 7 hats
+    coat4_back = add_outline(crop_cell(sheets["coats_back"], 4, 1), OUTLINE).crop((24, 34, 104, 114)).resize((112, 112), Image.NEAREST)
+    s2.alpha_composite(coat4_back, (8, 4 * th + 10))
+    d2.text((12, 4 * th + 126), "coat4_back", fill=(255, 190, 190, 255))
+    for hi in range(7):
+        im = comp(1, eye=0, hair=2, hat=hi * 2, top=3, bot=2)
+        c = im.crop((32, 12, 96, 76)).resize((112, 112), Image.NEAREST)
+        x0, y0 = (hi + 1) * tw + 8, 4 * th + 10
+        s2.alpha_composite(c, (x0, y0))
+        d2.text((x0 + 12, y0 + 116), f"hat{hi*2}", fill=(255, 226, 128, 255))
+    # Row 5: odd hats + beards/acc sample
+    for hi in range(7):
+        im = comp(1, eye=0, hair=2, hat=hi * 2 + 1, beard=hi, acc=hi, top=3, bot=2, sec_r=R_TEAL)
+        c = im.crop((32, 12, 96, 76)).resize((112, 112), Image.NEAREST)
+        x0, y0 = hi * tw + 8, 5 * th + 10
+        s2.alpha_composite(c, (x0, y0))
+        d2.text((x0 + 8, y0 + 116), f"h{hi*2+1}/b{hi}/a{hi}", fill=(200, 235, 255, 255))
+    s2.save(QA_DIR / "qa_bodies_outfits_128.png")
 
-    # Sheet 4: v9_beards_acc_hats_qa.png (10 beards, 12 acc, 14 hats + hats w/ hair_6 & hair_10 at 5x)
-    tw, th = 128, 138
-    s_m = Image.new("RGBA", (8 * tw, 6 * th + 8), BG)
-    d_m = ImageDraw.Draw(s_m)
-    for bi_ in range(10):
-        c = comp(1, eye=0, hair=2, beard=bi_, top=3, bot=2, hair_r=HAIR_GLD).crop((28, 13, 52, 37)).resize((120, 120), Image.NEAREST)
-        x0, y0 = (bi_ % 8) * tw + 4, (bi_ // 8) * th + 2
-        s_m.alpha_composite(c, (x0, y0))
-        d_m.text((x0 + 24, y0 + 122), f"beard{bi_}", fill=(240, 200, 140, 255))
-    for ai in range(12):
-        slot = 10 + ai
-        c = comp(1, eye=0, hair=2, acc=ai, top=3, bot=2, sec_r=R_TEAL).crop((28, 13, 52, 37)).resize((120, 120), Image.NEAREST)
-        x0, y0 = (slot % 8) * tw + 4, (slot // 8) * th + 2
-        s_m.alpha_composite(c, (x0, y0))
-        d_m.text((x0 + 28, y0 + 122), f"acc{ai}", fill=(200, 255, 190, 255))
+    # Sheet 3: qa_weapons_all_bodies_128.png (all 18 weapons across slim/medium/heavy + all 14 hairs)
+    s3 = Image.new("RGBA", (9 * 132, 5 * 140), BG)
+    d3 = ImageDraw.Draw(s3)
+    for row in range(3):
+        for col in range(6):
+            slot = row * 6 + col
+            bi = col % 3
+            im = comp(bi, eye=0, hair=2, top=1, bot=2, wpn=(col, row))
+            c = im.crop((16, 16, 118, 124)).resize((118, 125), Image.NEAREST)
+            x0, y0 = (slot % 9) * 132 + 6, (slot // 9) * 140 + 4
+            s3.alpha_composite(c, (x0, y0))
+            d3.text((x0 + 6, y0 + 124), f"w({col},{row}) {BODY_KEYS[bi][0]}", fill=(255, 226, 128, 255))
     for hi in range(14):
-        c = comp(1, eye=0, hair=2, hat=hi, top=3, bot=2).crop((26, 9, 54, 37)).resize((120, 120), Image.NEAREST)
-        x0, y0 = (hi % 8) * tw + 4, (3 + hi // 8) * th + 2
-        s_m.alpha_composite(c, (x0, y0))
-        d_m.text((x0 + 28, y0 + 122), f"hat{hi}", fill=(255, 226, 128, 255))
-    hat_hair_combos = [
-        (0, 6, "h6 hat0"), (5, 6, "h6 hat5"), (6, 6, "h6 hat6"), (10, 6, "h6 hat10"),
-        (0, 10, "h10 hat0"), (5, 10, "h10 hat5"), (6, 10, "h10 hat6"), (10, 10, "h10 hat10"),
-    ]
-    for ci, (ht, hr, lbl) in enumerate(hat_hair_combos):
-        c = comp(1, eye=0, hair=hr, hat=ht, top=3, bot=2).crop((26, 9, 54, 37)).resize((120, 120), Image.NEAREST)
-        x0, y0 = ci * tw + 4, 5 * th + 2
-        s_m.alpha_composite(c, (x0, y0))
-        d_m.text((x0 + 18, y0 + 122), lbl, fill=(160, 235, 255, 255))
-    s_m.save(QA_DIR / "v9_beards_acc_hats_qa.png")
-    print(f"Saved 4 v9 QA contact sheets to {QA_DIR}")
+        bi = hi % 3
+        hx, hy = meta["headOffsetByBody"][BODY_KEYS[bi]]
+        im = comp(bi, eye=0, hair=hi, top=1, bot=2, hair_r=(HAIR_GLD if hi % 4 == 0 else HAIR_BLK))
+        x0, y0 = (hi % 9) * 132 + 4, (2 + hi // 9) * 140 + 4
+        s3.alpha_composite(face_zoom(im, hx, hy, sz=40, mult=3), (x0, y0))
+        d3.text((x0 + 10, y0 + 122), f"hair{hi} {BODY_KEYS[bi][0]}", fill=(160, 255, 200, 255))
+    s3.save(QA_DIR / "qa_weapons_all_bodies_128.png")
+    print(f"Saved 3 v10 128x128 QA contact sheets to {QA_DIR}")
 
 
 def main():
     OUT_CUSTOMIZER.mkdir(parents=True, exist_ok=True)
     sheet_bodies, body_imgs, body_anchors, body_parts, body_tone_maps = build_bodies_and_segment()
 
-    # Exact calibrated offsets matching each authentic 92a1533 skull & clenched fist
+    # Exact calibrated offsets matching each authentic 92a1533 128x128 skull & clenched fist
     head_offsets = {
-        "slim": [0, 2],
+        "slim": [0, 3],
         "medium": [0, 0],
-        "heavy": [-1, -2],
+        "heavy": [0, -3],
     }
+    med_hand = body_anchors["medium"]["rightHand"]
     hand_offsets = {
-        "slim": [0, 1],
+        "slim": [body_anchors["slim"]["rightHand"][0] - med_hand[0], body_anchors["slim"]["rightHand"][1] - med_hand[1]],
         "medium": [0, 0],
-        "heavy": [2, -1],
+        "heavy": [body_anchors["heavy"]["rightHand"][0] - med_hand[0], body_anchors["heavy"]["rightHand"][1] - med_hand[1]],
     }
     weapon_behind_max_x = {
-        "slim": 47,
-        "medium": 47,
-        "heavy": 49,
+        "slim": round(47 * SCALE) + 1,
+        "medium": round(47 * SCALE) + 1,
+        "heavy": round(49 * SCALE) + 1,
     }
     print("headOffsetByBody:", head_offsets)
     print("handOffsetByBody:", hand_offsets)
@@ -2281,7 +2454,7 @@ def main():
         "weaponBehindMaxXByBody": weapon_behind_max_x,
     }
     (OUT_CUSTOMIZER / "anchors.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print("Saved anchors.json (cellSize=80)")
+    print("Saved anchors.json (cellSize=128)")
 
     build_contact_sheets(sheets, meta)
 

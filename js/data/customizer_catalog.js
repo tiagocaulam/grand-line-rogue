@@ -1,7 +1,7 @@
-// Catalogo modular completo de customizacao pixel-art (80x80 nativo, 3x Nearest-Neighbor)
+// Catalogo modular completo de customizacao pixel-art (128x128 nativo, 2x Nearest-Neighbor)
 // Alinhado com assets/customizer/sheet_*.png e assets/customizer/anchors.json
 
-export const CUSTOMIZER_CELL_SIZE = 80;
+export const CUSTOMIZER_CELL_SIZE = 128;
 
 export const CUSTOMIZER_SHEETS = {
   bodies: 'assets/customizer/sheet_bodies.png',
@@ -25,9 +25,9 @@ export const SOURCE_RAMPS = {
 };
 
 export const BODY_TYPES = [
-  { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 2],   handOffset: [0, 1],  weaponBehindMaxX: 47 },
-  { id: 'medium', index: 1, label: 'Atlético / Médio',  headOffset: [0, 0],   handOffset: [0, 0],  weaponBehindMaxX: 47 },
-  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [-1, -2], handOffset: [2, -1], weaponBehindMaxX: 49 }
+  { id: 'slim',   index: 0, label: 'Ágil / Magro',      headOffset: [0, 3],  handOffset: [0, 0],  weaponBehindMaxX: 76 },
+  { id: 'medium', index: 1, label: 'Atlético / Médio',  headOffset: [0, 0],  handOffset: [0, 0],  weaponBehindMaxX: 76 },
+  { id: 'heavy',  index: 2, label: 'Robusto / Pesado',  headOffset: [0, -3], handOffset: [3, -2], weaponBehindMaxX: 79 }
 ];
 
 export const SKIN_PALETTES = [
@@ -131,22 +131,37 @@ export const BEARDS_CATALOG = [
   { id: 'beard_9', col: 9, label: 'Barba Real' }
 ];
 
+export function formatGearStatsSummary(stats = {}) {
+  const parts = [];
+  if (stats.hp) parts.push(`HP +${stats.hp}`);
+  if (stats.atk) parts.push(`ATQ +${stats.atk}`);
+  if (stats.def) parts.push(`DEF +${stats.def}`);
+  if (stats.spd) parts.push(`VEL +${stats.spd}`);
+  if (stats.wil) parts.push(`VON +${stats.wil}`);
+  return parts.join(' • ');
+}
+
+function withGear(item, gearStats) {
+  if (!gearStats) return item;
+  return { ...item, gearStats, gearStatsText: formatGearStatsSummary(gearStats) };
+}
+
 export const HATS_CATALOG = [
   { id: 'hat_none',              slot: 'hat', col: -1, label: 'Sem Chapéu',          starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'hat_bandana',           slot: 'hat', col: 0,  label: 'Bandana Pirata',      starter: true,  price: 0,   minIsland: 1, faction: 'any', hidesTopHair: true },
   { id: 'hat_simple_cap',        slot: 'hat', col: 1,  label: 'Boné Simples',        starter: true,  price: 0,   minIsland: 1, faction: 'any', hidesTopHair: true },
   { id: 'hat_beanie',            slot: 'hat', col: 2,  label: 'Gorro de Marinheiro', starter: true,  price: 0,   minIsland: 1, faction: 'any', hidesTopHair: true },
   { id: 'hat_beret',             slot: 'hat', col: 3,  label: 'Boina de Viajante',   starter: true,  price: 0,   minIsland: 1, faction: 'any', hidesTopHair: true },
-  { id: 'hat_kerchief',          slot: 'hat', col: 4,  label: 'Lenço Listado',       starter: false, price: 90,  minIsland: 1, faction: 'any', hidesTopHair: true },
-  { id: 'hat_straw_hat',         slot: 'hat', col: 5,  label: 'Chapéu de Palha',     starter: false, price: 240, minIsland: 1, faction: 'any', hidesTopHair: true },
-  { id: 'hat_captain_tricorne',  slot: 'hat', col: 6,  label: 'Tricórnio de Capitão',starter: false, price: 320, minIsland: 3, faction: 'pirate', hidesTopHair: true },
-  { id: 'hat_admiral_bicorne',   slot: 'hat', col: 7,  label: 'Bicórnio de Almirante',starter: false,price: 540, minIsland: 8, faction: 'marine', rankIdxReq: 9, hidesTopHair: true },
-  { id: 'hat_cowboy',            slot: 'hat', col: 8,  label: 'Chapéu Cowboy',       starter: false, price: 180, minIsland: 2, faction: 'any', hidesTopHair: true },
-  { id: 'hat_top_hat',           slot: 'hat', col: 9,  label: 'Cartola c/ Óculos',   starter: false, price: 280, minIsland: 4, faction: 'any', hidesTopHair: true },
-  { id: 'hat_marine_cap',        slot: 'hat', col: 10, label: 'Boné da Marinha',     starter: false, price: 110, minIsland: 1, faction: 'marine', hidesTopHair: true },
-  { id: 'hat_marine_officer_cap',slot: 'hat', col: 11, label: 'Quepe de Oficial',    starter: false, price: 360, minIsland: 4, faction: 'marine', rankIdxReq: 5, hidesTopHair: true },
-  { id: 'hat_winter_fur',        slot: 'hat', col: 12, label: 'Chapéu de Pele',      starter: false, price: 220, minIsland: 6, faction: 'any', hidesTopHair: true },
-  { id: 'hat_wano_kabuto',       slot: 'hat', col: 13, label: 'Elmo Kabuto de Wano', starter: false, price: 460, minIsland: 12, faction: 'any', hidesTopHair: true }
+  withGear({ id: 'hat_kerchief',          slot: 'hat', col: 4,  label: 'Lenço Listado',       starter: false, price: 90,  minIsland: 1, faction: 'any', hidesTopHair: true }, { spd: 2, wil: 2 }),
+  withGear({ id: 'hat_straw_hat',         slot: 'hat', col: 5,  label: 'Chapéu de Palha',     starter: false, price: 240, minIsland: 1, faction: 'any', hidesTopHair: true }, { hp: 18, wil: 6 }),
+  withGear({ id: 'hat_captain_tricorne',  slot: 'hat', col: 6,  label: 'Tricórnio de Capitão',starter: false, price: 320, minIsland: 3, faction: 'pirate', hidesTopHair: true }, { atk: 5, wil: 7, def: 3 }),
+  withGear({ id: 'hat_admiral_bicorne',   slot: 'hat', col: 7,  label: 'Bicórnio de Almirante',starter: false,price: 540, minIsland: 8, faction: 'marine', rankIdxReq: 9, hidesTopHair: true }, { hp: 36, atk: 8, def: 8, wil: 10 }),
+  withGear({ id: 'hat_cowboy',            slot: 'hat', col: 8,  label: 'Chapéu Cowboy',       starter: false, price: 180, minIsland: 2, faction: 'any', hidesTopHair: true }, { atk: 4, spd: 4 }),
+  withGear({ id: 'hat_top_hat',           slot: 'hat', col: 9,  label: 'Cartola c/ Óculos',   starter: false, price: 280, minIsland: 4, faction: 'any', hidesTopHair: true }, { spd: 5, wil: 7 }),
+  withGear({ id: 'hat_marine_cap',        slot: 'hat', col: 10, label: 'Boné da Marinha',     starter: false, price: 110, minIsland: 1, faction: 'marine', hidesTopHair: true }, { hp: 10, def: 3 }),
+  withGear({ id: 'hat_marine_officer_cap',slot: 'hat', col: 11, label: 'Quepe de Oficial',    starter: false, price: 360, minIsland: 4, faction: 'marine', rankIdxReq: 5, hidesTopHair: true }, { hp: 20, def: 6, wil: 6 }),
+  withGear({ id: 'hat_winter_fur',        slot: 'hat', col: 12, label: 'Chapéu de Pele',      starter: false, price: 220, minIsland: 6, faction: 'any', hidesTopHair: true }, { hp: 24, def: 6 }),
+  withGear({ id: 'hat_wano_kabuto',       slot: 'hat', col: 13, label: 'Elmo Kabuto de Wano', starter: false, price: 460, minIsland: 12, faction: 'any', hidesTopHair: true }, { hp: 34, atk: 7, def: 10 })
 ];
 
 export const ACCESSORIES_CATALOG = [
@@ -156,13 +171,13 @@ export const ACCESSORIES_CATALOG = [
   { id: 'acc_eyepatch',       slot: 'accessory', col: 2,  label: 'Tapa-Olho',         starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'acc_round_glasses',  slot: 'accessory', col: 3,  label: 'Óculos Redondos',   starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'acc_hoop_earring',   slot: 'accessory', col: 4,  label: 'Brinco de Argola',  starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'acc_nose_bandage',   slot: 'accessory', col: 5,  label: 'Curativo no Nariz', starter: false, price: 60,  minIsland: 1, faction: 'any' },
-  { id: 'acc_admiral_shades', slot: 'accessory', col: 6,  label: 'Óculos de Almirante',starter: false,price: 240, minIsland: 5, faction: 'any', rankIdxReq: 0 },
-  { id: 'acc_sniper_goggles', slot: 'accessory', col: 7,  label: 'Óculos de Atirador',starter: false, price: 160, minIsland: 2, faction: 'any' },
-  { id: 'acc_bandit_mask',    slot: 'accessory', col: 8,  label: 'Máscara de Bandido',starter: false, price: 150, minIsland: 2, faction: 'pirate' },
-  { id: 'acc_monocle',        slot: 'accessory', col: 9,  label: 'Monóculo Dourado',  starter: false, price: 190, minIsland: 3, faction: 'any' },
-  { id: 'acc_cigar',          slot: 'accessory', col: 10, label: 'Charuto Clássico',  starter: false, price: 140, minIsland: 2, faction: 'any' },
-  { id: 'acc_triple_earrings',slot: 'accessory', col: 11, label: 'Brincos Triplos',   starter: false, price: 210, minIsland: 4, faction: 'any' }
+  withGear({ id: 'acc_nose_bandage',   slot: 'accessory', col: 5,  label: 'Curativo no Nariz', starter: false, price: 60,  minIsland: 1, faction: 'any' }, { hp: 10, def: 2 }),
+  withGear({ id: 'acc_admiral_shades', slot: 'accessory', col: 6,  label: 'Óculos de Almirante',starter: false,price: 240, minIsland: 5, faction: 'any', rankIdxReq: 0 }, { spd: 5, wil: 6 }),
+  withGear({ id: 'acc_sniper_goggles', slot: 'accessory', col: 7,  label: 'Óculos de Atirador',starter: false, price: 160, minIsland: 2, faction: 'any' }, { atk: 3, spd: 5 }),
+  withGear({ id: 'acc_bandit_mask',    slot: 'accessory', col: 8,  label: 'Máscara de Bandido',starter: false, price: 150, minIsland: 2, faction: 'pirate' }, { atk: 4, spd: 3 }),
+  withGear({ id: 'acc_monocle',        slot: 'accessory', col: 9,  label: 'Monóculo Dourado',  starter: false, price: 190, minIsland: 3, faction: 'any' }, { wil: 7 }),
+  withGear({ id: 'acc_cigar',          slot: 'accessory', col: 10, label: 'Charuto Clássico',  starter: false, price: 140, minIsland: 2, faction: 'any' }, { atk: 3, wil: 4 }),
+  withGear({ id: 'acc_triple_earrings',slot: 'accessory', col: 11, label: 'Brincos Triplos',   starter: false, price: 210, minIsland: 4, faction: 'any' }, { atk: 5, wil: 5 })
 ];
 
 export const TOPS_CATALOG = [
@@ -171,64 +186,64 @@ export const TOPS_CATALOG = [
   { id: 'top_open_shirt',     slot: 'top', col: 1,  label: 'Camisa Aberta',      starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'top_striped',        slot: 'top', col: 2,  label: 'Camisa Listrada',    starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'top_basic_shirt',    slot: 'top', col: 3,  label: 'Camisa Básica',      starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'top_pirate_vest',    slot: 'top', col: 4,  label: 'Colete de Couro',    starter: false, price: 160, minIsland: 1, faction: 'any' },
-  { id: 'top_marine_recruit', slot: 'top', col: 5,  label: 'Uniforme Recruta',   starter: false, price: 120, minIsland: 1, faction: 'marine' },
-  { id: 'top_marine_officer', slot: 'top', col: 6,  label: 'Camisa de Oficial',  starter: false, price: 320, minIsland: 4, faction: 'marine', rankIdxReq: 4 },
-  { id: 'top_wano_kimono',    slot: 'top', col: 7,  label: 'Kimono de Wano',     starter: false, price: 380, minIsland: 9, faction: 'any' },
-  { id: 'top_formal_suit',    slot: 'top', col: 8,  label: 'Terno Formal',       starter: false, price: 290, minIsland: 3, faction: 'any' },
-  { id: 'top_light_armor',    slot: 'top', col: 9,  label: 'Peitoral de Aço',    starter: false, price: 340, minIsland: 5, faction: 'any' },
-  { id: 'top_doctor_tunic',   slot: 'top', col: 10, label: 'Túnica de Médico',   starter: false, price: 190, minIsland: 2, faction: 'any' },
-  { id: 'top_alabasta_tunic', slot: 'top', col: 11, label: 'Túnica do Deserto',  starter: false, price: 240, minIsland: 4, faction: 'any' }
+  withGear({ id: 'top_pirate_vest',    slot: 'top', col: 4,  label: 'Colete de Couro',    starter: false, price: 160, minIsland: 1, faction: 'any' }, { hp: 16, def: 4 }),
+  withGear({ id: 'top_marine_recruit', slot: 'top', col: 5,  label: 'Uniforme Recruta',   starter: false, price: 120, minIsland: 1, faction: 'marine' }, { hp: 14, def: 3 }),
+  withGear({ id: 'top_marine_officer', slot: 'top', col: 6,  label: 'Camisa de Oficial',  starter: false, price: 320, minIsland: 4, faction: 'marine', rankIdxReq: 4 }, { hp: 26, def: 6, wil: 5 }),
+  withGear({ id: 'top_wano_kimono',    slot: 'top', col: 7,  label: 'Kimono de Wano',     starter: false, price: 380, minIsland: 9, faction: 'any' }, { hp: 30, atk: 8, spd: 5 }),
+  withGear({ id: 'top_formal_suit',    slot: 'top', col: 8,  label: 'Terno Formal',       starter: false, price: 290, minIsland: 3, faction: 'any' }, { atk: 4, spd: 5, wil: 6 }),
+  withGear({ id: 'top_light_armor',    slot: 'top', col: 9,  label: 'Peitoral de Aço',    starter: false, price: 340, minIsland: 5, faction: 'any' }, { hp: 38, def: 10 }),
+  withGear({ id: 'top_doctor_tunic',   slot: 'top', col: 10, label: 'Túnica de Médico',   starter: false, price: 190, minIsland: 2, faction: 'any' }, { hp: 18, wil: 6 }),
+  withGear({ id: 'top_alabasta_tunic', slot: 'top', col: 11, label: 'Túnica do Deserto',  starter: false, price: 240, minIsland: 4, faction: 'any' }, { hp: 22, def: 5, spd: 4 })
 ];
 
 export const BOTTOMS_CATALOG = [
   { id: 'bottom_shorts',          slot: 'bottom', col: 0, label: 'Bermuda Neutra',     starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'bottom_plain_sandals',   slot: 'bottom', col: 1, label: 'Calça + Sandálias',  starter: true,  price: 0,   minIsland: 1, faction: 'any' },
   { id: 'bottom_cuffed_boots',    slot: 'bottom', col: 2, label: 'Calça + Botas',      starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'bottom_pirate_sash',     slot: 'bottom', col: 3, label: 'Calça Pirata c/ Faixa',starter: false,price: 160, minIsland: 1, faction: 'any' },
-  { id: 'bottom_marine_trousers', slot: 'bottom', col: 4, label: 'Calça Naval Branca', starter: false, price: 150, minIsland: 1, faction: 'marine' },
-  { id: 'bottom_formal_pants',    slot: 'bottom', col: 5, label: 'Calça Social Preta', starter: false, price: 220, minIsland: 3, faction: 'any' },
-  { id: 'bottom_wano_hakama',     slot: 'bottom', col: 6, label: 'Hakama de Wano',     starter: false, price: 320, minIsland: 8, faction: 'any' },
-  { id: 'bottom_armor_greaves',   slot: 'bottom', col: 7, label: 'Grevas Blindadas',   starter: false, price: 300, minIsland: 5, faction: 'any' }
+  withGear({ id: 'bottom_pirate_sash',     slot: 'bottom', col: 3, label: 'Calça Pirata c/ Faixa',starter: false,price: 160, minIsland: 1, faction: 'any' }, { hp: 14, spd: 3 }),
+  withGear({ id: 'bottom_marine_trousers', slot: 'bottom', col: 4, label: 'Calça Naval Branca', starter: false, price: 150, minIsland: 1, faction: 'marine' }, { hp: 12, def: 4 }),
+  withGear({ id: 'bottom_formal_pants',    slot: 'bottom', col: 5, label: 'Calça Social Preta', starter: false, price: 220, minIsland: 3, faction: 'any' }, { atk: 3, spd: 6 }),
+  withGear({ id: 'bottom_wano_hakama',     slot: 'bottom', col: 6, label: 'Hakama de Wano',     starter: false, price: 320, minIsland: 8, faction: 'any' }, { hp: 24, atk: 5, spd: 7 }),
+  withGear({ id: 'bottom_armor_greaves',   slot: 'bottom', col: 7, label: 'Grevas Blindadas',   starter: false, price: 300, minIsland: 5, faction: 'any' }, { hp: 28, def: 9 })
 ];
 
 export const COATS_CATALOG = [
   { id: 'coat_none',           slot: 'coat', col: -1, label: 'Sem Casaco',           starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'coat_pirate_jacket',  slot: 'coat', col: 0,  label: 'Jaqueta Pirata Curta', starter: false, price: 220, minIsland: 1, faction: 'any' },
-  { id: 'coat_bandolier',      slot: 'coat', col: 1,  label: 'Bandoleira de Couro',  starter: false, price: 180, minIsland: 1, faction: 'any' },
-  { id: 'coat_trench',         slot: 'coat', col: 2,  label: 'Sobretudo de Capitão', starter: false, price: 380, minIsland: 3, faction: 'any' },
-  { id: 'coat_pirate_cloak',   slot: 'coat', col: 3,  label: 'Capa de Capitão Pirata',starter: false,price: 460, minIsland: 5, faction: 'pirate' },
-  { id: 'coat_marine_justice', slot: 'coat', col: 4,  label: 'Casaco "JUSTIÇA"',     starter: false, price: 480, minIsland: 1, faction: 'marine', rankIdxReq: 6 },
-  { id: 'coat_fur_winter',     slot: 'coat', col: 5,  label: 'Manto de Pele',        starter: false, price: 420, minIsland: 6, faction: 'any' },
-  { id: 'coat_wano_haori',     slot: 'coat', col: 6,  label: 'Haori de Wano',        starter: false, price: 400, minIsland: 8, faction: 'any' },
-  { id: 'coat_lab_coat',       slot: 'coat', col: 7,  label: 'Jaleco Longo',         starter: false, price: 260, minIsland: 2, faction: 'any' }
+  withGear({ id: 'coat_pirate_jacket',  slot: 'coat', col: 0,  label: 'Jaqueta Pirata Curta', starter: false, price: 220, minIsland: 1, faction: 'any' }, { hp: 18, atk: 4, def: 4 }),
+  withGear({ id: 'coat_bandolier',      slot: 'coat', col: 1,  label: 'Bandoleira de Couro',  starter: false, price: 180, minIsland: 1, faction: 'any' }, { atk: 5, spd: 3 }),
+  withGear({ id: 'coat_trench',         slot: 'coat', col: 2,  label: 'Sobretudo de Capitão', starter: false, price: 380, minIsland: 3, faction: 'any' }, { hp: 30, def: 7, wil: 7 }),
+  withGear({ id: 'coat_pirate_cloak',   slot: 'coat', col: 3,  label: 'Capa de Capitão Pirata',starter: false,price: 460, minIsland: 5, faction: 'pirate' }, { hp: 36, atk: 8, def: 7, wil: 8 }),
+  withGear({ id: 'coat_marine_justice', slot: 'coat', col: 4,  label: 'Casaco "JUSTIÇA"',     starter: false, price: 480, minIsland: 1, faction: 'marine', rankIdxReq: 6 }, { hp: 40, atk: 8, def: 9, wil: 9 }),
+  withGear({ id: 'coat_fur_winter',     slot: 'coat', col: 5,  label: 'Manto de Pele',        starter: false, price: 420, minIsland: 6, faction: 'any' }, { hp: 46, def: 10 }),
+  withGear({ id: 'coat_wano_haori',     slot: 'coat', col: 6,  label: 'Haori de Wano',        starter: false, price: 400, minIsland: 8, faction: 'any' }, { hp: 30, atk: 9, spd: 6 }),
+  withGear({ id: 'coat_lab_coat',       slot: 'coat', col: 7,  label: 'Jaleco Longo',         starter: false, price: 260, minIsland: 2, faction: 'any' }, { hp: 20, def: 4, wil: 8 })
 ];
 
 export const WEAPONS_CATALOG = [
   // Row 0..2 = tier visual; Col 0..5 = classe
-  { id: 'wpn_lutador_0',    slot: 'weapon', col: 0, row: 0, classId: 'lutador',    tier: 0, label: 'Ataduras de Luta',       starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'wpn_lutador_1',    slot: 'weapon', col: 0, row: 1, classId: 'lutador',    tier: 1, label: 'Soco-Inglês de Ferro',   starter: false, price: 240, minIsland: 2, faction: 'any' },
-  { id: 'wpn_lutador_2',    slot: 'weapon', col: 0, row: 2, classId: 'lutador',    tier: 2, label: 'Manoplas de Haki',       starter: false, price: 520, minIsland: 7, faction: 'any' },
+  withGear({ id: 'wpn_lutador_0',    slot: 'weapon', col: 0, row: 0, classId: 'lutador',    tier: 0, label: 'Ataduras de Luta',       starter: true,  price: 0,   minIsland: 1, faction: 'any' }, { atk: 3, hp: 6 }),
+  withGear({ id: 'wpn_lutador_1',    slot: 'weapon', col: 0, row: 1, classId: 'lutador',    tier: 1, label: 'Soco-Inglês de Ferro',   starter: false, price: 240, minIsland: 2, faction: 'any' }, { atk: 11, def: 4, hp: 14 }),
+  withGear({ id: 'wpn_lutador_2',    slot: 'weapon', col: 0, row: 2, classId: 'lutador',    tier: 2, label: 'Manoplas de Haki',       starter: false, price: 520, minIsland: 7, faction: 'any' }, { atk: 24, def: 9, wil: 8 }),
 
-  { id: 'wpn_espadachim_0', slot: 'weapon', col: 1, row: 0, classId: 'espadachim', tier: 0, label: 'Sabre de Aço',           starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'wpn_espadachim_1', slot: 'weapon', col: 1, row: 1, classId: 'espadachim', tier: 1, label: 'Katana Temperada',       starter: false, price: 260, minIsland: 2, faction: 'any' },
-  { id: 'wpn_espadachim_2', slot: 'weapon', col: 1, row: 2, classId: 'espadachim', tier: 2, label: 'Lâmina Negra Kokuto',    starter: false, price: 560, minIsland: 7, faction: 'any' },
+  withGear({ id: 'wpn_espadachim_0', slot: 'weapon', col: 1, row: 0, classId: 'espadachim', tier: 0, label: 'Sabre de Aço',           starter: true,  price: 0,   minIsland: 1, faction: 'any' }, { atk: 4, spd: 1 }),
+  withGear({ id: 'wpn_espadachim_1', slot: 'weapon', col: 1, row: 1, classId: 'espadachim', tier: 1, label: 'Katana Temperada',       starter: false, price: 260, minIsland: 2, faction: 'any' }, { atk: 13, spd: 4 }),
+  withGear({ id: 'wpn_espadachim_2', slot: 'weapon', col: 1, row: 2, classId: 'espadachim', tier: 2, label: 'Lâmina Negra Kokuto',    starter: false, price: 560, minIsland: 7, faction: 'any' }, { atk: 28, spd: 8, wil: 6 }),
 
-  { id: 'wpn_atirador_0',   slot: 'weapon', col: 2, row: 0, classId: 'atirador',   tier: 0, label: 'Pistola Flintlock',      starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'wpn_atirador_1',   slot: 'weapon', col: 2, row: 1, classId: 'atirador',   tier: 1, label: 'Estilingue Kabuto',      starter: false, price: 250, minIsland: 2, faction: 'any' },
-  { id: 'wpn_atirador_2',   slot: 'weapon', col: 2, row: 2, classId: 'atirador',   tier: 2, label: 'Rifle de Precisão',      starter: false, price: 540, minIsland: 7, faction: 'any' },
+  withGear({ id: 'wpn_atirador_0',   slot: 'weapon', col: 2, row: 0, classId: 'atirador',   tier: 0, label: 'Pistola Flintlock',      starter: true,  price: 0,   minIsland: 1, faction: 'any' }, { atk: 3, spd: 2 }),
+  withGear({ id: 'wpn_atirador_1',   slot: 'weapon', col: 2, row: 1, classId: 'atirador',   tier: 1, label: 'Estilingue Kabuto',      starter: false, price: 250, minIsland: 2, faction: 'any' }, { atk: 11, spd: 6 }),
+  withGear({ id: 'wpn_atirador_2',   slot: 'weapon', col: 2, row: 2, classId: 'atirador',   tier: 2, label: 'Rifle de Precisão',      starter: false, price: 540, minIsland: 7, faction: 'any' }, { atk: 25, spd: 12 }),
 
-  { id: 'wpn_medico_0',     slot: 'weapon', col: 3, row: 0, classId: 'medico',     tier: 0, label: 'Bolsa de Ervas',         starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'wpn_medico_1',     slot: 'weapon', col: 3, row: 1, classId: 'medico',     tier: 1, label: 'Maleta Médica Naval',    starter: false, price: 220, minIsland: 2, faction: 'any' },
-  { id: 'wpn_medico_2',     slot: 'weapon', col: 3, row: 2, classId: 'medico',     tier: 2, label: 'Cajado Alquímico',       starter: false, price: 480, minIsland: 7, faction: 'any' },
+  withGear({ id: 'wpn_medico_0',     slot: 'weapon', col: 3, row: 0, classId: 'medico',     tier: 0, label: 'Bolsa de Ervas',         starter: true,  price: 0,   minIsland: 1, faction: 'any' }, { wil: 4, hp: 6 }),
+  withGear({ id: 'wpn_medico_1',     slot: 'weapon', col: 3, row: 1, classId: 'medico',     tier: 1, label: 'Maleta Médica Naval',    starter: false, price: 220, minIsland: 2, faction: 'any' }, { wil: 12, hp: 20, def: 3 }),
+  withGear({ id: 'wpn_medico_2',     slot: 'weapon', col: 3, row: 2, classId: 'medico',     tier: 2, label: 'Cajado Alquímico',       starter: false, price: 480, minIsland: 7, faction: 'any' }, { wil: 24, hp: 36, atk: 10 }),
 
-  { id: 'wpn_navegador_0',  slot: 'weapon', col: 4, row: 0, classId: 'navegador',  tier: 0, label: 'Bastão Bússola',         starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'wpn_navegador_1',  slot: 'weapon', col: 4, row: 1, classId: 'navegador',  tier: 1, label: 'Clima-Tact Modular',     starter: false, price: 260, minIsland: 2, faction: 'any' },
-  { id: 'wpn_navegador_2',  slot: 'weapon', col: 4, row: 2, classId: 'navegador',  tier: 2, label: 'Cetro da Tempestade',    starter: false, price: 520, minIsland: 7, faction: 'any' },
+  withGear({ id: 'wpn_navegador_0',  slot: 'weapon', col: 4, row: 0, classId: 'navegador',  tier: 0, label: 'Bastão Bússola',         starter: true,  price: 0,   minIsland: 1, faction: 'any' }, { wil: 3, spd: 2 }),
+  withGear({ id: 'wpn_navegador_1',  slot: 'weapon', col: 4, row: 1, classId: 'navegador',  tier: 1, label: 'Clima-Tact Modular',     starter: false, price: 260, minIsland: 2, faction: 'any' }, { atk: 9, wil: 11, spd: 4 }),
+  withGear({ id: 'wpn_navegador_2',  slot: 'weapon', col: 4, row: 2, classId: 'navegador',  tier: 2, label: 'Cetro da Tempestade',    starter: false, price: 520, minIsland: 7, faction: 'any' }, { atk: 20, wil: 22, spd: 8 }),
 
-  { id: 'wpn_cozinheiro_0', slot: 'weapon', col: 5, row: 0, classId: 'cozinheiro', tier: 0, label: 'Cutelo do Chef',         starter: true,  price: 0,   minIsland: 1, faction: 'any' },
-  { id: 'wpn_cozinheiro_1', slot: 'weapon', col: 5, row: 1, classId: 'cozinheiro', tier: 1, label: 'Bota Flamejante',        starter: false, price: 280, minIsland: 2, faction: 'any' },
-  { id: 'wpn_cozinheiro_2', slot: 'weapon', col: 5, row: 2, classId: 'cozinheiro', tier: 2, label: 'Frigideira Lendária',    starter: false, price: 500, minIsland: 7, faction: 'any' }
+  withGear({ id: 'wpn_cozinheiro_0', slot: 'weapon', col: 5, row: 0, classId: 'cozinheiro', tier: 0, label: 'Cutelo do Chef',         starter: true,  price: 0,   minIsland: 1, faction: 'any' }, { atk: 3, def: 2 }),
+  withGear({ id: 'wpn_cozinheiro_1', slot: 'weapon', col: 5, row: 1, classId: 'cozinheiro', tier: 1, label: 'Bota Flamejante',        starter: false, price: 280, minIsland: 2, faction: 'any' }, { atk: 12, spd: 6, def: 3 }),
+  withGear({ id: 'wpn_cozinheiro_2', slot: 'weapon', col: 5, row: 2, classId: 'cozinheiro', tier: 2, label: 'Frigideira Lendária',    starter: false, price: 500, minIsland: 7, faction: 'any' }, { atk: 22, def: 10, hp: 28 })
 ];
 
 export const ALL_SHOP_COSMETICS = [
@@ -244,6 +259,36 @@ const COSMETIC_BY_ID = new Map(ALL_SHOP_COSMETICS.map((item) => [item.id, item])
 
 export function getCosmeticById(id) {
   return COSMETIC_BY_ID.get(id) || null;
+}
+
+export function computeProtagonistWardrobeStats(appearance = {}, weaponUpgradeLevel = 0) {
+  const lvl = Math.max(0, Math.min(5, Math.floor(Number(weaponUpgradeLevel || 0))));
+  const total = { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
+  const slots = [
+    appearance?.hatId,
+    appearance?.accessoryId,
+    appearance?.topId,
+    appearance?.bottomId,
+    appearance?.coatId,
+    appearance?.weaponId
+  ];
+  for (const id of slots) {
+    if (!id) continue;
+    const item = COSMETIC_BY_ID.get(id);
+    if (!item?.gearStats) continue;
+    const isWeapon = item.slot === 'weapon';
+    const mult = isWeapon ? (1 + 0.18 * lvl) : 1;
+    for (const k of ['hp', 'atk', 'def', 'spd', 'wil']) {
+      if (item.gearStats[k]) {
+        total[k] += Math.round(item.gearStats[k] * mult);
+      }
+    }
+  }
+  if (lvl > 0) {
+    total.atk += lvl * 3;
+    total.wil += lvl * 2;
+  }
+  return total;
 }
 
 export const DEFAULT_PROTAGONIST_APPEARANCE = {

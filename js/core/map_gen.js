@@ -353,6 +353,7 @@ export function generateIslandMap(islandIndex = 0, rng = Math.random, opts = {})
     islandIndex: safeIndex,
     effectiveIslandIndex,
     faction,
+    revisitCount: Math.max(0, Number(opts?.revisitCount || 0)),
     islandId: island.id,
     islandName: island.name,
     layers,

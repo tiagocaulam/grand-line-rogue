@@ -1,5 +1,6 @@
 import { CREW_POOL } from '../data/characters.js';
 import { FRUITS } from '../data/fruits.js';
+import { MAX_MARINE_SHICHIBUKAI, isPirateCrewId, countMarineShichibukai } from '../data/factions.js';
 import {
   MAX_ACTIVE_CREW,
   getShipCapacity,
@@ -45,6 +46,8 @@ export function renderRecruitView(container, run, node, actions) {
     if (typeof actions.onSave === 'function') actions.onSave();
   }
 
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  const shichibukaiCount = isMarineChronicle ? countMarineShichibukai(run) : 0;
   const ownedSet = new Set([...(run.crew || []), ...(run.bench || [])].map((m) => m.charId));
   const candidateIds = node.payload.candidateIds.filter((id) => CREW_POOL[id] && !ownedSet.has(id));
   const recruitLevel = node.payload.recruitLevel || getRecruitLevel(run);
@@ -53,9 +56,12 @@ export function renderRecruitView(container, run, node, actions) {
   const shipCap = getShipCapacity(run);
   const isShipFull = totalCrew >= shipCap;
   const pendingReplaceId = node.payload.pendingReplaceId || null;
+  const pendingShichibukaiOnly = Boolean(node.payload.pendingShichibukaiOnly);
 
   const cardsHtml = candidateIds.map((charId) => {
     const tpl = CREW_POOL[charId];
+    const isShichibukaiCand = isMarineChronicle && isPirateCrewId(charId);
+    const shichiCapReached = isShichibukaiCand && shichibukaiCount >= MAX_MARINE_SHICHIBUKAI;
     const previewMember = createCrewMember(charId, recruitLevel);
     const stats = computeCharacterStats(previewMember, run.crew, run.bench);
     const typeMeta = getTypeMeta(tpl.type);
@@ -66,15 +72,23 @@ export function renderRecruitView(container, run, node, actions) {
     const special = tpl.moveTree?.[0] || tpl.specialMove;
     const boardPassive = tpl.boardPassive || '';
     const heroSpriteUrl = getUnitBattleSpriteUrl(tpl);
+    const btnLabel = shichiCapReached
+      ? 'Substituir Shichibukai'
+      : isShipFull
+        ? 'Substituir Alguém'
+        : isShichibukaiCand
+          ? 'Recrutar Shichibukai'
+          : 'Recrutar';
 
     return `
-      <article class="recruit-card pixel-panel">
+      <article class="recruit-card pixel-panel ${isShichibukaiCand ? 'is-shichibukai-card' : ''}">
         <div class="recruit-hero-stage" style="--type-accent:${esc(typeMeta.color)};--type-bg:${esc(typeMeta.bg)}">
           <div class="recruit-hero-top-pills">
             <span class="recruit-lvl">Nv. ${recruitLevel}</span>
             <span class="rarity-pill ${esc(getRarityClass(rarityLabel))}">${esc(rarityLabel)}</span>
             <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
           </div>
+          ${isShichibukaiCand ? `<span class="shichibukai-badge">⚖ SHICHIBUKAI (Sem Recompensa)</span>` : ''}
           <img
             class="recruit-hero-sprite"
             data-recruit-sprite="${esc(heroSpriteUrl)}"
@@ -95,6 +109,10 @@ export function renderRecruitView(container, run, node, actions) {
           </div>
         </div>
 
+        ${isShichibukaiCand ? `
+          <div class="shichibukai-note">Acordo com o Governo Mundial: luta pela Marinha sem aumentar sua recompensa. (${shichibukaiCount}/${MAX_MARINE_SHICHIBUKAI})</div>
+        ` : ''}
+
         ${boardPassive ? `
           <div class="recruit-passive-box">
             <span class="recruit-passive-label">No Navio:</span>
@@ -105,7 +123,7 @@ export function renderRecruitView(container, run, node, actions) {
         <div class="recruit-move-box">
           <div class="recruit-move-head">
             <span class="recruit-move-label">Especial</span>
-            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.aoe ? ' · Área' : ''} · Poder ${getMovePowerValue(special, 1.5)}</span>
+            <span class="recruit-move-kind">${esc(getDmgKindLabel(special.dmgKind))}${special.target === 'all' ? ' · Área' : ''} · Poder ${getMovePowerValue(special, 1.5)}</span>
           </div>
           <div class="recruit-move-name">${esc(special.name)}</div>
           <div class="recruit-move-sub">
@@ -122,30 +140,35 @@ export function renderRecruitView(container, run, node, actions) {
           <div class="recruit-stat-chip"><span>VON</span><strong>${stats.wil}</strong></div>
         </div>
 
-        <button type="button" class="btn btn-gold btn-block" data-recruit-id="${esc(charId)}">
-          ${isShipFull ? 'Substituir Alguém' : 'Recrutar'}
+        <button type="button" class="btn btn-gold btn-block" data-recruit-id="${esc(charId)}" data-is-shichi="${isShichibukaiCand ? '1' : '0'}">
+          ${btnLabel}
         </button>
       </article>
     `;
   }).join('');
 
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
+  const replacePool = pendingShichibukaiOnly
+    ? allCrew.filter((m) => Boolean(m.isShichibukai || isPirateCrewId(m.charId)))
+    : allCrew;
   const replaceTpl = pendingReplaceId ? CREW_POOL[pendingReplaceId] : null;
   const replaceModalHtml = replaceTpl ? `
     <div class="recruit-replace-panel pixel-panel">
       <div class="recruit-replace-head">
-        <strong>Navio lotado (${totalCrew}/${shipCap}): quem sai para dar vaga a ${esc(replaceTpl.shortName)}?</strong>
+        <strong>${pendingShichibukaiOnly
+          ? `Limite de ${MAX_MARINE_SHICHIBUKAI} Shichibukais: qual Shichibukai sai para dar vaga a ${esc(replaceTpl.shortName)}?`
+          : `Navio lotado (${totalCrew}/${shipCap}): quem sai para dar vaga a ${esc(replaceTpl.shortName)}?`}</strong>
         <button type="button" class="btn btn-xs btn-secondary" data-cancel-replace="1">Cancelar</button>
       </div>
       <div class="recruit-replace-grid">
-        ${allCrew.map((m) => {
+        ${replacePool.map((m) => {
           const mt = CREW_POOL[m.charId];
           return `
             <button type="button" class="recruit-replace-btn" data-replace-uid="${esc(m.uid)}">
               <img class="crew-strip-img" ${getPortraitAttrs(mt?.images?.thumb, mt?.shortName || m.charId, mt?.type)} alt="${esc(mt?.shortName || m.charId)}" />
               <span class="recruit-replace-meta">
                 <strong>${esc(mt?.shortName || m.charId)}</strong>
-                <small>Nv.${m.level} · ${esc(mt?.role || '')}</small>
+                <small>Nv.${m.level} · ${esc(mt?.role || '')}${m.isShichibukai ? ' · ⚖ Shichibukai' : ''}</small>
               </span>
             </button>
           `;
@@ -157,7 +180,7 @@ export function renderRecruitView(container, run, node, actions) {
   const crewStripHtml = allCrew.map((m) => {
     const tpl = CREW_POOL[m.charId];
     return `
-      <div class="crew-strip-chip" title="${esc(tpl?.name || m.charId)}">
+      <div class="crew-strip-chip ${m.isShichibukai ? 'is-shichibukai' : ''}" title="${esc(tpl?.name || m.charId)}">
         <img class="crew-strip-img" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="${esc(tpl?.shortName || m.charId)}" />
         <span class="crew-strip-name">${esc(tpl?.shortName || m.charId)}</span>
       </div>
@@ -174,6 +197,7 @@ export function renderRecruitView(container, run, node, actions) {
             : run.crew.length < MAX_ACTIVE_CREW
               ? `Vaga na linha de combate (${totalCrew}/${shipCap} no navio).`
               : `Linha de frente cheia (${MAX_ACTIVE_CREW}/${MAX_ACTIVE_CREW}): entrará nas cabines do navio (${totalCrew}/${shipCap}).`}
+          ${isMarineChronicle ? ` · <span class="shichibukai-counter-inline">⚖ Shichibukais: ${shichibukaiCount}/${MAX_MARINE_SHICHIBUKAI}</span>` : ''}
         </p>
       </header>
 
@@ -212,8 +236,16 @@ export function renderRecruitView(container, run, node, actions) {
   container.querySelectorAll('[data-recruit-id]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const charId = btn.dataset.recruitId;
+      const isShichi = btn.dataset.isShichi === '1';
+      if (isShichi && shichibukaiCount >= MAX_MARINE_SHICHIBUKAI) {
+        node.payload.pendingReplaceId = charId;
+        node.payload.pendingShichibukaiOnly = true;
+        renderRecruitView(container, run, node, actions);
+        return;
+      }
       if (isShipFull) {
         node.payload.pendingReplaceId = charId;
+        node.payload.pendingShichibukaiOnly = false;
         renderRecruitView(container, run, node, actions);
         return;
       }
@@ -223,6 +255,7 @@ export function renderRecruitView(container, run, node, actions) {
 
   container.querySelector('[data-cancel-replace]')?.addEventListener('click', () => {
     delete node.payload.pendingReplaceId;
+    delete node.payload.pendingShichibukaiOnly;
     renderRecruitView(container, run, node, actions);
   });
 
@@ -231,6 +264,7 @@ export function renderRecruitView(container, run, node, actions) {
       const repUid = btn.dataset.replaceUid;
       const newCharId = node.payload.pendingReplaceId;
       delete node.payload.pendingReplaceId;
+      delete node.payload.pendingShichibukaiOnly;
       if (typeof actions.onReplace === 'function') {
         actions.onReplace(repUid, newCharId, recruitLevel);
       }

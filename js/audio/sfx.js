@@ -156,6 +156,36 @@ export function playHit(dmgKind = 'impact') {
     return;
   }
 
+  if (dmgKind === 'fire' || dmgKind === 'explosive') {
+    // Explosao / labareda quente com subgrave encorpado
+    playFilteredNoise(ctx, now, 0.24, 'lowpass', 1500, 190, 0.9, 0.24);
+    playTone(ctx, now, 0.22, 'sawtooth', 180, 48, 0.16, 620);
+    return;
+  }
+
+  if (dmgKind === 'electric') {
+    // Estalo eletrico agudo com zumbido rapido
+    playFilteredNoise(ctx, now, 0.14, 'highpass', 1800, 900, 2.2, 0.2);
+    playTone(ctx, now, 0.12, 'sawtooth', 980, 220, 0.13, 2800);
+    playTone(ctx, now + 0.03, 0.1, 'square', 1320, 340, 0.08, 3000);
+    return;
+  }
+
+  if (dmgKind === 'ice') {
+    // Cristalizacao de gelo aguda e quebradica
+    playFilteredNoise(ctx, now, 0.12, 'bandpass', 3200, 1400, 3.0, 0.14);
+    playTone(ctx, now, 0.14, 'triangle', 1560, 1180, 0.11, 3400);
+    playTone(ctx, now + 0.03, 0.16, 'sine', 2093, 1760, 0.09, 3600);
+    return;
+  }
+
+  if (dmgKind === 'dark') {
+    // Pulso gravitacional grave e abafado
+    playTone(ctx, now, 0.26, 'sawtooth', 110, 36, 0.22, 340);
+    playFilteredNoise(ctx, now, 0.2, 'bandpass', 420, 120, 1.5, 0.18);
+    return;
+  }
+
   if (dmgKind === 'elemental') {
     // Sopro quente/elemental com subgrave suave
     playFilteredNoise(ctx, now, 0.22, 'lowpass', 1100, 260, 0.9, 0.19);

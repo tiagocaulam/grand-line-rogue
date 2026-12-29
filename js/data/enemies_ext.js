@@ -271,7 +271,33 @@ const LIST = [
   e('s_bear', 'Serafim S-Bear', 'S-Bear', 836, 'STR', 26, 'elite', ['Ursus Shock Serafim', 'impact', 1.24], ['Onda de Choque Repelida', 'impact', 2.08, 'all', 'stun', 0.45], 'Executando diretiva de ataque absoluto.', 0, { nativeFruitId: 'nikyu_nikyu', battleScale: 1.30 }),
   e('s_hawk', 'Serafim S-Hawk', 'S-Hawk', 4109, 'DEX', 26, 'elite', ['Corte Negro Serafim', 'slash', 1.26], ['Fenda da Ilha inteira', 'slash', 2.12, 'all', 'bleed', 0.50], 'Alvo confirmado. Iniciando corte decisivo.'),
   e('lucci_awakened', 'Rob Lucci Desperto (CP0)', 'Lucci CP0', 1763, 'QCK', 26, 'elite', ['Shugan: Madara Desperto', 'slash', 1.26], ['Rokuogan Supremo', 'impact', 2.14, 'all', 'stun', 0.50], 'Desta vez, Chapéu de Palha, eu não reconheço nenhum título seu!', 0, { nativeFruitId: 'neko_neko_leopard' }),
-  e('saturn', 'São Jaygarcia Saturn, Gorosei', 'São Saturn', 1698, 'INT', 26, 'boss', ['Olhar Paralisante Sombrio', 'dark', 1.38], ['Buster Call & Magia Abissal Gyuki', 'dark', 2.42, 'all', 'poison', 0.65], 'Insetos insignificantes... o século perdido jamais será revelado!', 0, { battleScale: 1.44, areaMove: { name: 'Ferrões Venenosos do Abismo', dmgKind: 'dark', power: 1.12, target: 'all', statusEffect: 'stun', statusChance: 0.40 } })
+  e('saturn', 'São Jaygarcia Saturn, Gorosei', 'São Saturn', 1698, 'INT', 26, 'boss', ['Olhar Paralisante Sombrio', 'dark', 1.38], ['Buster Call & Magia Abissal Gyuki', 'dark', 2.42, 'all', 'poison', 0.65], 'Insetos insignificantes... o século perdido jamais será revelado!', 0, { battleScale: 1.44, areaMove: { name: 'Ferrões Venenosos do Abismo', dmgKind: 'dark', power: 1.12, target: 'all', statusEffect: 'stun', statusChance: 0.40 } }),
+
+  // Raid Final do Modo Crônica: Imu (Inimigo Colossal Imbatível — Ranking de Dano)
+  {
+    id: 'imu_boss',
+    name: 'Imu — Soberano do Mundo',
+    shortName: 'Imu',
+    optcId: 0,
+    type: 'INT',
+    island: 26,
+    tier: 'boss',
+    isGeneric: false,
+    isElite: false,
+    isBoss: true,
+    isImu: true,
+    battleScale: 2.15,
+    battleFacing: 'left',
+    baseStats: { hp: 99999999, atk: 420, def: 140, spd: 95, wil: 200 },
+    growth: { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 },
+    basicMove: { name: 'Flechas do Abismo', dmgKind: 'dark', power: 1.25, target: 'all' },
+    areaMove: { name: 'Soberania do Trono Vazio', dmgKind: 'dark', power: 1.65, target: 'all', statusEffect: 'slow', statusChance: 0.65 },
+    specialMove: { name: 'Chama Mãe (Mother Flame)', dmgKind: 'explosive', power: 2.85, target: 'all', statusEffect: 'burn', statusChance: 0.85 },
+    rewardBerries: 0,
+    rewardXp: 0,
+    rewardBounty: 0,
+    quote: '...Aquele que ousa olhar o Trono Vazio será apagado da história.'
+  }
 ];
 
 export const RAW_ENEMY_POOL_EXT = Object.fromEntries(LIST.map((x) => [x.id, x]));

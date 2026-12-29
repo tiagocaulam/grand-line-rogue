@@ -8,8 +8,16 @@ import {
   grantXpToCrew,
   upgradeMemberMove,
   learnHaki,
+  getHakiCost,
   getNextMoveUpgrade,
+  getMemberUpgradeableSkills,
   getMemberActiveSpecial,
+  getEquipUpgradeLevel,
+  getEquipUpgradeCost,
+  getScaledEquipmentStats,
+  upgradeEquipment,
+  upgradeProtagonistWeapon,
+  MAX_EQUIP_UPGRADE_LEVEL,
   getOwnedFruitIds,
   addFruitToBagUnique,
   getSellPrice,
@@ -22,15 +30,17 @@ import {
   CLOTH_PALETTES,
   ALL_SHOP_COSMETICS,
   getTailorCatalogForIsland,
-  getCosmeticById
-} from '../data/customizer_catalog.js?v=9';
+  getCosmeticById,
+  computeProtagonistWardrobeStats,
+  formatGearStatsSummary
+} from '../data/customizer_catalog.js?v=10';
 import {
   preloadCustomizerSheets,
   areCustomizerSheetsLoaded,
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync
-} from './avatar_composer.js?v=9';
+} from './avatar_composer.js?v=10';
 import { playClick, playCoin, playHeal, playSpecial } from '../audio/sfx.js';
 import {
   esc,
@@ -59,6 +69,21 @@ const STATUS_PT = {
   slow: 'Lentidão',
   chill: 'Congelamento'
 };
+
+function formatEquipStatsLine(stats = {}) {
+  const parts = [];
+  if (stats.hpFlat) parts.push(`+${stats.hpFlat} HP`);
+  if (stats.atkFlat) parts.push(`+${stats.atkFlat} ATQ`);
+  if (stats.defFlat) parts.push(`+${stats.defFlat} DEF`);
+  if (stats.spdFlat) parts.push(`+${stats.spdFlat} VEL`);
+  if (stats.wilFlat) parts.push(`+${stats.wilFlat} VON`);
+  if (stats.critBonus) parts.push(`+${Math.round(stats.critBonus * 100)}% CRIT`);
+  if (stats.evasionBonus) parts.push(`+${Math.round(stats.evasionBonus * 100)}% ESQ`);
+  if (stats.skillPowerBonus) parts.push(`+${Math.round(stats.skillPowerBonus * 100)}% Esp.`);
+  if (stats.willGainBonusPct) parts.push(`+${Math.round(stats.willGainBonusPct * 100)}% Vont.`);
+  if (stats.berriesBonusPct) parts.push(`+${Math.round(stats.berriesBonusPct * 100)}% ฿`);
+  return parts.join(' · ') || 'Efeito especial';
+}
 
 function buildMoveDiffPills(currentMove, nextMove) {
   const pills = [];
@@ -119,7 +144,7 @@ export function renderShopView(container, run, node, state, actions) {
     || ISLAND_LIST[0];
   if (!node.payload) node.payload = {};
   const stock = ensureShopStock(node, island, run);
-  const tab = state.shopTab === 'dojo' ? 'tavern' : (state.shopTab || 'tavern');
+  const tab = state.shopTab || 'tavern';
   const synergies = computeCrewSynergies(run.crew, run.bench);
   const ownedFruits = getOwnedFruitIds(run);
 
@@ -175,6 +200,189 @@ export function renderShopView(container, run, node, state, actions) {
                     : `Pedir Banquete (${formatBerries(banquetPrice)})`}
           </button>
         </article>
+      </div>
+    `;
+  }
+
+  function renderDojoTab() {
+    const allMembers = [...(run.crew || []), ...(run.bench || [])];
+    if (allMembers.length === 0) {
+      return `<div class="pixel-panel muted-box">Nenhum tripulante disponível.</div>`;
+    }
+    const selectedUid = allMembers.some((m) => m.uid === state.dojoMemberUid)
+      ? state.dojoMemberUid
+      : allMembers[0].uid;
+    state.dojoMemberUid = selectedUid;
+    const member = allMembers.find((m) => m.uid === selectedUid);
+    const tpl = CREW_POOL[member.charId];
+    const skills = getMemberUpgradeableSkills(member);
+    const armCost = getHakiCost('armament') || 420;
+    const obsCost = getHakiCost('observation') || 420;
+    const hasArm = Boolean(member.haki?.armament);
+    const hasObs = Boolean(member.haki?.observation);
+
+    const pickerHtml = allMembers.map((m) => {
+      const mt = CREW_POOL[m.charId];
+      const active = m.uid === selectedUid;
+      return `
+        <button type="button" class="dojo-member-chip ${active ? 'is-active' : ''}" data-dojo-member="${esc(m.uid)}">
+          <img class="picker-avatar" ${getPortraitAttrs(mt?.images?.thumb, mt?.shortName || m.charId, mt?.type)} alt="" />
+          <span>${esc(mt?.shortName || m.charId)}</span>
+          <small>Nv.${m.level}</small>
+        </button>
+      `;
+    }).join('');
+
+    const skillsHtml = skills.map((sk) => {
+      const canAfford = sk.canUpgrade && (run.berries || 0) >= (sk.cost || 0);
+      const diffs = sk.nextMove ? buildMoveDiffPills(sk.currentMove, sk.nextMove) : [];
+      const curPwr = getMovePowerValue(sk.currentMove, 1.0);
+      return `
+        <article class="dojo-skill-card pixel-panel ${sk.skillSlot === 'fruitSpecial' ? 'is-fruit-special' : ''}">
+          <div class="dojo-skill-head">
+            <span class="dojo-skill-badge">${esc(sk.icon)} ${esc(sk.badge)}</span>
+            <span class="dojo-skill-lvl">Nv. ${sk.level}/${sk.maxLevel}</span>
+          </div>
+          <div class="dojo-skill-name">${esc(sk.currentMove.name)}</div>
+          <div class="dojo-skill-meta">${esc(getDmgKindLabel(sk.currentMove.dmgKind))} · Poder ${curPwr}${sk.currentMove.target === 'all' ? ' · Área' : ''}</div>
+          ${sk.canUpgrade
+            ? `<div class="dojo-skill-next">Próx: <strong>${esc(sk.nextMove.name)}</strong> · ${esc(diffs.join(' · '))}</div>`
+            : `<div class="dojo-skill-next is-max">Maestria Máxima!</div>`}
+          <button
+            type="button"
+            class="btn btn-xs btn-gold btn-block"
+            data-dojo-upgrade-slot="${esc(sk.skillSlot)}"
+            ${!sk.canUpgrade || !canAfford ? 'disabled' : ''}
+          >
+            ${!sk.canUpgrade ? 'Nível Máximo' : !canAfford ? `Precisa ${formatBerries(sk.cost)}` : `Evoluir (${formatBerries(sk.cost)})`}
+          </button>
+        </article>
+      `;
+    }).join('');
+
+    return `
+      <div class="dojo-layout">
+        <div class="dojo-member-strip">${pickerHtml}</div>
+        <div class="dojo-selected-head pixel-panel">
+          <img class="dojo-hero-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || member.charId, tpl?.type)} alt="" />
+          <div>
+            <h3>${esc(tpl?.name || member.charId)}</h3>
+            <p class="muted-note">Escolha qualquer habilidade para evoluir independentemente (Básico, Área, Akuma no Mi ou Especiais).</p>
+          </div>
+        </div>
+        <div class="dojo-skills-grid">${skillsHtml}</div>
+        <div class="dojo-haki-grid">
+          <article class="dojo-skill-card pixel-panel">
+            <div class="dojo-skill-head">
+              <span class="dojo-skill-badge">🛡 HAKI</span>
+              <span class="dojo-skill-lvl">${hasArm ? 'DOMINADO' : 'TREINAR'}</span>
+            </div>
+            <div class="dojo-skill-name">Haki do Armamento</div>
+            <div class="dojo-skill-meta">+14% ATQ, +10% DEF e ignora esquiva Logia.</div>
+            <button type="button" class="btn btn-xs btn-gold btn-block" data-dojo-haki="armament" ${hasArm || (run.berries || 0) < armCost ? 'disabled' : ''}>
+              ${hasArm ? 'Já Dominado ✓' : `Despertar (${formatBerries(armCost)})`}
+            </button>
+          </article>
+          <article class="dojo-skill-card pixel-panel">
+            <div class="dojo-skill-head">
+              <span class="dojo-skill-badge">👁 HAKI</span>
+              <span class="dojo-skill-lvl">${hasObs ? 'DOMINADO' : 'TREINAR'}</span>
+            </div>
+            <div class="dojo-skill-name">Haki da Observação</div>
+            <div class="dojo-skill-meta">+14% Esquiva, +10% Crítico e +12% Velocidade.</div>
+            <button type="button" class="btn btn-xs btn-gold btn-block" data-dojo-haki="observation" ${hasObs || (run.berries || 0) < obsCost ? 'disabled' : ''}>
+              ${hasObs ? 'Já Dominado ✓' : `Despertar (${formatBerries(obsCost)})`}
+            </button>
+          </article>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderForgeTab() {
+    const isChronicleLocal = run.mode === 'chronicle' && Boolean(run.protagonist);
+    const ownedMap = new Map();
+    for (const eqId of run.bag?.equips || []) {
+      if (EQUIPMENTS[eqId] && !ownedMap.has(eqId)) {
+        ownedMap.set(eqId, { id: eqId, holders: [] });
+      }
+    }
+    for (const m of [...(run.crew || []), ...(run.bench || [])]) {
+      const mName = CREW_POOL[m.charId]?.shortName || m.charId;
+      for (const eqId of [m.weaponId, m.armorId]) {
+        if (eqId && EQUIPMENTS[eqId]) {
+          if (!ownedMap.has(eqId)) ownedMap.set(eqId, { id: eqId, holders: [] });
+          ownedMap.get(eqId).holders.push(mName);
+        }
+      }
+    }
+
+    let heroWeaponCardHtml = '';
+    if (isChronicleLocal) {
+      const wLvl = Math.max(0, Math.min(MAX_EQUIP_UPGRADE_LEVEL, Math.floor(run.protagonistWeaponLevel || 0)));
+      const cost = getEquipUpgradeCost(wLvl);
+      const canAfford = cost !== null && (run.berries || 0) >= cost;
+      const curStats = computeProtagonistWardrobeStats(run.protagonist.appearance, wLvl);
+      const nextStats = cost !== null ? computeProtagonistWardrobeStats(run.protagonist.appearance, wLvl + 1) : curStats;
+      heroWeaponCardHtml = `
+        <article class="forge-card pixel-panel is-hero-weapon">
+          <div class="forge-card-top">
+            <span class="forge-tag">★ ARMA DO PROTAGONISTA</span>
+            <span class="forge-lvl-pill">+${wLvl}/${MAX_EQUIP_UPGRADE_LEVEL}</span>
+          </div>
+          <h3>${esc(run.protagonist.name)} — Trajes & Arma</h3>
+          <p class="forge-stats-line">Atual: <strong>${esc(formatGearStatsSummary(curStats) || 'Base')}</strong></p>
+          ${cost !== null
+            ? `<p class="forge-next-line">Próx (+${wLvl + 1}): <strong>${esc(formatGearStatsSummary(nextStats))}</strong></p>`
+            : `<p class="forge-next-line is-max">Aprimoramento Máximo (+5)!</p>`}
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-forge-hero-weapon="1" ${cost === null || !canAfford ? 'disabled' : ''}>
+            ${cost === null ? 'Máximo (+5)' : !canAfford ? `Precisa ${formatBerries(cost)}` : `Forjar Arma (${formatBerries(cost)})`}
+          </button>
+        </article>
+      `;
+    }
+
+    const equipCardsHtml = Array.from(ownedMap.values()).map(({ id, holders }) => {
+      const eq = EQUIPMENTS[id];
+      const lvl = getEquipUpgradeLevel(run, id);
+      const cost = getEquipUpgradeCost(lvl);
+      const canAfford = cost !== null && (run.berries || 0) >= cost;
+      const curStats = getScaledEquipmentStats(eq, lvl);
+      const nextStats = cost !== null ? getScaledEquipmentStats(eq, lvl + 1) : curStats;
+      return `
+        <article class="forge-card pixel-panel">
+          <div class="forge-card-top">
+            <div class="forge-item-title">
+              ${itemIconHtml('equipment', id, 28)}
+              <div>
+                <strong>${esc(eq.name)} ${lvl > 0 ? `<span class="equip-plus-tag">+${lvl}</span>` : ''}</strong>
+                <small>${holders.length ? `Em uso: ${esc(holders.join(', '))}` : 'Na bolsa'}</small>
+              </div>
+            </div>
+            <span class="forge-lvl-pill">+${lvl}/${MAX_EQUIP_UPGRADE_LEVEL}</span>
+          </div>
+          <p class="forge-stats-line">Atual: <strong>${esc(formatEquipStatsLine(curStats))}</strong></p>
+          ${cost !== null
+            ? `<p class="forge-next-line">Próx (+${lvl + 1}): <strong>${esc(formatEquipStatsLine(nextStats))}</strong></p>`
+            : `<p class="forge-next-line is-max">Forja Máxima (+5)!</p>`}
+          <button type="button" class="btn btn-xs btn-gold btn-block" data-forge-equip="${esc(id)}" ${cost === null || !canAfford ? 'disabled' : ''}>
+            ${cost === null ? 'Máximo (+5)' : !canAfford ? `Precisa ${formatBerries(cost)}` : `Forjar +${lvl + 1} (${formatBerries(cost)})`}
+          </button>
+        </article>
+      `;
+    }).join('');
+
+    if (!heroWeaponCardHtml && !equipCardsHtml) {
+      return `<div class="pixel-panel muted-box">Você ainda não possui equipamentos para forjar. Compre no Arsenal ou vença chefes!</div>`;
+    }
+
+    return `
+      <div class="forge-layout">
+        <p class="muted-note">Cada nível de forja fortalece em <strong>+16%</strong> todos os atributos do equipamento (até +5).</p>
+        <div class="forge-grid">
+          ${heroWeaponCardHtml}
+          ${equipCardsHtml}
+        </div>
       </div>
     `;
   }
@@ -269,12 +477,13 @@ export function renderShopView(container, run, node, state, actions) {
       const eq = EQUIPMENTS[eqId];
       if (!eq) return '';
       const price = getSellPrice('equipment', eqId);
+      const lvl = getEquipUpgradeLevel(run, eqId);
       return `
         <article class="sell-item-card pixel-panel">
           <div class="sell-item-left">
             ${itemIconHtml('equipment', eqId, 28)}
             <div>
-              <strong>${esc(eq.name)}</strong>
+              <strong>${esc(eq.name)} ${lvl > 0 ? `<span class="equip-plus-tag">+${lvl}</span>` : ''}</strong>
               <span>Equipamento (${esc(eq.rarity)})</span>
             </div>
           </div>
@@ -387,7 +596,6 @@ export function renderShopView(container, run, node, state, actions) {
     const rawCatalog = getTailorCatalogForIsland(Math.max(island.order || 1, effOrder), run.faction || 'pirate', marineRank?.index || 0);
     const shopCatalog = rawCatalog.filter((item) => item.slot !== 'weapon' || !item.classId || item.classId === run.protagonist.classId);
 
-    // Owned items include starters + unequip placeholders for free swap/unequip right inside the Tailor
     const ownedCatalog = ALL_SHOP_COSMETICS.filter((item) => {
       if (item.slot === 'weapon' && item.classId && item.classId !== run.protagonist.classId) return false;
       if (item.faction !== 'any' && item.faction !== (run.faction || 'pirate')) return false;
@@ -420,6 +628,8 @@ export function renderShopView(container, run, node, state, actions) {
     const activeTryCount = Object.keys(tryMap).length;
     const sheetsReady = areCustomizerSheetsLoaded();
     const preview = composeAvatarSync(previewApp, { name: run.protagonist.name, type: run.protagonist.type });
+    const previewGearStats = computeProtagonistWardrobeStats(previewApp, run.protagonistWeaponLevel || 0);
+    const previewGearText = formatGearStatsSummary(previewGearStats);
 
     const countForFilter = (fid) => {
       if (fid === 'all') return shopCatalog.length;
@@ -445,7 +655,6 @@ export function renderShopView(container, run, node, state, actions) {
       </div>
     `;
 
-    // Primary quick action for the currently focused/tried item inside the sticky preview box
     let quickCtaHtml = '';
     if (tryItem) {
       const tOwned = tryItem.col === -1 || tryItem.starter || ownedSet.has(tryItem.id);
@@ -491,6 +700,7 @@ export function renderShopView(container, run, node, state, actions) {
                 : '<div class="tailor-card-thumb is-placeholder">···</div>'}
             <h4>${esc(item.label)}</h4>
           </div>
+          ${item.gearStatsText ? `<div class="gear-stats-pill">${esc(item.gearStatsText)}</div>` : ''}
           ${lockedByRank ? `<p class="tailor-lock-note">⚖ Requer patente: <strong>${esc(reqRankName)}</strong></p>` : ''}
           <div class="tailor-card-btns">
             <button type="button" class="btn btn-xs ${isTried ? 'btn-teal' : 'btn-secondary'}" data-tailor-try="${esc(item.id)}">
@@ -528,6 +738,7 @@ export function renderShopView(container, run, node, state, actions) {
               <div class="tailor-preview-caption">
                 <strong>${tryItem ? esc(tryItem.label) : activeTryCount > 0 ? `Provando ${activeTryCount} peça(s)` : 'Visual Atual'}</strong>
                 <span>${tryItem ? 'Toque em Comprar ou Vestir para aplicar!' : 'Toque em qualquer peça para provar ao vivo.'}</span>
+                ${previewGearText ? `<div class="gear-stats-total">Bônus Equipado: <strong>${esc(previewGearText)}</strong></div>` : ''}
               </div>
               <div class="tailor-preview-actions">
                 ${quickCtaHtml}
@@ -589,7 +800,9 @@ export function renderShopView(container, run, node, state, actions) {
   }
 
   let bodyHtml = '';
-  if (tab === 'arsenal') bodyHtml = renderArsenalTab();
+  if (tab === 'dojo') bodyHtml = renderDojoTab();
+  else if (tab === 'forge') bodyHtml = renderForgeTab();
+  else if (tab === 'arsenal') bodyHtml = renderArsenalTab();
   else if (tab === 'blackmarket') bodyHtml = renderBlackMarketTab();
   else if (tab === 'sell') bodyHtml = renderSellTab();
   else if (tab === 'wardrobe' && isChronicle) bodyHtml = renderWardrobeTab();
@@ -606,6 +819,8 @@ export function renderShopView(container, run, node, state, actions) {
 
       <div class="subtab-bar">
         <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna</button>
+        <button type="button" class="subtab-btn ${tab === 'dojo' ? 'is-active' : ''}" data-shop-tab="dojo">🥋 Dojo</button>
+        <button type="button" class="subtab-btn ${tab === 'forge' ? 'is-active' : ''}" data-shop-tab="forge">🔨 Forja</button>
         ${isChronicle ? `<button type="button" class="subtab-btn ${tab === 'wardrobe' ? 'is-active' : ''}" data-shop-tab="wardrobe">🧵 Alfaiate</button>` : ''}
         <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal</button>
         <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Frutas</button>
@@ -628,6 +843,71 @@ export function renderShopView(container, run, node, state, actions) {
       actions.onRefresh();
     });
   }
+
+  container.querySelectorAll('[data-dojo-member]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      state.dojoMemberUid = btn.dataset.dojoMember;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-dojo-upgrade-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const slot = btn.dataset.dojoUpgradeSlot;
+      const res = upgradeMemberMove(run, state.dojoMemberUid, slot);
+      if (res.ok) {
+        playSpecial();
+        actions.onSave();
+        showToast(`${CREW_POOL[res.member.charId]?.shortName} evoluiu para ${res.nextMove.name}!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-dojo-haki]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kind = btn.dataset.dojoHaki;
+      const res = learnHaki(run, state.dojoMemberUid, kind);
+      if (res.ok) {
+        playSpecial();
+        actions.onSave();
+        showToast(`${CREW_POOL[res.member.charId]?.shortName} despertou ${kind === 'armament' ? 'Haki do Armamento' : 'Haki da Observação'}!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelector('[data-forge-hero-weapon]')?.addEventListener('click', () => {
+    const res = upgradeProtagonistWeapon(run);
+    if (res.ok) {
+      playSpecial();
+      actions.onSave();
+      showToast(`Arma do protagonista forjada para +${res.level}!`, 'success');
+    } else {
+      showToast(res.reason, 'error');
+    }
+    actions.onRefresh();
+  });
+
+  container.querySelectorAll('[data-forge-equip]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const eqId = btn.dataset.forgeEquip;
+      const res = upgradeEquipment(run, eqId);
+      if (res.ok) {
+        playSpecial();
+        actions.onSave();
+        showToast(`${EQUIPMENTS[eqId]?.name} forjado para +${res.level}!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
 
   const toggleTryItem = (id) => {
     const item = getCosmeticById(id);
@@ -928,7 +1208,7 @@ export function renderEventView(container, run, node, actions) {
         if (eff.berries > 0) playCoin();
       }
 
-      if (typeof eff.bounty === 'number' && eff.bounty !== 0) {
+      if (run.faction !== 'marine' && typeof eff.bounty === 'number' && eff.bounty !== 0) {
         run.bounty = Math.max(0, run.bounty + eff.bounty);
         summaryTags.push(`+${formatBounty(eff.bounty)} Recompensa`);
       }
@@ -1055,7 +1335,7 @@ export function renderTreasureView(container, run, node, state, actions) {
   const allMembers = [...(run.crew || []), ...(run.bench || [])];
   const armEligible = allMembers.filter((m) => !m.haki?.armament);
   const obsEligible = allMembers.filter((m) => !m.haki?.observation);
-  const moveEligible = allMembers.filter((m) => Boolean(getNextMoveUpgrade(m)));
+  const moveEligible = allMembers.filter((m) => getMemberUpgradeableSkills(m).some((s) => s.canUpgrade));
 
   if (!Array.isArray(node.payload.treasureOptions) || node.payload.treasureOptions.length !== 3) {
     const tier = island.shopTier || 1;
@@ -1162,25 +1442,37 @@ export function renderTreasureView(container, run, node, state, actions) {
     pickerHtml = `
       <div class="bonus-picker-panel">
         <div class="bonus-picker-head">
-          <strong>Escolha quem vai evoluir a técnica especial:</strong>
+          <strong>Escolha o tripulante e qual técnica evoluir gratuitamente:</strong>
           <button type="button" class="btn btn-xs btn-secondary" data-tr-cancel="1">Voltar</button>
         </div>
         <div class="bonus-picker-list">
           ${moveEligible.map((m) => {
             const tpl = CREW_POOL[m.charId];
-            const cur = getMemberActiveSpecial(m);
-            const up = getNextMoveUpgrade(m);
-            const diffs = buildMoveDiffPills(cur, up.nextMove);
+            const upgradeableSkills = getMemberUpgradeableSkills(m).filter((s) => s.canUpgrade);
             return `
-              <div class="bonus-member-row">
+              <div class="bonus-member-row is-skill-pick">
                 <div class="bonus-member-info">
                   <img class="picker-avatar" ${getPortraitAttrs(tpl?.images?.thumb, tpl?.shortName || m.charId, tpl?.type)} alt="" />
                   <div>
-                    <strong>${esc(tpl?.shortName || m.charId)}: ${esc(cur.name)} -> ${esc(up.nextMove.name)}</strong>
-                    <span class="bonus-move-sub">${esc(diffs.join(' | '))}</span>
+                    <strong>${esc(tpl?.shortName || m.charId)} (Nv.${m.level})</strong>
+                    <div class="bonus-skill-btns">
+                      ${upgradeableSkills.map((sk) => {
+                        const diffs = buildMoveDiffPills(sk.currentMove, sk.nextMove);
+                        return `
+                          <button
+                            type="button"
+                            class="btn btn-xs btn-gold"
+                            data-tr-move-uid="${esc(m.uid)}"
+                            data-tr-move-slot="${esc(sk.skillSlot)}"
+                            title="${esc(diffs.join(' | '))}"
+                          >
+                            ${esc(sk.icon)} ${esc(sk.badge)}: ${esc(sk.nextMove.name)}
+                          </button>
+                        `;
+                      }).join('')}
+                    </div>
                   </div>
                 </div>
-                <button type="button" class="btn btn-xs btn-gold" data-tr-move-uid="${esc(m.uid)}">Evoluir</button>
               </div>
             `;
           }).join('')}
@@ -1240,9 +1532,9 @@ export function renderTreasureView(container, run, node, state, actions) {
           <div class="treasure-card-top">${badge}</div>
           <div class="treasure-card-icon">${itemIconHtml('consumable', 'pergaminho_tecnica', 36)}</div>
           <h3>Evolução de Técnica</h3>
-          <p>Evolui gratuitamente o golpe especial de 1 tripulante para o próximo nível de maestria${opt.bonusBerries ? ` + ${formatBerries(opt.bonusBerries)}` : ''}.</p>
+          <p>Evolui gratuitamente 1 técnica (Básico, Área, Fruta ou Especiais) de um tripulante${opt.bonusBerries ? ` + ${formatBerries(opt.bonusBerries)}` : ''}.</p>
           <button type="button" class="btn btn-xs ${pickMode === 'move_upgrade' ? 'btn-secondary' : 'btn-gold'} btn-block" data-tr-mode="move_upgrade" ${moveEligible.length === 0 ? 'disabled' : ''}>
-            ${moveEligible.length === 0 ? 'Todos no nível máximo' : 'Escolher Pirata'}
+            ${moveEligible.length === 0 ? 'Todos no nível máximo' : 'Escolher Técnica'}
           </button>
         </article>
       `;
@@ -1460,7 +1752,8 @@ export function renderTreasureView(container, run, node, state, actions) {
   container.querySelectorAll('[data-tr-move-uid]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const moveOpt = options.find((o) => o.kind === 'move_upgrade');
-      const res = upgradeMemberMove(run, btn.dataset.trMoveUid, { free: true });
+      const slot = btn.dataset.trMoveSlot || 'classSpecial';
+      const res = upgradeMemberMove(run, btn.dataset.trMoveUid, slot, { free: true });
       if (!res.ok) {
         showToast(res.reason, 'error');
         return;
@@ -1470,7 +1763,7 @@ export function renderTreasureView(container, run, node, state, actions) {
       }
       playSpecial();
       state.treasurePickMode = null;
-      showToast(`${CREW_POOL[res.member.charId]?.shortName} aprendeu ${res.nextMove.name}!`, 'success');
+      showToast(`${CREW_POOL[res.member.charId]?.shortName} evoluiu para ${res.nextMove.name}!`, 'success');
       actions.onCompleteTreasure();
     });
   });

@@ -419,8 +419,48 @@ export function createInitialWorldState() {
     currentSea: 'east_blue',
     currentIslandId: 'shells_town',
     visitedIslandIds: ['shells_town'],
+    islandVisitCounts: { shells_town: 1 },
     completedIslandIds: [],
     unlockedSeaIds: ['east_blue']
+  };
+}
+
+export function getIslandRevisitCount(world, islandId) {
+  const visits = Number(world?.islandVisitCounts?.[islandId] || 0);
+  if (visits > 0) return Math.max(0, visits - 1);
+  return 0;
+}
+
+export function getRevisitDifficultyProfile(revisitCount = 0) {
+  const n = Math.max(0, Math.floor(Number(revisitCount || 0)));
+  if (n <= 0) {
+    return {
+      revisitCount: 0,
+      levelBonus: 0,
+      hpMult: 1,
+      atkMult: 1,
+      defMult: 1,
+      spdMult: 1,
+      hakiBonus: 0,
+      dangerLabel: ''
+    };
+  }
+  const dangerLabel = n === 1
+    ? 'Perigo Elevado'
+    : n === 2
+      ? 'Ameaça Extrema'
+      : n === 3
+        ? 'Pesadelo dos Mares'
+        : 'Inferno Yonkou';
+  return {
+    revisitCount: n,
+    levelBonus: n * 4,
+    hpMult: Math.pow(1.75, n),
+    atkMult: Math.pow(1.55, n),
+    defMult: Math.pow(1.30, n),
+    spdMult: Math.min(2.2, Math.pow(1.12, n)),
+    hakiBonus: n,
+    dangerLabel
   };
 }
 

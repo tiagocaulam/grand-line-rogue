@@ -10820,3 +10820,1018 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   }
 }
 
+
+/* ==========================================================================
+   GRAND LINE ROGUE v10 — VFX, Imu Raid, Dojo, Forge, Shichibukai, Stat Alloc
+   ========================================================================== */
+
+/* ---- Transform Sprite Aura ---- */
+.arena-unit.is-transformed .arena-unit-sprite {
+  transform: scale(var(--transform-scale, 1.24)) !important;
+  filter: drop-shadow(0 0 12px var(--transform-aura, #facc15)) drop-shadow(0 0 22px var(--transform-aura, rgba(250, 204, 21, 0.7)));
+  transition: transform 0.14s ease-out, filter 0.14s ease-out;
+}
+.arena-unit.is-transformed.is-facing-left .arena-unit-sprite {
+  transform: scaleX(-1) scale(var(--transform-scale, 1.24)) !important;
+}
+
+/* ---- Special Cut-In Banner ---- */
+.vfx-special-banner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 20%;
+  z-index: 48;
+  pointer-events: none;
+  display: flex;
+  justify-content: center;
+  animation: vfxBannerSlide 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.vfx-banner-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 26px;
+  background: linear-gradient(90deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.92) 18%, rgba(15, 23, 42, 0.94) 82%, rgba(15, 23, 42, 0) 100%);
+  border-top: 2px solid #facc15;
+  border-bottom: 2px solid #facc15;
+  box-shadow: 0 0 26px rgba(250, 204, 21, 0.45);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.vfx-special-banner.is-fruit .vfx-banner-strip {
+  border-color: #c084fc;
+  box-shadow: 0 0 28px rgba(192, 132, 252, 0.55);
+}
+.vfx-special-banner.is-imu .vfx-banner-strip {
+  border-color: #ef4444;
+  background: linear-gradient(90deg, rgba(24, 6, 20, 0) 0%, rgba(28, 7, 26, 0.96) 18%, rgba(45, 9, 25, 0.96) 82%, rgba(24, 6, 20, 0) 100%);
+  box-shadow: 0 0 34px rgba(239, 68, 68, 0.65);
+}
+.vfx-banner-tag {
+  font-size: 0.62rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #0f172a;
+}
+.vfx-special-banner.is-fruit .vfx-banner-tag { background: #c084fc; color: #1e0a36; }
+.vfx-special-banner.is-imu .vfx-banner-tag { background: #ef4444; color: #fff; }
+.vfx-banner-actor {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #fef08a;
+  text-shadow: 0 2px 4px #000;
+}
+.vfx-banner-move {
+  font-size: 0.96rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 0 10px rgba(250, 204, 21, 0.75), 0 2px 4px #000;
+}
+@keyframes vfxBannerSlide {
+  0% { opacity: 0; transform: translateX(-18%) skewX(-8deg); }
+  16% { opacity: 1; transform: translateX(0) skewX(-6deg); }
+  78% { opacity: 1; transform: translateX(0) skewX(-6deg); }
+  100% { opacity: 0; transform: translateX(18%) skewX(-8deg); }
+}
+
+/* ---- Slashes, Impact Rings, Speed Lines ---- */
+.vfx-slash-arc.is-heavy {
+  width: 144px;
+  height: 144px;
+  filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 22px #38bdf8);
+}
+.vfx-punch-burst.is-heavy {
+  width: 90px;
+  height: 90px;
+  border-width: 6px;
+}
+.vfx-punch-burst.is-mini {
+  width: 34px;
+  height: 34px;
+  border-width: 3px;
+}
+.vfx-impact-ring {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 4px solid var(--ring-color, #fde047);
+  transform: translate(-50%, -50%) scale(0.3);
+  pointer-events: none;
+  z-index: 33;
+  box-shadow: 0 0 16px var(--ring-color, #fde047);
+  animation: vfxRingExpand 0.42s ease-out forwards;
+}
+@keyframes vfxRingExpand {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.8); }
+}
+.vfx-speed-line {
+  position: absolute;
+  height: 3px;
+  width: 96px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), var(--line-color, #fde047), #ffffff);
+  transform: translate(-50%, -50%) rotate(var(--line-rot, 0deg));
+  pointer-events: none;
+  z-index: 34;
+  animation: vfxSpeedLine 0.28s ease-out forwards;
+}
+@keyframes vfxSpeedLine {
+  0% { opacity: 0; transform: translate(-80%, -50%) rotate(var(--line-rot, 0deg)) scaleX(0.5); }
+  35% { opacity: 1; }
+  100% { opacity: 0; transform: translate(35%, -50%) rotate(var(--line-rot, 0deg)) scaleX(1.3); }
+}
+
+/* ---- Gatling Multi-Arm Barrage ---- */
+.vfx-gatling-arm {
+  position: absolute;
+  height: 16px;
+  transform-origin: left center;
+  transform: translateY(-50%) rotate(var(--arm-angle, 0deg));
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+  z-index: 36;
+  animation: vfxGatlingShoot 0.24s cubic-bezier(0.2, 0.9, 0.2, 1) forwards;
+}
+.vfx-gatling-stretch {
+  flex: 1;
+  height: 9px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, rgba(251, 191, 159, 0.25), #f5b693 65%, #e59871);
+  border: 1.5px solid #2b1810;
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.65);
+}
+.vfx-gatling-arm.is-heavy .vfx-gatling-stretch {
+  background: linear-gradient(90deg, rgba(17, 17, 26, 0.35), #1f1b2e 55%, #b91c1c);
+  border-color: #f87171;
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.85);
+}
+.vfx-gatling-fist {
+  width: 22px;
+  height: 20px;
+  border-radius: 6px;
+  background: radial-gradient(circle at 35% 35%, #ffe4d1, #e59871 70%, #9a5537);
+  border: 2px solid #2b1810;
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
+  flex-shrink: 0;
+}
+.vfx-gatling-arm.is-heavy .vfx-gatling-fist {
+  width: 28px;
+  height: 26px;
+  background: radial-gradient(circle at 35% 35%, #f87171, #3b0f18 65%, #09070d);
+  border-color: #fca5a5;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.95);
+}
+@keyframes vfxGatlingShoot {
+  0% { opacity: 0; transform: translateY(-50%) rotate(var(--arm-angle, 0deg)) scaleX(0.2); }
+  45% { opacity: 1; transform: translateY(-50%) rotate(var(--arm-angle, 0deg)) scaleX(1.06); }
+  100% { opacity: 0; transform: translateY(-50%) rotate(var(--arm-angle, 0deg)) scaleX(0.5); }
+}
+
+/* ---- Electric Mega Pillar ---- */
+.vfx-mega-pillar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 72px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0), #38bdf8 25%, #ffffff 50%, #38bdf8 75%, rgba(56, 189, 248, 0));
+  box-shadow: 0 0 40px #38bdf8, 0 0 70px #fef08a;
+  pointer-events: none;
+  z-index: 38;
+  animation: vfxPillarFlash 0.56s ease-out forwards;
+}
+@keyframes vfxPillarFlash {
+  0% { opacity: 0; transform: translateX(-50%) scaleX(0.25); }
+  20% { opacity: 1; transform: translateX(-50%) scaleX(1.25); }
+  100% { opacity: 0; transform: translateX(-50%) scaleX(0.15); }
+}
+
+/* ---- Fire / Magma Eruption ---- */
+.vfx-fire-pillar {
+  position: absolute;
+  bottom: 12%;
+  width: 68px;
+  height: 78%;
+  transform: translateX(-50%);
+  border-radius: 36px 36px 12px 12px;
+  background: linear-gradient(0deg, #991b1b 0%, #ea580c 42%, #facc15 80%, #fffbeb 100%);
+  box-shadow: 0 0 36px #f97316, 0 0 60px rgba(220, 38, 38, 0.8);
+  pointer-events: none;
+  z-index: 35;
+  animation: vfxFireRise 0.58s ease-out forwards;
+}
+.vfx-fire-pillar.is-mega { width: 118px; height: 92%; }
+@keyframes vfxFireRise {
+  0% { opacity: 0; transform: translateX(-50%) scaleY(0.1) scaleX(0.6); transform-origin: bottom center; }
+  25% { opacity: 1; transform: translateX(-50%) scaleY(1.06) scaleX(1.1); transform-origin: bottom center; }
+  100% { opacity: 0; transform: translateX(-50%) scaleY(1.18) scaleX(0.5); transform-origin: bottom center; }
+}
+.vfx-fire-blast {
+  position: absolute;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #fffbeb 0%, #facc15 35%, #ea580c 70%, rgba(153, 27, 27, 0) 100%);
+  box-shadow: 0 0 32px rgba(249, 115, 22, 0.9);
+  pointer-events: none;
+  z-index: 36;
+  animation: vfxBurstPop 0.44s ease-out forwards;
+}
+.vfx-fire-blast.is-mega { width: 138px; height: 138px; }
+.vfx-fire-core {
+  position: absolute;
+  inset: 24%;
+  border-radius: 50%;
+  background: #ffffff;
+  opacity: 0.9;
+}
+.vfx-ember {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: #fde047;
+  box-shadow: 0 0 8px #f97316;
+  pointer-events: none;
+  z-index: 37;
+  animation: vfxEmberFly 0.55s ease-out forwards;
+}
+@keyframes vfxEmberFly {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 30px)), calc(-50% + var(--dy, -40px))) scale(0.2); }
+}
+
+/* ---- Ice Crystal Spikes ---- */
+.vfx-ice-cluster {
+  position: absolute;
+  width: 110px;
+  height: 110px;
+  transform: translate(-50%, -65%);
+  pointer-events: none;
+  z-index: 36;
+}
+.vfx-ice-spike {
+  position: absolute;
+  bottom: 12%;
+  left: 50%;
+  width: 18px;
+  height: 72px;
+  background: linear-gradient(180deg, #ffffff 0%, #bae6fd 35%, #38bdf8 75%, #0369a1 100%);
+  clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
+  filter: drop-shadow(0 0 10px rgba(125, 211, 252, 0.9));
+  transform-origin: bottom center;
+  transform: translateX(-50%) rotate(var(--spike-rot, 0deg)) scaleY(0.1);
+  animation: vfxIceShoot 0.52s cubic-bezier(0.18, 0.95, 0.25, 1) forwards;
+}
+.vfx-ice-cluster.is-heavy .vfx-ice-spike { width: 24px; height: 96px; }
+@keyframes vfxIceShoot {
+  0% { opacity: 0; transform: translateX(-50%) rotate(var(--spike-rot, 0deg)) scaleY(0.1); }
+  25% { opacity: 1; transform: translateX(-50%) rotate(var(--spike-rot, 0deg)) scaleY(1.1); }
+  80% { opacity: 0.95; transform: translateX(-50%) rotate(var(--spike-rot, 0deg)) scaleY(1); }
+  100% { opacity: 0; transform: translateX(-50%) rotate(var(--spike-rot, 0deg)) scaleY(0.7); }
+}
+.vfx-ice-ring {
+  position: absolute;
+  left: 50%;
+  bottom: 10%;
+  width: 68px;
+  height: 20px;
+  border-radius: 50%;
+  border: 3px solid #bae6fd;
+  transform: translateX(-50%);
+  box-shadow: 0 0 16px #38bdf8;
+  animation: vfxIceRing 0.52s ease-out forwards;
+}
+@keyframes vfxIceRing {
+  0% { opacity: 1; transform: translateX(-50%) scale(0.4); }
+  100% { opacity: 0; transform: translateX(-50%) scale(2.1); }
+}
+
+/* ---- Dark Vortex & Quake Cracks ---- */
+.vfx-dark-vortex {
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 36;
+  animation: vfxVortexSpin 0.62s ease-out forwards;
+}
+.vfx-dark-vortex.is-heavy { width: 158px; height: 158px; }
+.vfx-vortex-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 5px dashed #a855f7;
+  box-shadow: inset 0 0 28px #581c87, 0 0 24px #7e22ce;
+}
+.vfx-vortex-core {
+  position: absolute;
+  inset: 26%;
+  border-radius: 50%;
+  background: radial-gradient(circle, #030712 45%, #581c87 82%, transparent 100%);
+  box-shadow: 0 0 18px #c084fc;
+}
+@keyframes vfxVortexSpin {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.25) rotate(0deg); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.12) rotate(140deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(360deg); }
+}
+.vfx-quake-cracks {
+  position: absolute;
+  width: 130px;
+  height: 60px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 35;
+  background:
+    linear-gradient(24deg, transparent 46%, #e0f2fe 48%, #e0f2fe 52%, transparent 54%),
+    linear-gradient(-32deg, transparent 46%, #ffffff 48%, #ffffff 52%, transparent 54%),
+    radial-gradient(circle, rgba(255, 255, 255, 0.85), rgba(56, 189, 248, 0) 68%);
+  animation: vfxBurstPop 0.56s ease-out forwards;
+}
+
+/* ---- Laser Beam ---- */
+.vfx-laser-beam {
+  position: absolute;
+  height: 18px;
+  transform-origin: left center;
+  transform: translateY(-50%) rotate(var(--beam-angle, 0deg));
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(254, 240, 138, 0.9), #facc15, #f59e0b);
+  box-shadow: 0 0 20px #facc15, 0 0 36px rgba(245, 158, 11, 0.85);
+  pointer-events: none;
+  z-index: 37;
+  animation: vfxLaserZap 0.36s ease-out forwards;
+}
+.vfx-laser-beam.is-heavy { height: 28px; }
+.vfx-beam-core {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 28%;
+  bottom: 28%;
+  border-radius: 999px;
+  background: #ffffff;
+}
+@keyframes vfxLaserZap {
+  0% { opacity: 0; transform: translateY(-50%) rotate(var(--beam-angle, 0deg)) scaleY(0.15); }
+  22% { opacity: 1; transform: translateY(-50%) rotate(var(--beam-angle, 0deg)) scaleY(1.2); }
+  100% { opacity: 0; transform: translateY(-50%) rotate(var(--beam-angle, 0deg)) scaleY(0.1); }
+}
+
+/* ---- Imu Boss Attack VFX ---- */
+.vfx-imu-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 32;
+  background: radial-gradient(circle at 75% 40%, rgba(168, 85, 247, 0.5), rgba(15, 7, 25, 0.72));
+  animation: vfxFadeOut 0.55s ease-out forwards;
+}
+.vfx-imu-flash.is-flame {
+  background: radial-gradient(circle at 50% 50%, rgba(254, 202, 202, 0.7), rgba(153, 27, 27, 0.65), rgba(15, 7, 25, 0.55));
+}
+.vfx-imu-eye-flash {
+  position: absolute;
+  width: 96px;
+  height: 18px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, #ffffff 0%, #ef4444 45%, rgba(153, 27, 27, 0) 100%);
+  box-shadow: 0 0 28px #ef4444;
+  pointer-events: none;
+  z-index: 39;
+  animation: vfxBurstPop 0.5s ease-out forwards;
+}
+.vfx-mother-flame-pillar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 150px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, rgba(153, 27, 27, 0), #dc2626 20%, #facc15 44%, #ffffff 50%, #facc15 56%, #dc2626 80%, rgba(153, 27, 27, 0));
+  box-shadow: 0 0 60px #ef4444, 0 0 90px #facc15;
+  pointer-events: none;
+  z-index: 38;
+  animation: vfxPillarFlash 0.72s ease-out forwards;
+}
+.vfx-mother-core {
+  position: absolute;
+  inset: 0 38%;
+  background: #ffffff;
+  opacity: 0.85;
+}
+.vfx-shadow-arrow {
+  position: absolute;
+  height: 10px;
+  transform-origin: left center;
+  transform: translateY(-50%) rotate(var(--arrow-angle, 0deg));
+  background: linear-gradient(90deg, rgba(10, 5, 18, 0.3), #180826 40%, #ef4444 85%, #ffffff);
+  clip-path: polygon(0 30%, 88% 30%, 88% 0%, 100% 50%, 88% 100%, 88% 70%, 0 70%);
+  filter: drop-shadow(0 0 10px #a855f7) drop-shadow(0 0 14px #ef4444);
+  pointer-events: none;
+  z-index: 38;
+  animation: vfxShadowArrow 0.44s ease-out forwards;
+}
+@keyframes vfxShadowArrow {
+  0% { opacity: 0; transform: translateY(-50%) rotate(var(--arrow-angle, 0deg)) scaleX(0.15); }
+  30% { opacity: 1; transform: translateY(-50%) rotate(var(--arrow-angle, 0deg)) scaleX(1.06); }
+  100% { opacity: 0; transform: translateY(-50%) rotate(var(--arrow-angle, 0deg)) scaleX(0.85); }
+}
+@keyframes vfxFadeOut {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes vfxBurstPop {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  25% { opacity: 1; transform: translate(-50%, -50%) scale(1.1); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.35); }
+}
+
+/* ---- Battle Action Fruit Special Button ---- */
+.hero-action-btn.is-fruit-special {
+  border-color: #c084fc;
+  background: linear-gradient(180deg, rgba(88, 28, 135, 0.72), rgba(30, 10, 54, 0.92));
+}
+.hero-action-btn.is-fruit-special.is-special-ready {
+  box-shadow: 0 0 14px rgba(192, 132, 252, 0.75);
+}
+
+/* ---- Imu Endgame Raid Arena & HUD ---- */
+.battle-screen.is-imu-raid {
+  background: radial-gradient(circle at 72% 30%, #2b0f3f 0%, #090612 65%);
+}
+.imu-raid-boss-hud {
+  position: relative;
+  z-index: 12;
+  padding: 8px 12px 10px;
+  margin-bottom: 6px;
+  background: linear-gradient(180deg, rgba(28, 7, 36, 0.96), rgba(14, 6, 22, 0.94));
+  border: 2px solid #dc2626;
+  border-radius: 10px;
+  box-shadow: 0 0 22px rgba(220, 38, 38, 0.4), inset 0 1px 0 rgba(254, 202, 202, 0.25);
+}
+.imu-boss-hud-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.imu-boss-name {
+  font-size: 0.94rem;
+  font-weight: 900;
+  color: #fde047;
+  letter-spacing: 0.05em;
+  text-shadow: 0 0 10px rgba(220, 38, 38, 0.8), 0 2px 3px #000;
+}
+.imu-boss-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.imu-metric-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid #475569;
+  color: #e2e8f0;
+}
+.imu-metric-pill.is-dmg { border-color: #facc15; color: #fef08a; background: rgba(113, 63, 18, 0.55); }
+.imu-metric-pill.is-rage { border-color: #ef4444; color: #fecaca; background: rgba(127, 29, 29, 0.6); }
+.imu-boss-hp-track {
+  position: relative;
+  height: 24px;
+  width: 100%;
+  border-radius: 6px;
+  background: #140717;
+  border: 2px solid #991b1b;
+  overflow: hidden;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.85);
+}
+.imu-boss-hp-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 42%, #9333ea 82%, #f43f5e 100%);
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.75);
+  transition: width 0.25s ease-out;
+}
+.imu-boss-hp-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.74rem;
+  font-weight: 900;
+  color: #ffffff;
+  text-shadow: 0 1px 4px #000, 0 0 6px #000;
+  letter-spacing: 0.04em;
+}
+.battle-hud-dock.is-imu-raid {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 6px 8px;
+}
+.battle-hud-list.is-imu-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(106px, 1fr));
+  gap: 4px;
+}
+.battle-hud-card.is-imu-compact {
+  padding: 3px 5px;
+  gap: 4px;
+  min-height: 36px;
+}
+.battle-hud-card.is-imu-compact .hud-card-name {
+  font-size: 0.62rem;
+}
+.battle-hud-card.is-imu-compact .hud-hp-text {
+  font-size: 0.56rem;
+}
+.is-imu-result {
+  border-color: #ef4444 !important;
+  background: linear-gradient(180deg, rgba(35, 10, 42, 0.96), rgba(12, 8, 22, 0.97)) !important;
+}
+.imu-result-kicker {
+  font-size: 0.72rem;
+  font-weight: 900;
+  color: #f87171;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.imu-result-hero-dmg {
+  font-size: 1.55rem;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 0 16px rgba(250, 204, 21, 0.55);
+  margin: 6px 0 10px;
+}
+.imu-launch-cta {
+  background: linear-gradient(180deg, #dc2626 0%, #991b1b 100%) !important;
+  border-color: #fde047 !important;
+  color: #fef9c3 !important;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.55);
+}
+.result-statpts-chip {
+  display: inline-block;
+  margin-top: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid #facc15;
+  color: #fef08a;
+  font-size: 0.62rem;
+  font-weight: 800;
+}
+
+/* ---- Dojo & Forge Tabs ---- */
+.dojo-layout, .forge-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dojo-member-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dojo-member-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 2px solid #334155;
+  background: rgba(15, 23, 42, 0.85);
+  color: #e2e8f0;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.dojo-member-chip.is-active {
+  border-color: #facc15;
+  background: rgba(113, 63, 18, 0.55);
+  color: #fef9c3;
+}
+.dojo-selected-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.dojo-hero-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 2px solid #facc15;
+}
+.dojo-skills-grid, .dojo-haki-grid, .forge-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 10px;
+}
+.dojo-skill-card, .forge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+}
+.dojo-skill-card.is-fruit-special {
+  border-color: #a855f7;
+  background: linear-gradient(180deg, rgba(59, 7, 100, 0.48), rgba(15, 23, 42, 0.92));
+}
+.dojo-skill-head, .forge-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.dojo-skill-badge, .forge-tag {
+  font-size: 0.64rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #fde047;
+}
+.dojo-skill-lvl, .forge-lvl-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.9);
+  border: 1px solid #475569;
+  color: #93c5fd;
+}
+.dojo-skill-name {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #fff;
+}
+.dojo-skill-meta, .forge-stats-line {
+  font-size: 0.72rem;
+  color: #cbd5e1;
+}
+.dojo-skill-next, .forge-next-line {
+  font-size: 0.7rem;
+  color: #86efac;
+}
+.dojo-skill-next.is-max, .forge-next-line.is-max {
+  color: #facc15;
+  font-weight: 700;
+}
+.forge-card.is-hero-weapon {
+  border-color: #facc15;
+  background: linear-gradient(180deg, rgba(113, 63, 18, 0.42), rgba(15, 23, 42, 0.92));
+}
+.forge-item-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.equip-plus-tag {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #0f172a;
+  font-size: 0.66rem;
+  font-weight: 900;
+}
+.gear-stats-pill {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(20, 83, 45, 0.72);
+  border: 1px solid #22c55e;
+  color: #bbf7d0;
+  font-size: 0.56rem;
+  font-weight: 800;
+  line-height: 1.25;
+}
+.gear-stats-total {
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(20, 83, 45, 0.55);
+  border: 1px solid #22c55e;
+  color: #dcfce7;
+  font-size: 0.7rem;
+}
+
+/* ---- Stat Point Allocator & Pulse Pin ---- */
+.hero-stat-alloc-panel {
+  margin: 8px 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1.5px solid #facc15;
+  background: linear-gradient(180deg, rgba(113, 63, 18, 0.28), rgba(15, 23, 42, 0.85));
+}
+.hero-stat-alloc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 0.82rem;
+  color: #fef08a;
+}
+.hero-stat-pts-val {
+  display: inline-block;
+  min-width: 22px;
+  text-align: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #0f172a;
+  font-weight: 900;
+}
+.hero-stat-alloc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 6px;
+}
+.hero-stat-alloc-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid #334155;
+  font-size: 0.74rem;
+}
+.hero-stat-alloc-label small {
+  color: #86efac;
+  font-weight: 700;
+  margin-left: 3px;
+}
+.hero-stat-alloc-count {
+  font-weight: 800;
+  color: #fde047;
+  font-size: 0.7rem;
+}
+.hero-stat-alloc-btns {
+  display: inline-flex;
+  gap: 4px;
+}
+.crew-move-box.is-tactical {
+  border-color: #38bdf8;
+}
+.crew-move-box.is-fruit-special {
+  border-color: #c084fc;
+  background: rgba(88, 28, 135, 0.22);
+}
+.has-badge-rel {
+  position: relative;
+}
+.stat-pts-pulse-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #facc15;
+  color: #0f172a;
+  font-size: 0.6rem;
+  font-weight: 900;
+  border: 1px solid #713f12;
+  box-shadow: 0 0 10px rgba(250, 204, 21, 0.85);
+  animation: statPinPulse 1.4s ease-in-out infinite;
+}
+.stat-pts-pulse-pin.is-tile {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  z-index: 4;
+  font-size: 0.52rem;
+  padding: 0 4px;
+}
+@keyframes statPinPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+/* ---- Shichibukai Recruitment ---- */
+.shichibukai-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(88, 28, 135, 0.75);
+  border: 1px solid #c084fc;
+  color: #f3e8ff;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+.shichibukai-mini-badge {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: rgba(88, 28, 135, 0.85);
+  border: 1px solid #c084fc;
+  color: #f3e8ff;
+  font-size: 0.5rem;
+  font-weight: 800;
+}
+.shichibukai-note {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(59, 7, 100, 0.45);
+  border: 1px solid rgba(192, 132, 252, 0.55);
+  color: #e9d5ff;
+  font-size: 0.68rem;
+}
+.shichibukai-counter-inline {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(88, 28, 135, 0.65);
+  border: 1px solid #c084fc;
+  color: #f3e8ff;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.is-shichibukai-card, .crew-slot-tile.is-shichibukai {
+  border-color: #c084fc !important;
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.25);
+}
+
+/* ---- Island Revisit Scaling Indicators ---- */
+.wmap-revisit-pill {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #dc2626;
+  color: #fef08a;
+  font-size: 0.56rem;
+  font-weight: 900;
+  border: 1px solid #fde047;
+  z-index: 4;
+}
+.revisit-danger-banner, .revisit-danger-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(127, 29, 29, 0.85);
+  border: 1.5px solid #f87171;
+  color: #fecaca;
+  font-size: 0.7rem;
+  font-weight: 800;
+}
+.revisit-danger-banner {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 6px;
+}
+
+/* ---- Dual-Tab Global Rank Board & Imu Record Banner ---- */
+.rank-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.rank-tabs-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rank-tab-btn {
+  padding: 5px 12px;
+  border-radius: 7px;
+  border: 1.5px solid #475569;
+  background: rgba(15, 23, 42, 0.85);
+  color: #cbd5e1;
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.rank-tab-btn.is-active {
+  border-color: #facc15;
+  background: rgba(113, 63, 18, 0.6);
+  color: #fef08a;
+}
+.rank-tab-btn.is-imu.is-active {
+  border-color: #ef4444;
+  background: rgba(127, 29, 29, 0.7);
+  color: #fecaca;
+}
+.rank-empty-note {
+  padding: 14px 8px;
+  text-align: center;
+}
+.rank-status-pill.is-imu-raid {
+  background: rgba(127, 29, 29, 0.75);
+  border: 1px solid #f87171;
+  color: #fecaca;
+}
+.rank-bounty.is-imu-dmg {
+  color: #fde047;
+  font-weight: 900;
+}
+.imu-record-banner {
+  margin: 12px 0;
+  padding: 12px 16px;
+  border-color: #dc2626;
+  background: linear-gradient(135deg, rgba(46, 16, 101, 0.82), rgba(69, 10, 10, 0.85));
+  text-align: center;
+}
+.imu-record-kicker {
+  font-size: 0.7rem;
+  font-weight: 900;
+  color: #fca5a5;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+.imu-record-title {
+  margin: 2px 0 6px;
+  font-size: 1.05rem;
+  color: #fef08a;
+}
+.imu-record-desc {
+  margin: 0;
+  font-size: 0.82rem;
+  color: #e2e8f0;
+  line-height: 1.45;
+}
+.imu-record-dmg {
+  font-size: 1.6rem;
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 0 14px rgba(250, 204, 21, 0.5);
+}
+.imu-record-dmg small {
+  font-size: 0.8rem;
+  color: #fecaca;
+  font-weight: 700;
+}
+.imu-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+  font-size: 0.78rem;
+  color: #e2e8f0;
+}
+
+/* ---- Bag & Treasure Skill Slot Pickers ---- */
+.bag-skill-slot-picker {
+  margin: 8px 0;
+  padding: 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid #334155;
+}
+.bag-skill-slot-grid, .bonus-skill-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .battle-hud-list.is-imu-grid {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  }
+  .imu-boss-name {
+    font-size: 0.78rem;
+  }
+  .imu-boss-hp-track {
+    height: 20px;
+  }
+  .vfx-banner-strip {
+    padding: 5px 14px;
+    gap: 6px;
+  }
+  .vfx-banner-move {
+    font-size: 0.78rem;
+  }
+}

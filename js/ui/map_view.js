@@ -3,7 +3,7 @@ import { ENEMY_POOL } from '../data/characters.js';
 import { MAX_ACTIVE_CREW, getShipCapacity, getTotalCrewCount } from '../core/state.js';
 import { getAccessibleNodeIds } from '../core/map_gen.js';
 import { getMarineRankForRenown } from '../data/factions.js';
-import { getMarineSanitizedIsland } from '../data/world_graph.js';
+import { getMarineSanitizedIsland, getRevisitDifficultyProfile } from '../data/world_graph.js';
 import {
   esc,
   formatBerries,
@@ -12,7 +12,7 @@ import {
   iconSvg,
   mapSpriteSvg
 } from './helpers.js';
-import { renderCrewView, renderBagView } from './crew_view.js?v=9';
+import { renderCrewView, renderBagView } from './crew_view.js?v=10';
 
 function getLeadEnemy(node, island) {
   if (!node) return null;
@@ -75,6 +75,10 @@ export function renderMapView(container, run, state, actions) {
     ? getMarineSanitizedIsland(rawIsland)
     : rawIsland;
   const map = run.map;
+  const revisitCount = Math.max(0, Number(map?.revisitCount || 0));
+  const revisitProfile = revisitCount > 0 ? getRevisitDifficultyProfile(revisitCount) : null;
+  const heroMember = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+  const pendingStatPts = Math.max(0, Math.floor(heroMember?.statPoints || 0));
   const accessibleIds = new Set(getAccessibleNodeIds(map, run.currentNodeId));
 
   // Mantem no selecionado apenas quando o jogador clicar explicitamente (sem auto-abrir ao carregar o mapa)
@@ -210,6 +214,7 @@ export function renderMapView(container, run, state, actions) {
               </button>
             ` : `<span class="map-stage-kicker">Ilha ${island.order} de ${ISLAND_LIST.length}</span>`}
             <h1 class="map-stage-title">${esc(island.name)}</h1>
+            ${revisitProfile ? `<span class="revisit-danger-pill" title="+${revisitProfile.levelBonus} níveis · HP ×${revisitProfile.hpMult.toFixed(2)} · ATQ ×${revisitProfile.atkMult.toFixed(2)}">⚠ Revisita #${revisitCount} · ${esc(revisitProfile.dangerLabel)}</span>` : ''}
           </div>
           <div class="map-resource-pills">
             <span class="top-stat-pill top-stat-berries">${esc(formatBerries(run.berries))}</span>
@@ -230,10 +235,11 @@ export function renderMapView(container, run, state, actions) {
         </div>
 
         <nav class="map-action-dock" aria-label="Ações do bando">
-          <button type="button" class="btn btn-xs map-dock-btn ${isCrewOpen ? 'btn-gold' : 'btn-secondary'}" data-open-crew="1">
+          <button type="button" class="btn btn-xs map-dock-btn has-badge-rel ${isCrewOpen ? 'btn-gold' : 'btn-secondary'}" data-open-crew="1">
             ${iconSvg('crew', 16)}
             <span>Bando</span>
             <span class="nav-count-badge">${totalCrew}/${shipCap}</span>
+            ${pendingStatPts > 0 ? `<span class="stat-pts-pulse-pin">⭐ +${pendingStatPts}</span>` : ''}
           </button>
           <button type="button" class="btn btn-xs map-dock-btn ${isBagOpen ? 'btn-gold' : 'btn-secondary'}" data-open-bag="1">
             ${iconSvg('bag', 16)}

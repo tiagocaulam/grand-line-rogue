@@ -3,6 +3,7 @@ import { FRUITS } from '../data/fruits.js';
 import { CONSUMABLES, EQUIPMENT_LIST, EQUIPMENTS } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { computeMarineCaptureRewards, applyMarineRenown } from '../data/factions.js';
+import { getRevisitDifficultyProfile } from '../data/world_graph.js';
 import {
   FRONT_LINE_SIZE,
   RANGED_DMG_KINDS,
@@ -13,10 +14,16 @@ import {
   ensureShipState,
   computeShipDefense,
   autoAssignShipStations,
+  getMemberBasicMove,
+  getMemberTacticalMove,
+  getMemberFruitBasicMove,
+  getMemberClassSpecial,
+  getMemberFruitSpecial,
   getMemberActiveSpecial,
   grantXpToCrew,
   getOwnedFruitIds,
-  addFruitToBagUnique
+  addFruitToBagUnique,
+  recordRunToImuRank
 } from '../core/state.js';
 
 const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
@@ -79,11 +86,19 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     crew: run?.crew,
     bench: run?.bench,
     synergies,
-    shipBonuses
+    shipBonuses,
+    equipLevels: run?.equipLevels,
+    protagonist: run?.protagonist,
+    protagonistWeaponLevel: run?.protagonistWeaponLevel
   });
   const fp = stats.fruit?.passive || {};
   const maxHp = stats.maxHp;
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
+  const basicMove = getMemberBasicMove(member);
+  const tacticalMove = getMemberTacticalMove(member);
+  const fruitMove = getMemberFruitBasicMove(member);
+  const specialMove = getMemberClassSpecial(member);
+  const fruitSpecialMove = getMemberFruitSpecial(member);
 
   return {
     uid: member.uid,
@@ -108,6 +123,7 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     weaponId: member.weaponId || null,
     armorId: member.armorId || null,
     equipId: member.equipId || null,
+    isShichibukai: Boolean(member.isShichibukai),
     hasHaki: stats.hasHaki,
     hasArmamentHaki: stats.hasArmamentHaki,
     hasObservationHaki: stats.hasObservationHaki,
@@ -128,14 +144,16 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     nullifyEnemyFruit: Boolean(fp.nullifyEnemyFruit),
     damageTakenMult: fp.damageTakenMult || 1.0,
     revivedOnce: false,
-    fruitMove: stats.fruit?.fruitMove ? { ...stats.fruit.fruitMove } : null,
+    fruitMove,
     areaMove: tpl?.areaMove ? { ...tpl.areaMove } : null,
-    tacticalMove: tpl?.tacticalMove ? { ...tpl.tacticalMove } : null,
+    tacticalMove,
     tacticalCooldown: 0,
     fruitCooldown: 0,
     basicTurnCount: 0,
-    basicMove: tpl?.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
-    specialMove: getMemberActiveSpecial(member),
+    specialCastCount: 0,
+    basicMove,
+    specialMove,
+    fruitSpecialMove,
     images: tpl?.images || null,
     battleSprite: tpl?.battleSprite || null,
     battleScale: tpl?.battleScale || null,
@@ -150,37 +168,127 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
   };
 }
 
-function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false, isMayhem = false) {
+function resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter = false, isMayhem = false, forceBoss = false) {
   if (typeof opts.enemyLevel === 'number') {
     return Math.max(1, Math.round(opts.enemyLevel));
   }
   const island = ISLAND_LIST[clamp(islandIndex, 0, ISLAND_LIST.length - 1)];
   const [minLvl, maxLvl] = island?.levelRange || [1, 4];
   const tier = opts.tier || tpl.tier || 'common';
+  const effectiveIsBoss = Boolean(tpl.isBoss || forceBoss);
+  const revisitProfile = getRevisitDifficultyProfile(opts?.revisitCount || 0);
   const mayhemBonus = isMayhem
-    ? (tpl.isBoss
+    ? (effectiveIsBoss
       ? (islandIndex <= 0 ? 2 : islandIndex <= 7 ? 4 : 6)
       : (islandIndex >= 11 ? 3 : islandIndex >= 4 ? 2 : islandIndex >= 1 ? 1 : 0))
     : 0;
-  if (islandIndex <= 0) {
-    if (tpl.isBoss) return maxLvl + 2 + mayhemBonus;
-    if (hasBossInEncounter) return minLvl + mayhemBonus;
-    if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1) + mayhemBonus;
-    return minLvl + mayhemBonus;
+  if (effectiveIsBoss) {
+    const baseBossLvl = islandIndex <= 0 ? maxLvl + 2 : islandIndex <= 4 ? maxLvl + 3 : islandIndex < 10 ? maxLvl + 4 : maxLvl + 5;
+    return baseBossLvl + mayhemBonus + revisitProfile.levelBonus;
   }
-  if (tpl.isBoss) return maxLvl + 3 + (islandIndex >= 10 ? 2 : 0) + mayhemBonus;
-  if (hasBossInEncounter) return minLvl + mayhemBonus;
-  if (tier === 'elite' || tpl.isElite) return maxLvl + mayhemBonus;
-  return (islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1)) + mayhemBonus;
+  if (hasBossInEncounter) {
+    const henchBase = islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1);
+    return henchBase + mayhemBonus + revisitProfile.levelBonus;
+  }
+  if (islandIndex <= 0) {
+    if (tier === 'elite' || tpl.isElite) return Math.min(maxLvl, minLvl + 1) + mayhemBonus + revisitProfile.levelBonus;
+    return minLvl + mayhemBonus + revisitProfile.levelBonus;
+  }
+  if (tier === 'elite' || tpl.isElite) return maxLvl + mayhemBonus + revisitProfile.levelBonus;
+  return (islandIndex <= 2 ? minLvl : Math.min(maxLvl, minLvl + 1)) + mayhemBonus + revisitProfile.levelBonus;
 }
 
-function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = false, isMayhem = false) {
+function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = false, isMayhem = false, forceBoss = false) {
   const enemyId = typeof spec === 'string' ? spec : spec.id;
   const tpl = ENEMY_POOL[enemyId];
   if (!tpl) {
     throw new Error(`Inimigo desconhecido: ${enemyId}`);
   }
-  const level = typeof spec === 'object' && spec.level ? spec.level : resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter, isMayhem);
+
+  if (tpl.isImu) {
+    const baseHp = tpl.baseStats?.hp || 99999999;
+    const baseAtk = tpl.baseStats?.atk || 420;
+    const baseDef = tpl.baseStats?.def || 140;
+    const baseSpd = tpl.baseStats?.spd || 95;
+    const baseWil = tpl.baseStats?.wil || 200;
+    return {
+      uid: nextBattleUid(`enemy_${enemyId}`),
+      charId: enemyId,
+      name: tpl.name,
+      shortName: tpl.shortName || tpl.name,
+      side: 'enemy',
+      type: tpl.type || 'INT',
+      role: tpl.role || 'Soberano',
+      tier: 'boss',
+      isElite: false,
+      isBoss: true,
+      isImu: true,
+      level: 99,
+      hp: baseHp,
+      maxHp: baseHp,
+      shield: 0,
+      atk: baseAtk,
+      baseAtk,
+      def: baseDef,
+      spd: baseSpd,
+      baseSpd,
+      wil: baseWil,
+      imuRageStacks: 0,
+      critChance: 0.18,
+      evasion: 0.06,
+      will: 55,
+      fruitId: null,
+      equipId: null,
+      hasHaki: true,
+      hasArmamentHaki: true,
+      hasObservationHaki: true,
+      seastoneAttack: false,
+      berryBonus: 0,
+      skillPowerBonus: 0,
+      willGainBonusPct: 0,
+      healBonusPct: 0,
+      splashPct: 0,
+      dmgKind: tpl.basicMove?.dmgKind || 'dark',
+      logiaDodge: 0,
+      slashResist: 0,
+      impactResist: 0,
+      electricResist: 0,
+      thornsPct: 0,
+      revivePct: 0,
+      regenPct: 0,
+      nullifyEnemyFruit: false,
+      damageTakenMult: 1.0,
+      revivedOnce: false,
+      fruitMove: null,
+      areaMove: tpl.areaMove ? { ...tpl.areaMove } : null,
+      basicTurnCount: 0,
+      specialCastCount: 0,
+      basicMove: tpl.basicMove ? { ...tpl.basicMove } : { name: 'Flechas do Abismo', dmgKind: 'dark', power: 1.25, target: 'all' },
+      specialMove: tpl.specialMove ? { ...tpl.specialMove } : { name: 'Chama Mãe (Mother Flame)', dmgKind: 'explosive', power: 2.85, target: 'all', statusEffect: 'burn', statusChance: 0.85 },
+      images: tpl.images || null,
+      isGeneric: false,
+      battleSprite: tpl.battleSprite || null,
+      battleScale: tpl.battleScale || 2.15,
+      battleFacing: tpl.battleFacing || 'left',
+      rewardBerries: 0,
+      rewardXp: 0,
+      rewardBounty: 0,
+      bounty: 0,
+      statuses: {},
+      damageDealt: 0,
+      tempAtkBonus: 0,
+      tempDefBonus: 0,
+      tempSpdBonus: 0,
+      tempEvasionBonus: 0,
+      tempBuffTurns: 0
+    };
+  }
+
+  const effectiveIsBoss = Boolean(tpl.isBoss || forceBoss);
+  const revisitProfile = getRevisitDifficultyProfile(opts?.revisitCount || 0);
+  const level = typeof spec === 'object' && spec.level
+    ? spec.level + revisitProfile.levelBonus
+    : resolveEnemyLevel(tpl, islandIndex, opts, hasBossInEncounter, isMayhem, effectiveIsBoss);
   const fruitId = (typeof spec === 'object' && spec.fruitId !== undefined) ? spec.fruitId : (tpl.nativeFruitId || null);
   const equipId = (typeof spec === 'object' && spec.equipId) ? spec.equipId : null;
 
@@ -188,14 +296,14 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const fp = stats.fruit?.passive || {};
   const islandScale = Math.max(0, Number(islandIndex || 0));
 
-  // Haki progressivo nos inimigos conforme a ilha avanca
-  let hasArmamentHaki = Boolean(tpl.hasArmamentHaki || stats.hasArmamentHaki);
-  let hasObservationHaki = Boolean(tpl.hasObservationHaki || stats.hasObservationHaki);
-  if (islandScale >= 5 && tpl.isBoss) {
+  // Haki progressivo nos inimigos conforme a ilha avanca e em revisitas
+  let hasArmamentHaki = Boolean(tpl.hasArmamentHaki || stats.hasArmamentHaki || revisitProfile.hakiBonus >= 1);
+  let hasObservationHaki = Boolean(tpl.hasObservationHaki || stats.hasObservationHaki || revisitProfile.hakiBonus >= 2);
+  if (islandScale >= 5 && effectiveIsBoss) {
     hasArmamentHaki = true;
   }
   if (islandScale >= 9) {
-    if (tpl.isBoss) {
+    if (effectiveIsBoss) {
       hasArmamentHaki = true;
       hasObservationHaki = true;
     } else if (tpl.isElite) {
@@ -204,18 +312,27 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   }
   if (islandScale >= 12) {
     hasArmamentHaki = true;
-    if (tpl.isElite || tpl.isBoss) {
+    if (tpl.isElite || effectiveIsBoss) {
       hasObservationHaki = true;
     }
   }
   const hasHaki = Boolean(stats.hasHaki || tpl.hasHaki || hasArmamentHaki);
 
-  const hakiAtkBonus = (hasArmamentHaki ? (islandScale >= 15 ? 0.16 : 0.08) : 0) + (tpl.isBoss && islandScale >= 15 ? 0.08 : 0);
+  const hakiAtkBonus = (hasArmamentHaki ? (islandScale >= 15 ? 0.16 : 0.08) : 0) + (effectiveIsBoss && islandScale >= 15 ? 0.08 : 0);
   const hakiDefBonus = hasArmamentHaki ? (islandScale >= 15 ? 0.10 : 0.06) : 0;
   const hakiCritBonus = hasObservationHaki ? 0.05 : 0;
   const hakiEvasionBonus = hasObservationHaki ? 0.04 : 0;
 
-  const bossAtkBonus = tpl.isBoss ? (islandScale <= 2 ? 1.07 : islandScale <= 7 ? 1.10 : 1.14) : 1.0;
+  const bossAtkBonus = effectiveIsBoss
+    ? (islandScale <= 2 ? 1.075 : islandScale <= 7 ? 1.105 : 1.145)
+    : hasBossInEncounter
+      ? (islandScale <= 2 ? 1.02 : islandScale <= 7 ? 1.04 : 1.05)
+      : 1.0;
+  const bossHpBonus = effectiveIsBoss
+    ? (islandScale <= 2 ? 1.03 : islandScale <= 7 ? 1.05 : 1.07)
+    : hasBossInEncounter
+      ? (islandScale <= 2 ? 1.03 : islandScale <= 7 ? 1.05 : 1.07)
+      : 1.0;
   const mayhemAtkMult = isMayhem ? (islandScale === 0 ? 0.80 : islandScale <= 7 ? 0.84 + islandScale * 0.004 : 0.90 + Math.min(0.08, (islandScale - 7) * 0.005)) : 1.0;
   const mayhemHpMult = isMayhem ? (islandScale === 0 ? 0.82 : islandScale <= 7 ? 0.86 + islandScale * 0.005 : 0.92 + Math.min(0.10, (islandScale - 7) * 0.006)) : 1.0;
 
@@ -224,25 +341,25 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
       : islandScale <= 4 ? 0.42 + islandScale * 0.009
       : islandScale <= 7 ? 0.46 + (islandScale - 4) * 0.006
       : 0.57 + (islandScale - 7) * 0.017
-  ) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus);
+  ) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus) * revisitProfile.atkMult;
   const enemyHpMult = (
-    tpl.isBoss
+    effectiveIsBoss
       ? (islandScale <= 1 ? 0.90 : islandScale <= 7 ? 0.85 : islandScale >= 15 ? 1.60 : 1.20)
       : tpl.isElite
         ? (islandScale <= 0 ? 0.96 : islandScale <= 7 ? 0.80 : 1.00)
         : (islandScale <= 0 ? 1.00 : islandScale <= 7 ? 0.80 : 0.96)
-  ) * mayhemHpMult;
+  ) * bossHpBonus * mayhemHpMult * revisitProfile.hpMult;
   const maxHp = Math.round(stats.maxHp * enemyHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
-  const startWill = tpl.isBoss ? (isMayhem ? 58 : 42) : tpl.isElite ? 20 : 12;
+  const startWill = effectiveIsBoss ? (isMayhem ? 58 : 42) : tpl.isElite ? 20 : 12;
 
   const baseSpecial = tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' };
-  const specialMove = tpl.isBoss
-    ? { ...baseSpecial, power: Number(((baseSpecial.power || 1.45) * (isMayhem ? 1.26 : 1.14)).toFixed(2)) }
+  const specialMove = effectiveIsBoss
+    ? { ...baseSpecial, power: Number(((baseSpecial.power || 1.45) * (isMayhem ? 1.26 : 1.15)).toFixed(2)) }
     : baseSpecial;
   const areaMove = tpl.areaMove
-    ? (tpl.isBoss
-      ? { ...tpl.areaMove, power: Number(((tpl.areaMove.power || 1.0) * (isMayhem ? 1.22 : 1.12)).toFixed(2)) }
+    ? (effectiveIsBoss
+      ? { ...tpl.areaMove, power: Number(((tpl.areaMove.power || 1.0) * (isMayhem ? 1.22 : 1.13)).toFixed(2)) }
       : { ...tpl.areaMove })
     : null;
 
@@ -254,16 +371,16 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     side: 'enemy',
     type: tpl.type || 'STR',
     role: tpl.role || 'Pirata',
-    tier: tpl.tier || 'common',
+    tier: effectiveIsBoss ? 'boss' : (tpl.tier || 'common'),
     isElite: Boolean(tpl.isElite),
-    isBoss: Boolean(tpl.isBoss),
+    isBoss: effectiveIsBoss,
     level,
     hp: maxHp,
     maxHp,
     shield: startShield,
     atk: Math.round(stats.atk * enemyAtkMult),
-    def: Math.round(stats.def * (1 + hakiDefBonus)),
-    spd: stats.spd,
+    def: Math.round(stats.def * (1 + hakiDefBonus) * revisitProfile.defMult),
+    spd: Math.round(stats.spd * revisitProfile.spdMult),
     wil: stats.wil,
     critChance: Math.min(0.40, stats.critChance + hakiCritBonus),
     evasion: Math.min(0.28, stats.evasion + hakiEvasionBonus),
@@ -293,6 +410,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     fruitMove: stats.fruit?.fruitMove ? { ...stats.fruit.fruitMove } : null,
     areaMove,
     basicTurnCount: 0,
+    specialCastCount: 0,
     basicMove: tpl.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 },
     specialMove,
     images: tpl.images || null,
@@ -484,6 +602,9 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
     battle.totalAllyDamage += finalDamage;
     actor.damageDealt = (actor.damageDealt || 0) + finalDamage;
   }
+  if (target.isImu && finalDamage > 0) {
+    battle.imuDamageDealt = (battle.imuDamageDealt || 0) + finalDamage;
+  }
 
   // Acorda alvo em sono ao sofrer dano
   if (hpDamage > 0 && target.statuses.sleep > 0) {
@@ -525,7 +646,7 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
     battle.log.push(`${target.shortName} retornou do submundo com ${target.hp} HP!`);
   }
 
-  // Aplicacao de status negativo
+  // Aplicacao de status negativo (Imu e imune a stun e sleep)
   let statusApplied = null;
   if (!isSplash && target.hp > 0 && move) {
     if (move.statusEffect) {
@@ -535,9 +656,13 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
         if (actor.charId === 'django' && statusName === 'stun') {
           statusName = 'sleep';
         }
-        const dur = statusName === 'burn' || statusName === 'bleed' ? 3 : statusName === 'slow' || statusName === 'chill' ? 2 : 1;
-        target.statuses[statusName] = Math.max(target.statuses[statusName] || 0, dur);
-        statusApplied = statusName;
+        if (target.isImu && (statusName === 'stun' || statusName === 'sleep')) {
+          tags.push('IMUNE CONTROLE');
+        } else {
+          const dur = statusName === 'burn' || statusName === 'bleed' ? 3 : statusName === 'slow' || statusName === 'chill' ? 2 : 1;
+          target.statuses[statusName] = Math.max(target.statuses[statusName] || 0, dur);
+          statusApplied = statusName;
+        }
       }
     }
     if (move.debuffSpd && target.hp > 0) {
@@ -603,6 +728,62 @@ function promoteBacklineIfFrontFell(battle, side) {
 }
 
 /**
+ * Cria o estado especial da Raid Final contra Imu usando todo o bando (titulares + convés) com HP cheio.
+ */
+export function createImuRaidBattleState(run, opts = {}) {
+  const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+  const allMembers = [...(run?.crew || []), ...(run?.bench || [])];
+  const synergies = computeCrewSynergies(run?.crew || [], run?.bench || []);
+  const shipBonuses = getShipStationBonuses(run);
+
+  const allies = allMembers.map((member, idx) => {
+    const fullHpClone = { ...member, hp: 999999 };
+    const unit = buildCombatantFromAlly(fullHpClone, synergies, run, shipBonuses);
+    unit.hp = unit.maxHp;
+    unit.row = 'front';
+    unit.slotIndex = idx;
+    return unit;
+  });
+
+  const imuUnit = buildCombatantFromEnemy('imu_boss', 25, { tier: 'boss', revisitCount: 0 }, true, false, true);
+  imuUnit.row = 'front';
+  imuUnit.slotIndex = 0;
+
+  const battle = {
+    islandIndex: 25,
+    tier: 'boss',
+    isImuRaid: true,
+    revisitCount: 0,
+    imuDamageDealt: 0,
+    imuActionsTaken: 0,
+    allies,
+    enemies: [imuUnit],
+    synergies: synergies.summary,
+    turnQueue: [],
+    turnCount: 1,
+    log: ['O Trono Vazio se abre! TODO O BANDO avança contra Imu — cause o máximo de dano possível!'],
+    openingHits: [],
+    status: 'ongoing',
+    winner: null,
+    consumables: { ...(run?.bag?.consumables || {}) },
+    usedConsumables: {},
+    autoTriggersFired: [],
+    smokeUsed: false,
+    totalAllyDamage: 0,
+    finalized: false
+  };
+
+  Object.defineProperty(battle, 'rng', {
+    value: rng,
+    writable: true,
+    enumerable: false
+  });
+
+  battle.turnQueue = buildTurnQueue(battle);
+  return battle;
+}
+
+/**
  * Cria o estado completo de uma batalha a partir da run e dos inimigos selecionados.
  */
 export function createBattleState(run, enemySpecs, opts = {}) {
@@ -612,6 +793,9 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     : (run?.mode === 'chronicle' && typeof run?.map?.effectiveIslandIndex === 'number'
       ? run.map.effectiveIslandIndex
       : (run?.islandIndex || 0));
+  const revisitCount = typeof opts.revisitCount === 'number'
+    ? Math.max(0, Math.floor(opts.revisitCount))
+    : Math.max(0, Math.floor(run?.map?.revisitCount || 0));
   const activeCrew = (run?.crew || []).filter((m) => m.hp > 0);
   const synergies = computeCrewSynergies(run?.crew || [], run?.bench || []);
   const shipBonuses = getShipStationBonuses(run);
@@ -624,11 +808,22 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     return unit;
   });
   const specsList = enemySpecs || [];
-  const hasBossInEncounter = specsList.some((spec) => {
+  const hasNativeBoss = specsList.some((spec) => {
     const id = typeof spec === 'string' ? spec : spec.id;
     return Boolean(ENEMY_POOL[id]?.isBoss);
   });
-  const rawEnemies = specsList.map((spec) => buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter, isMayhem));
+  let promotedBossIdx = -1;
+  if (opts.tier === 'boss' && !hasNativeBoss && specsList.length > 0) {
+    promotedBossIdx = opts.bossId
+      ? specsList.findIndex((spec) => (typeof spec === 'string' ? spec : spec.id) === opts.bossId)
+      : 0;
+    if (promotedBossIdx === -1) promotedBossIdx = 0;
+  }
+  const hasBossInEncounter = hasNativeBoss || promotedBossIdx !== -1;
+  const enemyOpts = { ...opts, revisitCount };
+  const rawEnemies = specsList.map((spec, idx) =>
+    buildCombatantFromEnemy(spec, islandIndex, enemyOpts, hasBossInEncounter, isMayhem, idx === promotedBossIdx)
+  );
   const enemies = arrangeEnemyFormation(rawEnemies).map((unit, idx) => {
     unit.row = idx < FRONT_LINE_SIZE ? 'front' : 'back';
     unit.slotIndex = idx;
@@ -637,6 +832,8 @@ export function createBattleState(run, enemySpecs, opts = {}) {
 
   const battle = {
     islandIndex,
+    revisitCount,
+    isImuRaid: false,
     tier: opts.tier || (enemies.some((e) => e.isBoss) ? 'boss' : enemies.some((e) => e.isElite) ? 'elite' : 'common'),
     allies,
     enemies,
@@ -753,7 +950,8 @@ function getBaseWillGain(actor) {
   return Math.round(base * (1 + (actor?.willGainBonusPct || 0)));
 }
 
-function isMoveRangedForActor(actor, move, resolvedDmgKind) {
+function isMoveRangedForActor(actor, move, resolvedDmgKind, battle = null) {
+  if (battle?.isImuRaid) return true;
   return Boolean(
     move?.ranged ||
     RANGED_DMG_KINDS.has(resolvedDmgKind) ||
@@ -808,7 +1006,7 @@ function getScopeLabel(targetMode, isAllyTarget) {
 export function getHeroAvailableActions(battle, actor) {
   if (!battle || !actor) return [];
   const baseWillGain = getBaseWillGain(actor);
-  const backCap = actor.row === 'back' ? getBacklineCapability(actor) : null;
+  const backCap = (!battle.isImuRaid && actor.row === 'back') ? getBacklineCapability(actor) : null;
   const friends = actor.side === 'ally' ? battle.allies : battle.enemies;
   const healableFriends = friends.filter((u) => u.hp > 0 && u.uid !== actor.uid);
   const actions = [];
@@ -821,7 +1019,7 @@ export function getHeroAvailableActions(battle, actor) {
       : (move.dmgKind || actor.dmgKind || 'impact');
     const targetMode = move.target || (dmgKind === 'heal' ? 'two_allies' : 'single');
     const isAllyTarget = isAllyTargetMove(move, dmgKind);
-    const ranged = !isAllyTarget && isMoveRangedForActor(actor, move, dmgKind);
+    const ranged = !isAllyTarget && isMoveRangedForActor(actor, move, dmgKind, battle);
     const cooldownLeft = Math.max(0, opts.cooldownLeft || 0);
     const willCost = opts.willCost || 0;
     const willGain = opts.willGain ?? 0;
@@ -845,6 +1043,9 @@ export function getHeroAvailableActions(battle, actor) {
     actions.push({
       id,
       type,
+      skillSlot: opts.skillSlot || null,
+      fromFruit: Boolean(opts.fromFruit || move.fromFruit),
+      fruitId: opts.fruitId || move.fruitId || null,
       label: opts.label || type.toUpperCase(),
       name: move.name || opts.label || 'Ataque',
       dmgKind,
@@ -867,6 +1068,7 @@ export function getHeroAvailableActions(battle, actor) {
 
   pushMoveAction('basic', 'basic', actor.basicMove || { name: 'Ataque', dmgKind: 'impact', power: 1.0 }, {
     label: 'Básico',
+    skillSlot: 'basic',
     willGain: baseWillGain,
     description: 'Golpe confiável que acumula Vontade para o Especial.'
   });
@@ -874,6 +1076,7 @@ export function getHeroAvailableActions(battle, actor) {
   if (actor.tacticalMove) {
     pushMoveAction('tactical', 'tactical', actor.tacticalMove, {
       label: 'Tático',
+      skillSlot: 'tactical',
       cooldownLeft: actor.tacticalCooldown || 0,
       willGain: Math.round(baseWillGain * 0.55)
     });
@@ -882,6 +1085,9 @@ export function getHeroAvailableActions(battle, actor) {
   if (actor.fruitMove) {
     pushMoveAction('fruit', 'fruit', actor.fruitMove, {
       label: 'Fruta',
+      skillSlot: 'fruitBasic',
+      fromFruit: true,
+      fruitId: actor.fruitId,
       cooldownLeft: actor.fruitCooldown || 0,
       willGain: Math.round(baseWillGain * 0.70),
       description: actor.fruitMove.description || 'Técnica ativa da sua Akuma no Mi.'
@@ -890,9 +1096,22 @@ export function getHeroAvailableActions(battle, actor) {
 
   if (actor.specialMove) {
     pushMoveAction('special', 'special', actor.specialMove, {
-      label: 'Especial',
+      label: actor.fruitSpecialMove ? 'Esp. Classe' : 'Especial',
+      skillSlot: 'classSpecial',
       willCost: 100,
       willGain: 0
+    });
+  }
+
+  if (actor.fruitSpecialMove) {
+    pushMoveAction('fruit_special', 'fruit_special', actor.fruitSpecialMove, {
+      label: 'Esp. Akuma',
+      skillSlot: 'fruitSpecial',
+      fromFruit: true,
+      fruitId: actor.fruitId,
+      willCost: 100,
+      willGain: 0,
+      description: actor.fruitSpecialMove.description || 'Técnica suprema da sua Akuma no Mi.'
     });
   }
 
@@ -1323,8 +1542,14 @@ export function stepBattle(battle, actionOverride = null) {
   for (const dotKey of ['burn', 'bleed', 'poison']) {
     if (actor.statuses[dotKey] > 0 && actor.hp > 0) {
       const pct = dotKey === 'burn' ? 0.08 : dotKey === 'poison' ? 0.08 : 0.07;
-      const dotDmg = Math.max(2, Math.round(actor.maxHp * pct));
+      const dotDmg = actor.isImu
+        ? Math.min(2500, 500 + (battle.turnCount || 1) * 80)
+        : Math.max(2, Math.round(actor.maxHp * pct));
       actor.hp = Math.max(0, actor.hp - dotDmg);
+      if (actor.isImu) {
+        battle.imuDamageDealt = (battle.imuDamageDealt || 0) + dotDmg;
+        battle.totalAllyDamage = (battle.totalAllyDamage || 0) + dotDmg;
+      }
       actor.statuses[dotKey] -= 1;
       if (actor.statuses[dotKey] <= 0) delete actor.statuses[dotKey];
       statusTicks.push({ uid: actor.uid, status: dotKey, damage: dotDmg, isKill: actor.hp <= 0 });
@@ -1340,7 +1565,7 @@ export function stepBattle(battle, actionOverride = null) {
       if (actor.statuses[debuffKey] <= 0) delete actor.statuses[debuffKey];
     }
   }
-  if (actor.tempBuffTurns > 0) {
+  if (!actor.isImu && actor.tempBuffTurns > 0) {
     actor.tempBuffTurns -= 1;
     if (actor.tempBuffTurns <= 0) {
       actor.tempAtkBonus = 0;
@@ -1369,8 +1594,8 @@ export function stepBattle(battle, actionOverride = null) {
   promoteBacklineIfFrontFell(battle, 'ally');
   promoteBacklineIfFrontFell(battle, 'enemy');
 
-  // Perda de turno por stun ou sleep
-  if (actor.statuses.sleep > 0 || actor.statuses.stun > 0) {
+  // Perda de turno por stun ou sleep (Imu e imune)
+  if (!actor.isImu && (actor.statuses.sleep > 0 || actor.statuses.stun > 0)) {
     tickHeroCooldowns(actor, null);
     const skipReason = actor.statuses.sleep > 0 ? 'sleep' : 'stun';
     actor.statuses[skipReason] -= 1;
@@ -1491,9 +1716,39 @@ export function stepBattle(battle, actionOverride = null) {
     };
   }
 
-  const wantsSpecial =
+  const effSpecialPower = (m) => {
+    if (!m) return 0;
+    const base = m.power || 1.5;
+    const targetMult = m.target === 'all' && aliveFoes.length >= 2
+      ? 1.45
+      : m.target === 'two' && aliveFoes.length >= 2
+        ? 1.28
+        : 1.0;
+    return base * targetMult;
+  };
+  const fruitTier = actor.fruitSpecialMove?.tier || 0;
+  const classTier = actor.specialMove?.tier || 0;
+  const aiShouldUseFruitSpecial = Boolean(
     actor.will >= 100 &&
-    (!actionOverride || actionOverride.type === 'special' || actionOverride.autoSpecial);
+    actor.fruitSpecialMove &&
+    (!actionOverride || actionOverride.type === 'auto') &&
+    !(actor.specialMove?.dmgKind === 'heal' && aliveFriends.some((u) => u.uid !== actor.uid && u.hp / Math.max(1, u.maxHp) < 0.70)) &&
+    (
+      fruitTier > classTier ||
+      (fruitTier === classTier && (actor.specialCastCount || 0) % 2 === 1) ||
+      effSpecialPower(actor.fruitSpecialMove) > effSpecialPower(actor.specialMove) * 1.08
+    )
+  );
+  const wantsFruitSpecial = Boolean(
+    actor.will >= 100 &&
+    actor.fruitSpecialMove &&
+    (actionOverride?.type === 'fruit_special' || aiShouldUseFruitSpecial)
+  );
+  const wantsSpecial = Boolean(
+    actor.will >= 100 &&
+    !wantsFruitSpecial &&
+    (!actionOverride || actionOverride.type === 'special' || actionOverride.autoSpecial)
+  );
   const explicitTactical = Boolean(
     actionOverride?.type === 'tactical' &&
     actor.tacticalMove &&
@@ -1506,16 +1761,18 @@ export function stepBattle(battle, actionOverride = null) {
   );
   const explicitBasic = Boolean(actionOverride?.type === 'basic');
 
-  if (backCap && backCap.kind !== 'attack') {
-    const manualMoveCandidate = wantsSpecial
-      ? actor.specialMove
-      : explicitTactical
-        ? actor.tacticalMove
-        : explicitFruit
-          ? actor.fruitMove
-          : explicitBasic
-            ? actor.basicMove
-            : null;
+  if (!battle.isImuRaid && backCap && backCap.kind !== 'attack') {
+    const manualMoveCandidate = wantsFruitSpecial
+      ? actor.fruitSpecialMove
+      : wantsSpecial
+        ? actor.specialMove
+        : explicitTactical
+          ? actor.tacticalMove
+          : explicitFruit
+            ? actor.fruitMove
+            : explicitBasic
+              ? actor.basicMove
+              : null;
     const manualDmgKind = manualMoveCandidate
       ? (manualMoveCandidate === actor.basicMove
         ? (actor.dmgKind || manualMoveCandidate.dmgKind || 'impact')
@@ -1523,7 +1780,7 @@ export function stepBattle(battle, actionOverride = null) {
       : null;
     const manualReachesBackline = Boolean(
       manualMoveCandidate &&
-      (isAllyTargetMove(manualMoveCandidate, manualDmgKind) || isMoveRangedForActor(actor, manualMoveCandidate, manualDmgKind))
+      (isAllyTargetMove(manualMoveCandidate, manualDmgKind) || isMoveRangedForActor(actor, manualMoveCandidate, manualDmgKind, battle))
     );
 
     if (backCap.kind === 'blocked' && !manualReachesBackline) {
@@ -1537,6 +1794,9 @@ export function stepBattle(battle, actionOverride = null) {
         targets: [],
         moveName: 'Guarda na Retaguarda',
         dmgKind: 'impact',
+        usedMoveSlot: 'hold',
+        moveFruitId: null,
+        isSpecialMove: false,
         hits: [],
         statusTicks,
         backlineHold: true,
@@ -1545,16 +1805,17 @@ export function stepBattle(battle, actionOverride = null) {
       };
     }
 
+    const specialMoveForBack = wantsFruitSpecial ? actor.fruitSpecialMove : actor.specialMove;
     const specialReachesBackline = Boolean(
-      wantsSpecial &&
-      actor.specialMove &&
+      (wantsSpecial || wantsFruitSpecial) &&
+      specialMoveForBack &&
       (
-        actor.specialMove.dmgKind === 'heal' ||
-        actor.specialMove.target === 'all_allies' ||
-        actor.specialMove.target === 'two_allies' ||
-        actor.specialMove.target === 'single_ally' ||
-        actor.specialMove.target === 'all' ||
-        RANGED_DMG_KINDS.has(actor.specialMove.dmgKind)
+        specialMoveForBack.dmgKind === 'heal' ||
+        specialMoveForBack.target === 'all_allies' ||
+        specialMoveForBack.target === 'two_allies' ||
+        specialMoveForBack.target === 'single_ally' ||
+        specialMoveForBack.target === 'all' ||
+        RANGED_DMG_KINDS.has(specialMoveForBack.dmgKind)
       )
     );
 
@@ -1582,6 +1843,9 @@ export function stepBattle(battle, actionOverride = null) {
           targets: [buffTarget],
           moveName: supName,
           dmgKind: 'heal',
+          usedMoveSlot: 'support',
+          moveFruitId: null,
+          isSpecialMove: false,
           hits: [{
             targetUid: buffTarget.uid,
             damage: 0,
@@ -1606,39 +1870,78 @@ export function stepBattle(battle, actionOverride = null) {
 
   let move;
   let usedType = 'auto';
-  if (wantsSpecial) {
+  let usedMoveSlot = 'basic';
+  let moveFruitId = null;
+  const isSpecialMove = Boolean(wantsSpecial || wantsFruitSpecial);
+
+  if (wantsFruitSpecial) {
+    move = actor.fruitSpecialMove;
+    usedType = 'fruit_special';
+    usedMoveSlot = 'fruit_special';
+    moveFruitId = actor.fruitId || move.fruitId || null;
+    actor.specialCastCount = (actor.specialCastCount || 0) + 1;
+  } else if (wantsSpecial) {
     move = actor.specialMove;
     usedType = 'special';
+    usedMoveSlot = 'special';
+    moveFruitId = move.fromFruit ? (actor.fruitId || move.fruitId || null) : null;
+    actor.specialCastCount = (actor.specialCastCount || 0) + 1;
   } else if (explicitTactical) {
     move = actor.tacticalMove;
     usedType = 'tactical';
+    usedMoveSlot = 'tactical';
     actor.tacticalCooldown = move.cooldown ?? 1;
   } else if (explicitFruit) {
     move = actor.fruitMove;
     usedType = 'fruit';
+    usedMoveSlot = 'fruit_basic';
+    moveFruitId = actor.fruitId || move.fruitId || null;
     actor.fruitCooldown = 1;
   } else if (explicitBasic) {
     move = actor.basicMove;
     usedType = 'basic';
+    usedMoveSlot = 'basic';
     actor.basicTurnCount = (actor.basicTurnCount || 0) + 1;
-  } else {
-    const basicIsRanged = RANGED_DMG_KINDS.has(actor.basicMove?.dmgKind) || actor.role === 'Atirador';
-    const secondaryMove = actor.fruitMove || actor.areaMove || null;
-    if (actor.row === 'back' && backCap?.kind === 'attack' && !basicIsRanged && actor.fruitMove?.ranged) {
-      move = actor.fruitMove;
-    } else if (secondaryMove && actor.basicTurnCount % 2 === 1) {
-      move = secondaryMove;
+  } else if (actor.isImu) {
+    const turnIdx = actor.basicTurnCount || 0;
+    if (turnIdx % 2 === 1 && actor.areaMove) {
+      move = actor.areaMove;
+      usedMoveSlot = 'tactical';
     } else {
       move = actor.basicMove;
+      usedMoveSlot = 'basic';
+    }
+    actor.basicTurnCount = turnIdx + 1;
+  } else {
+    const basicIsRanged = RANGED_DMG_KINDS.has(actor.basicMove?.dmgKind) || actor.role === 'Atirador';
+    const hasBothSecondary = Boolean(actor.fruitMove && actor.areaMove);
+    const secondaryMove = hasBothSecondary
+      ? (Math.floor((actor.basicTurnCount || 0) / 2) % 2 === 0 ? actor.areaMove : actor.fruitMove)
+      : (actor.areaMove || actor.fruitMove || null);
+    if (!battle.isImuRaid && actor.row === 'back' && backCap?.kind === 'attack' && !basicIsRanged && actor.fruitMove?.ranged) {
+      move = actor.fruitMove;
+      usedMoveSlot = 'fruit_basic';
+      moveFruitId = actor.fruitId || null;
+    } else if (secondaryMove && actor.basicTurnCount % 2 === 1) {
+      move = secondaryMove;
+      if (move === actor.fruitMove) {
+        usedMoveSlot = 'fruit_basic';
+        moveFruitId = actor.fruitId || null;
+      } else {
+        usedMoveSlot = 'tactical';
+      }
+    } else {
+      move = actor.basicMove;
+      usedMoveSlot = 'basic';
     }
     actor.basicTurnCount = (actor.basicTurnCount || 0) + 1;
   }
   moveName = move.name;
-  dmgKind = wantsSpecial
+  dmgKind = isSpecialMove
     ? (move.dmgKind || dmgKind)
     : (move !== actor.basicMove ? (move.dmgKind || dmgKind) : (actor.dmgKind || move.dmgKind || 'impact'));
 
-  if (wantsSpecial) {
+  if (isSpecialMove) {
     actor.will = 0;
   } else {
     const baseWillGain = getBaseWillGain(actor);
@@ -1646,7 +1949,7 @@ export function stepBattle(battle, actionOverride = null) {
     actor.will = Math.min(100, actor.will + Math.round(baseWillGain * willMult));
   }
 
-  const powerMult = wantsSpecial
+  const powerMult = isSpecialMove
     ? (move.power || 1.5) * (1 + (actor.skillPowerBonus || 0))
     : (move.power || 1.0);
 
@@ -1720,7 +2023,7 @@ export function stepBattle(battle, actionOverride = null) {
     }
   } else if (move.target === 'all') {
     targets = aliveFoes;
-    const aoeFactor = targets.length > 1 ? 0.85 : 1.0;
+    const aoeFactor = targets.length > 1 ? (actor.isImu ? 1.0 : 0.85) : 1.0;
     for (const target of targets) {
       const hit = applyDamageHit(battle, actor, target, move, dmgKind, powerMult * aoeFactor, rng, false);
       hits.push(hit);
@@ -1738,7 +2041,7 @@ export function stepBattle(battle, actionOverride = null) {
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} na linha de frente (${totalDmg} dano total)!`);
   } else if (move.target === 'two') {
-    const isRangedMove = isMoveRangedForActor(actor, move, dmgKind);
+    const isRangedMove = isMoveRangedForActor(actor, move, dmgKind, battle);
     const frontFoes = aliveFoes.filter((u) => u.row === 'front');
     const pool = (!isRangedMove && frontFoes.length > 0) ? frontFoes : aliveFoes;
     const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
@@ -1758,7 +2061,7 @@ export function stepBattle(battle, actionOverride = null) {
     const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
     battle.log.push(`${actor.shortName} usou ${moveName} em ${targets.length} alvo(s) (${totalDmg} dano total)!`);
   } else {
-    const isRangedStrike = isMoveRangedForActor(actor, move, dmgKind);
+    const isRangedStrike = isMoveRangedForActor(actor, move, dmgKind, battle);
     const frontFoes = aliveFoes.filter((u) => u.row === 'front');
     const targetPool = (!isRangedStrike && frontFoes.length > 0) ? frontFoes : aliveFoes;
     const explicitTarget = actionOverride?.targetUid ? findCombatant(battle, actionOverride.targetUid) : null;
@@ -1790,6 +2093,21 @@ export function stepBattle(battle, actionOverride = null) {
 
   tickHeroCooldowns(actor, usedType);
 
+  // Escalada imparável de fúria de Imu após cada ação dele (sem expirar)
+  if (actor.isImu && actor.hp > 0) {
+    battle.imuActionsTaken = (battle.imuActionsTaken || 0) + 1;
+    const stacks = battle.imuActionsTaken;
+    const baseAtk = actor.baseAtk || actor.atk;
+    const baseSpd = actor.baseSpd || actor.spd;
+    actor.baseAtk = baseAtk;
+    actor.baseSpd = baseSpd;
+    actor.imuRageStacks = stacks;
+    actor.atk = Math.round(baseAtk * (1 + stacks * 0.22));
+    actor.spd = Math.round(baseSpd * (1 + stacks * 0.08));
+    actor.will = Math.min(100, (actor.will || 0) + 35);
+    battle.log.push(`Ira do Trono Vazio (${stacks}x): ATQ de Imu subiu para ${actor.atk}!`);
+  }
+
   // Bomba de Fumaça automática quando algum aliado cai abaixo de 45% HP
   if (
     actor.side === 'enemy' &&
@@ -1818,6 +2136,9 @@ export function stepBattle(battle, actionOverride = null) {
     targets,
     moveName,
     dmgKind,
+    usedMoveSlot,
+    moveFruitId,
+    isSpecialMove,
     hits,
     statusTicks,
     battleEnded,
@@ -1893,6 +2214,49 @@ export function finalizeBattleToRun(run, battle) {
 
   run.stats = run.stats || { battlesWon: 0, bossesDefeated: 0, enemiesDefeated: 0, totalDamage: 0, totalBerriesEarned: 0 };
   run.stats.totalDamage += battle.totalAllyDamage || 0;
+
+  if (battle.isImuRaid) {
+    for (const allyUnit of battle.allies || []) {
+      const member = [...(run.crew || []), ...(run.bench || [])].find((m) => m.uid === allyUnit.uid);
+      if (member) {
+        member.damageDealt = (member.damageDealt || 0) + (allyUnit.damageDealt || 0);
+      }
+    }
+    const imuUnit = (battle.enemies || [])[0];
+    const damageDealt = Math.max(0, Math.round(Math.max(battle.imuDamageDealt || 0, battle.totalAllyDamage || 0)));
+    const imuMaxHp = Math.max(1, Math.round(imuUnit?.maxHp || 99999999));
+    const imuHpLeft = Math.max(0, Math.round(imuUnit?.hp ?? imuMaxHp));
+    const imuHpPctLeft = Number(((imuHpLeft / imuMaxHp) * 100).toFixed(4));
+    const turnsSurvived = Math.max(1, Math.round(battle.turnCount || 1));
+    run.status = 'victory';
+    run.imuRecord = {
+      damageDealt,
+      turnsSurvived,
+      imuHpLeft,
+      imuMaxHp,
+      imuHpPctLeft,
+      defeatedImu: imuHpLeft <= 0,
+      dateIso: new Date().toISOString()
+    };
+    if (run.mode === 'chronicle') {
+      recordRunToImuRank(run);
+    }
+    const raidResult = {
+      victory: true,
+      isImuRaid: true,
+      imuRecord: run.imuRecord,
+      berriesGained: 0,
+      bountyGained: 0,
+      xpGained: 0,
+      levelUps: [],
+      drops: [],
+      cookHealApplied: false,
+      doctorCuredDots: false
+    };
+    battle.finalized = true;
+    battle.finalizeResult = raidResult;
+    return raidResult;
+  }
 
   if (battle.winner !== 'allies') {
     run.status = 'defeat';

@@ -4,7 +4,7 @@ import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_STATIONS } from '../data/ships.js';
 import { SHIP_STATION_SCENES } from '../data/assets.js';
-import { getMarineRankForRenown, getNextMarineRank } from '../data/factions.js';
+import { getMarineRankForRenown, getNextMarineRank, MAX_MARINE_SHICHIBUKAI, countMarineShichibukai, isPirateCrewId } from '../data/factions.js';
 import {
   SKIN_PALETTES,
   CLOTH_PALETTES,
@@ -18,19 +18,22 @@ import {
   TOPS_CATALOG,
   BOTTOMS_CATALOG,
   COATS_CATALOG,
-  WEAPONS_CATALOG
-} from '../data/customizer_catalog.js?v=9';
+  WEAPONS_CATALOG,
+  computeProtagonistWardrobeStats,
+  formatGearStatsSummary
+} from '../data/customizer_catalog.js?v=10';
 import {
   composeAvatarSync,
   composeAvatarAsync,
   composePartThumbSync,
   areCustomizerSheetsLoaded,
   preloadCustomizerSheets
-} from './avatar_composer.js?v=9';
+} from './avatar_composer.js?v=10';
 import {
   MAX_ACTIVE_CREW,
   FRONT_LINE_SIZE,
   BACK_LINE_SIZE,
+  STAT_POINT_GAINS,
   getBacklineCapability,
   moveCrewToPosition,
   xpToNext,
@@ -41,6 +44,7 @@ import {
   equipItemToMember,
   getEquipCategory,
   getEquipCompatibility,
+  getEquipUpgradeLevel,
   getShipSpec,
   getShipCapacity,
   getTotalCrewCount,
@@ -54,7 +58,10 @@ import {
   moveToBench,
   useConsumableOutOfBattle,
   getMemberActiveSpecial,
+  getMemberUpgradeableSkills,
   getNextMoveUpgrade,
+  allocateHeroStatPoint,
+  resetHeroStatPoints,
   isEquipAffinityMatch
 } from '../core/state.js';
 import { playClick, playHeal, playSpecial } from '../audio/sfx.js';
@@ -87,6 +94,8 @@ export function renderCrewView(container, run, state, actions) {
   let swapSourceUid = state.swapSourceUid || null;
   const allMembers = [...(run.crew || []), ...(run.bench || [])];
   const synergies = computeCrewSynergies(run.crew, run.bench);
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  const shichibukaiCount = isMarineChronicle ? countMarineShichibukai(run) : 0;
 
   let selectedUid = state.selectedCrewUid || null;
   if (selectedUid && !allMembers.some((m) => m.uid === selectedUid)) {
@@ -106,12 +115,14 @@ export function renderCrewView(container, run, state, actions) {
     const hasHaki = Boolean(member.haki?.armament || member.haki?.observation);
     const backCap = zone === 'back' ? getBacklineCapability(member) : null;
     const showQuickSwap = Boolean(opts.quickSwap);
+    const pendingPts = member.charId === 'custom_hero' ? Math.max(0, Math.floor(member.statPoints || 0)) : 0;
+    const isShichibukai = Boolean(member.isShichibukai || (isMarineChronicle && isPirateCrewId(member.charId)));
 
     return `
       <div class="crew-tile-wrap">
         <button
           type="button"
-          class="crew-slot-tile ${isSelected ? 'is-selected' : ''} ${isSwapSource ? 'is-swap-selected' : ''}"
+          class="crew-slot-tile ${isSelected ? 'is-selected' : ''} ${isSwapSource ? 'is-swap-selected' : ''} ${isShichibukai ? 'is-shichibukai' : ''}"
           draggable="true"
           data-crew-tile-uid="${esc(member.uid)}"
           data-member-zone="${esc(zone)}"
@@ -120,6 +131,7 @@ export function renderCrewView(container, run, state, actions) {
           title="${esc(backCap ? `${tpl?.shortName || member.charId}: ${backCap.label}` : (tpl?.shortName || member.charId))}"
         >
           <span class="crew-tile-lvl">Nv.${member.level}</span>
+          ${pendingPts > 0 ? `<span class="stat-pts-pulse-pin is-tile">⭐ +${pendingPts}</span>` : ''}
           <span class="type-pill type-pill-xs crew-tile-type" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
           <div class="crew-tile-avatar-wrap">
             <img class="crew-tile-avatar" ${getPortraitAttrs(tpl?.images?.thumb || tpl?.images?.full, tpl?.shortName || member.charId, tpl?.type)} alt="${esc(tpl?.shortName || member.charId)}" draggable="false" />
@@ -131,6 +143,7 @@ export function renderCrewView(container, run, state, actions) {
             ` : ''}
           </div>
           <span class="crew-tile-name">${esc(tpl?.shortName || member.charId)}</span>
+          ${isShichibukai ? `<span class="shichibukai-mini-badge">⚖ SHICHI</span>` : ''}
           ${backCap ? `<span class="backline-cap-badge is-${esc(backCap.kind)}">${esc(backCap.label)}</span>` : ''}
           <div class="hp-bar-track hp-bar-xs">
             <div class="hp-bar-fill ${getHpClass(hpRatio)}" style="width:${Math.round(hpRatio * 100)}%"></div>
@@ -235,6 +248,7 @@ export function renderCrewView(container, run, state, actions) {
         <section class="crew-section">
           <div class="section-heading-row">
             <h2 class="section-title">No Navio (${benchMembers.length})</h2>
+            ${isMarineChronicle ? `<span class="shichibukai-counter-inline">⚖ Shichibukais: ${shichibukaiCount}/${MAX_MARINE_SHICHIBUKAI}</span>` : ''}
           </div>
           <div class="crew-slots-grid crew-bench-grid" data-drop-zone="bench">
             ${benchTilesHtml}
@@ -1170,18 +1184,36 @@ export function renderCrewDetailModal(container, run, state, actions) {
   const armorCompat = armor ? getEquipCompatibility(member.charId, armor) : null;
   const unlockedStations = getShipSpec(run).stations || [];
   const currentStationId = unlockedStations.find((stId) => run.ship?.assignments?.[stId] === member.uid) || null;
-  const basicMove = tpl?.basicMove || { name: 'Golpe Básico', dmgKind: tpl?.role === 'Atirador' ? 'RANGED' : 'MELEE', power: 1.0 };
-  const fruitMove = fruit?.fruitMove || null;
-  const activeSpecial = getMemberActiveSpecial(member);
-  const fruitTargetLabel = fruitMove
-    ? (fruitMove.target === 'all' ? ', Área' : fruitMove.target === 'two' ? ', 2 alvos' : '')
-    : '';
-  const fruitReachLabel = fruitMove?.ranged ? ', Alcance' : '';
+  const skillList = getMemberUpgradeableSkills(member);
+  const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
+  const isShichibukai = Boolean(member.isShichibukai || (isMarineChronicle && isPirateCrewId(member.charId)));
+  const weaponLvl = weapon ? getEquipUpgradeLevel(run, weapon.id) : 0;
+  const armorLvl = armor ? getEquipUpgradeLevel(run, armor.id) : 0;
+  const isCustomHero = member.charId === 'custom_hero';
+  const pendingStatPts = isCustomHero ? Math.max(0, Math.floor(member.statPoints || 0)) : 0;
+  const allocatedStats = member.allocatedStats || { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
+  const totalAllocatedPts = ['hp', 'atk', 'def', 'spd', 'wil'].reduce((s, k) => s + Math.max(0, Math.floor(allocatedStats[k] || 0)), 0);
   const hasArm = Boolean(member.haki?.armament);
   const hasObs = Boolean(member.haki?.observation);
   const bountyLabel = member.bounty > 0 ? formatBounty(member.bounty) : '฿ 0';
   const isSwapSelected = swapSourceUid === member.uid;
   const canSwapTarget = Boolean(swapSourceUid && swapSourceUid !== member.uid);
+
+  const statAllocRows = [
+    { key: 'hp', label: 'HP', gain: `+${STAT_POINT_GAINS.hp}` },
+    { key: 'atk', label: 'ATQ', gain: `+${STAT_POINT_GAINS.atk}` },
+    { key: 'def', label: 'DEF', gain: `+${STAT_POINT_GAINS.def}` },
+    { key: 'spd', label: 'VEL', gain: `+${STAT_POINT_GAINS.spd}` },
+    { key: 'wil', label: 'VON', gain: `+${STAT_POINT_GAINS.wil}` }
+  ];
+
+  const skillBoxClass = (slot) => {
+    if (slot === 'fruitBasic') return 'is-fruit';
+    if (slot === 'fruitSpecial') return 'is-fruit-special';
+    if (slot === 'classSpecial') return 'is-special';
+    if (slot === 'tactical') return 'is-tactical';
+    return 'is-basic';
+  };
 
   container.innerHTML = `
     <div class="detail-modal-backdrop" data-close-detail="1">
@@ -1193,6 +1225,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
               <div class="crew-card-name-row">
                 <h3 class="crew-card-name">${esc(tpl?.name || member.charId)}</h3>
                 <span class="type-pill" style="background:${typeMeta.bg};border-color:${typeMeta.color};color:${typeMeta.text}">${esc(typeMeta.label)}</span>
+                ${isShichibukai ? `<span class="shichibukai-badge">⚖ SHICHIBUKAI</span>` : ''}
               </div>
               <div class="crew-card-sub">
                 <span>Nv. ${member.level} | ${esc(tpl?.role || 'Pirata')} (${zone === 'front' ? 'Linha de Frente' : zone === 'back' ? 'Retaguarda' : 'Convés'})</span>
@@ -1223,32 +1256,53 @@ export function renderCrewDetailModal(container, run, state, actions) {
           <div class="mini-stat"><span>ESQ</span><strong>${Math.round(stats.evasion * 100)}%</strong></div>
         </div>
 
+        ${isCustomHero ? `
+          <section class="hero-stat-alloc-panel">
+            <div class="hero-stat-alloc-head">
+              <strong>⭐ Pontos de Atributo: <span class="hero-stat-pts-val">${pendingStatPts}</span></strong>
+              ${totalAllocatedPts > 0 ? `<button type="button" class="btn btn-xs btn-secondary" data-reset-stats="1">Redefinir (${totalAllocatedPts})</button>` : '<span class="muted-note">+3 pontos por nível</span>'}
+            </div>
+            <div class="hero-stat-alloc-grid">
+              ${statAllocRows.map((row) => {
+                const curAlloc = Math.max(0, Math.floor(allocatedStats[row.key] || 0));
+                return `
+                  <div class="hero-stat-alloc-row">
+                    <span class="hero-stat-alloc-label"><strong>${row.label}</strong> <small>${row.gain}</small></span>
+                    <span class="hero-stat-alloc-count">${curAlloc > 0 ? `+${curAlloc} pt` : '0'}</span>
+                    <div class="hero-stat-alloc-btns">
+                      <button type="button" class="btn btn-xs btn-gold" data-alloc-stat="${row.key}" data-alloc-amt="1" ${pendingStatPts < 1 ? 'disabled' : ''}>+1</button>
+                      <button type="button" class="btn btn-xs btn-secondary" data-alloc-stat="${row.key}" data-alloc-amt="5" ${pendingStatPts < 5 ? 'disabled' : ''}>+5</button>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        ` : ''}
+
         <div class="crew-moves-list">
-          <div class="crew-move-box is-basic">
-            <div class="crew-special-head">
-              <span>1. Básico (${esc(getDmgKindLabel(basicMove.dmgKind))})</span>
-              <span>${formatMovePower(basicMove, stats.atk, 1.0)}</span>
-            </div>
-            <div class="crew-special-name">${esc(basicMove.name)}</div>
-          </div>
-
-          ${fruitMove ? `
-            <div class="crew-move-box is-fruit">
-              <div class="crew-special-head">
-                <span>2. Fruta (${esc(getDmgKindLabel(fruitMove.dmgKind))}${fruitTargetLabel}${fruitReachLabel})</span>
-                <span>${formatMovePower(fruitMove, stats.atk, 0.72)}</span>
+          ${skillList.map((sk, idx) => {
+            const mv = sk.currentMove;
+            const targetLabel = mv.target === 'all'
+              ? ', Área'
+              : mv.target === 'two'
+                ? ', 2 alvos'
+                : mv.target === 'two_allies'
+                  ? ', 2 aliados'
+                  : '';
+            const reachLabel = mv.ranged ? ', Alcance' : '';
+            const statusLabel = mv.statusEffect ? ` · Efeito: ${esc(mv.statusEffect)}` : '';
+            const fallbackPow = sk.skillSlot === 'classSpecial' || sk.skillSlot === 'fruitSpecial' ? 1.5 : sk.skillSlot === 'fruitBasic' ? 0.72 : 1.0;
+            return `
+              <div class="crew-move-box ${skillBoxClass(sk.skillSlot)}">
+                <div class="crew-special-head">
+                  <span>${idx + 1}. ${esc(sk.icon)} ${esc(sk.badge)} · Nv.${sk.level}/${sk.maxLevel} (${esc(getDmgKindLabel(mv.dmgKind))}${targetLabel}${reachLabel})</span>
+                  <span>${formatMovePower(mv, stats.atk, fallbackPow)}</span>
+                </div>
+                <div class="crew-special-name">${esc(mv.name)}${statusLabel}</div>
               </div>
-              <div class="crew-special-name">${esc(fruitMove.name)}${fruitMove.status ? ` · Efeito: ${esc(fruitMove.status.id)}` : ''}</div>
-            </div>
-          ` : ''}
-
-          <div class="crew-move-box is-special">
-            <div class="crew-special-head">
-              <span>${fruitMove ? '3.' : '2.'} Especial (${esc(getDmgKindLabel(activeSpecial.dmgKind))}${activeSpecial.aoe ? ', Área' : activeSpecial.target === 'two_allies' ? ', 2 aliados' : ''})</span>
-              <span>${formatMovePower(activeSpecial, stats.atk, 1.5)}</span>
-            </div>
-            <div class="crew-special-name">${esc(activeSpecial.name)}</div>
-          </div>
+            `;
+          }).join('')}
         </div>
 
         ${(hasArm || hasObs) ? `
@@ -1268,7 +1322,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
             <div class="pirate-gear-slot-body">
               ${weapon ? itemIconHtml('equipment', weapon.id, 32) : iconSvg('sword', 24)}
               <div class="pirate-gear-slot-meta">
-                <strong>${weapon ? esc(weapon.name) : 'Slot Vazio'}</strong>
+                <strong>${weapon ? `${esc(weapon.name)}${weaponLvl > 0 ? ` <span class="equip-plus-tag">+${weaponLvl}</span>` : ''}` : 'Slot Vazio'}</strong>
                 <span>${weapon ? esc(weapon.shortEffect) : 'Equipe pela Bolsa'}</span>
               </div>
               ${weapon ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-unequip-uid="${esc(member.uid)}" data-detail-unequip-slot="weapon">Guardar</button>` : ''}
@@ -1283,7 +1337,7 @@ export function renderCrewDetailModal(container, run, state, actions) {
             <div class="pirate-gear-slot-body">
               ${armor ? itemIconHtml('equipment', armor.id, 32) : iconSvg('shield', 24)}
               <div class="pirate-gear-slot-meta">
-                <strong>${armor ? esc(armor.name) : 'Slot Vazio'}</strong>
+                <strong>${armor ? `${esc(armor.name)}${armorLvl > 0 ? ` <span class="equip-plus-tag">+${armorLvl}</span>` : ''}` : 'Slot Vazio'}</strong>
                 <span>${armor ? esc(armor.shortEffect) : 'Equipe pela Bolsa'}</span>
               </div>
               ${armor ? `<button type="button" class="btn btn-xs btn-secondary" data-detail-unequip-uid="${esc(member.uid)}" data-detail-unequip-slot="armor">Guardar</button>` : ''}
@@ -1482,6 +1536,35 @@ export function renderCrewDetailModal(container, run, state, actions) {
       actions.onRefresh();
     }
   });
+
+  container.querySelectorAll('[data-alloc-stat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const statKey = btn.dataset.allocStat;
+      const amt = Math.max(1, Number(btn.dataset.allocAmt || 1));
+      const res = allocateHeroStatPoint(run, statKey, amt);
+      if (res.ok) {
+        playClick();
+        actions.onSave();
+        const labelMap = { hp: 'HP', atk: 'ATQ', def: 'DEF', spd: 'VEL', wil: 'VON' };
+        showToast(`+${res.spent} pt em ${labelMap[statKey] || statKey.toUpperCase()}!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelector('[data-reset-stats]')?.addEventListener('click', () => {
+    const res = resetHeroStatPoints(run);
+    if (res.ok) {
+      playClick();
+      actions.onSave();
+      showToast(`${res.refunded} pontos devolvidos para redistribuir!`, 'info');
+    } else {
+      showToast(res.reason, 'error');
+    }
+    actions.onRefresh();
+  });
 }
 
 export function renderWardrobeModal(container, run, state, actions) {
@@ -1506,6 +1589,8 @@ export function renderWardrobeModal(container, run, state, actions) {
 
   const ownedOr = (list) => list.filter((it) => it.col === -1 || it.starter || owned.has(it.id));
   const preview = composeAvatarSync(app, { name: run.protagonist.name, type: run.protagonist.type });
+  const totalWardrobeStats = computeProtagonistWardrobeStats(app, run.protagonistWeaponLevel || 0);
+  const totalWardrobeText = formatGearStatsSummary(totalWardrobeStats);
 
   const swatchRow = (label, palettes, selId, attr) => `
     <div class="creator-field">
@@ -1525,7 +1610,7 @@ export function renderWardrobeModal(container, run, state, actions) {
           const thumbUrl = sheetsReady && !isNone ? composePartThumbSync(kind, it.id, app) : null;
           const isActive = it.id === selId;
           return `
-            <button type="button" class="creator-visual-tile ${isActive ? 'is-active' : ''} ${isNone ? 'is-none' : ''}" data-wd-${attr}="${esc(it.id)}" title="${esc(it.label)}">
+            <button type="button" class="creator-visual-tile ${isActive ? 'is-active' : ''} ${isNone ? 'is-none' : ''}" data-wd-${attr}="${esc(it.id)}" title="${esc(it.gearStatsText ? `${it.label} (${it.gearStatsText})` : it.label)}">
               <div class="creator-tile-thumb">
                 ${isNone
                   ? `<span class="creator-tile-none">${esc(emptyLabel)}</span>`
@@ -1534,6 +1619,7 @@ export function renderWardrobeModal(container, run, state, actions) {
                     : '<span class="creator-tile-placeholder">···</span>'}
               </div>
               <span class="creator-tile-label">${esc(it.label)}</span>
+              ${it.gearStatsText ? `<span class="gear-stats-pill">${esc(it.gearStatsText)}</span>` : ''}
             </button>
           `;
         }).join('')}
@@ -1611,6 +1697,7 @@ export function renderWardrobeModal(container, run, state, actions) {
         <div class="tailor-preview-caption">
           <strong>${esc(run.protagonist.name)}</strong>
           <span>Troque peças e cores instantaneamente</span>
+          ${totalWardrobeText ? `<div class="gear-stats-total">Bônus Equipado: <strong>${esc(totalWardrobeText)}</strong></div>` : ''}
         </div>
       </aside>
       <div class="wardrobe-options">
@@ -1766,17 +1853,22 @@ export function renderBagDetailModal(container, run, state, actions) {
 
     if (targetMember && targetStats) {
       if (isUpgradeMove) {
-        const up = getNextMoveUpgrade(targetMember);
+        const upSkills = getMemberUpgradeableSkills(targetMember).filter((s) => s.canUpgrade);
+        const pickedSlot = upSkills.some((s) => s.skillSlot === state.bagSkillSlot)
+          ? state.bagSkillSlot
+          : (upSkills[0]?.skillSlot || 'classSpecial');
+        state.bagSkillSlot = pickedSlot;
+        const up = upSkills.find((s) => s.skillSlot === pickedSlot) || getNextMoveUpgrade(targetMember);
         if (!up) {
-          previewText = `${targetTpl?.shortName || targetMember.charId} já atingiu o estágio máximo da técnica.`;
+          previewText = `${targetTpl?.shortName || targetMember.charId} já atingiu o estágio máximo de todas as técnicas.`;
           canUse = false;
-          actionLabel = 'Técnica no máximo';
+          actionLabel = 'Técnicas no máximo';
         } else {
           const curPwr = getMovePowerValue(up.currentMove, 1.5);
           const nextPwr = getMovePowerValue(up.nextMove, 1.5);
-          previewText = `${targetTpl?.shortName || targetMember.charId} evolui: ${up.currentMove.name} (Poder ${curPwr}) -> ${up.nextMove.name} (Poder ${nextPwr})${up.nextMove.target === 'all' ? ' [Em Área]' : ''}.`;
+          previewText = `${targetTpl?.shortName || targetMember.charId} evolui [${up.slotLabel || up.label}]: ${up.currentMove.name} (Poder ${curPwr}) -> ${up.nextMove.name} (Poder ${nextPwr})${up.nextMove.target === 'all' ? ' [Em Área]' : ''}.`;
           canUse = true;
-          actionLabel = `Evoluir técnica de ${targetTpl?.shortName || targetMember.charId}`;
+          actionLabel = `Evoluir ${up.slotLabel || 'Técnica'} de ${targetTpl?.shortName || targetMember.charId}`;
         }
       } else if (learnHakiKind) {
         const already = Boolean(targetMember.haki?.[learnHakiKind]);
@@ -1818,6 +1910,27 @@ export function renderBagDetailModal(container, run, state, actions) {
       }
     }
 
+    const skillPickerHtml = (isUpgradeMove && targetMember)
+      ? (() => {
+          const upSkills = getMemberUpgradeableSkills(targetMember).filter((s) => s.canUpgrade);
+          if (upSkills.length === 0) return '';
+          return `
+            <div class="bag-skill-slot-picker">
+              <div class="bag-target-label">Qual habilidade evoluir?</div>
+              <div class="bag-skill-slot-grid">
+                ${upSkills.map((sk) => `
+                  <button
+                    type="button"
+                    class="btn btn-xs ${state.bagSkillSlot === sk.skillSlot ? 'btn-gold' : 'btn-secondary'}"
+                    data-bag-skill-slot="${esc(sk.skillSlot)}"
+                  >${esc(sk.icon)} ${esc(sk.badge)} (Nv.${sk.level}→${sk.level + 1})</button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        })()
+      : '';
+
     bodyHtml = `
       <div class="bag-inspect-head">
         ${itemIconHtml('consumable', sel.id, 34)}
@@ -1849,8 +1962,9 @@ export function renderBagDetailModal(container, run, state, actions) {
                 targetMember?.uid,
                 (m) => {
                   if (isUpgradeMove) {
-                    return getNextMoveUpgrade(m)
-                      ? `<span class="bag-target-pill is-aff">NV.${(m.moveTier || 0) + 1}</span>`
+                    const anyUp = getMemberUpgradeableSkills(m).some((s) => s.canUpgrade);
+                    return anyUp
+                      ? `<span class="bag-target-pill is-aff">UP</span>`
                       : `<span class="bag-target-pill is-lock">MÁX</span>`;
                   }
                   if (learnHakiKind) {
@@ -1863,11 +1977,12 @@ export function renderBagDetailModal(container, run, state, actions) {
                   return `<span class="bag-target-pill">${m.hp}/${st.maxHp}</span>`;
                 },
                 (m) => {
-                  if (isUpgradeMove) return !getNextMoveUpgrade(m);
+                  if (isUpgradeMove) return !getMemberUpgradeableSkills(m).some((s) => s.canUpgrade);
                   if (learnHakiKind) return Boolean(m.haki?.[learnHakiKind]);
                   return isRevive ? m.hp > 0 : m.hp <= 0;
                 }
               )}
+              ${skillPickerHtml}
               ${targetMember ? `
                 <div class="bag-buff-preview">${esc(previewText)}</div>
                 <button type="button" class="btn btn-sm btn-gold btn-block" data-bag-target-item="${esc(sel.id)}" data-bag-target-uid="${esc(targetMember.uid)}" ${canUse ? '' : 'disabled'}>
@@ -1879,9 +1994,10 @@ export function renderBagDetailModal(container, run, state, actions) {
     `;
   } else if (sel.kind === 'equipment') {
     const eq = EQUIPMENTS[sel.id];
+    const eqLvl = getEquipUpgradeLevel(run, sel.id);
     const eqCat = getEquipCategory(eq);
     const eqCatLabel = eqCat === 'weapon' ? 'Arma' : 'Vestimenta';
-    modalTitle = `${eq.name} (${eqCatLabel})`;
+    modalTitle = `${eq.name}${eqLvl > 0 ? ` +${eqLvl}` : ''} (${eqCatLabel})`;
     const targetMember = resolveTargetMember((m) => getEquipCompatibility(m.charId, eq) === 'affinity', false);
     const targetTpl = targetMember ? CREW_POOL[targetMember.charId] : null;
     const compat = targetMember ? getEquipCompatibility(targetMember.charId, eq) : 'neutral';
@@ -1892,7 +2008,7 @@ export function renderBagDetailModal(container, run, state, actions) {
       <div class="bag-inspect-head">
         ${itemIconHtml('equipment', sel.id, 34)}
         <div class="bag-inspect-meta">
-          <strong>${esc(eq.name)} (${esc(eqCatLabel)} · ${esc(eq.rarity)})</strong>
+          <strong>${esc(eq.name)} ${eqLvl > 0 ? `<span class="equip-plus-tag">+${eqLvl}</span>` : ''} (${esc(eqCatLabel)} · ${esc(eq.rarity)})</strong>
           <p>${esc(eq.shortEffect)}</p>
         </div>
       </div>
@@ -1905,7 +2021,7 @@ export function renderBagDetailModal(container, run, state, actions) {
       })}
       ${targetMember ? `
         <div class="bag-buff-preview">
-          <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}</div>
+          <div><strong>${esc(targetTpl?.shortName || targetMember.charId)}</strong> recebe: ${esc(eq.shortEffect)}${eqLvl > 0 ? ` (+${Math.round(eqLvl * 16)}% Forja)` : ''}</div>
           ${compat === 'incompatible'
             ? `<div class="bag-buff-blocked">Arma incompatível com ${esc(targetTpl?.role || 'classe')}! Penalidade: -15% ATQ e -12% VEL.</div>`
             : compat === 'affinity' && eq.classBonusText
@@ -1975,6 +2091,7 @@ export function renderBagDetailModal(container, run, state, actions) {
     playClick();
     state.selectedBagSlot = null;
     state.bagTargetUid = null;
+    state.bagSkillSlot = null;
     actions.onRefresh();
   };
 
@@ -1990,6 +2107,14 @@ export function renderBagDetailModal(container, run, state, actions) {
     btn.addEventListener('click', () => {
       playClick();
       state.bagTargetUid = btn.dataset.bagPickUid;
+      actions.onRefresh();
+    });
+  });
+
+  container.querySelectorAll('[data-bag-skill-slot]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      playClick();
+      state.bagSkillSlot = btn.dataset.bagSkillSlot;
       actions.onRefresh();
     });
   });
@@ -2013,7 +2138,8 @@ export function renderBagDetailModal(container, run, state, actions) {
     btn.addEventListener('click', () => {
       const itemId = btn.dataset.bagTargetItem;
       const uid = btn.dataset.bagTargetUid;
-      const res = useConsumableOutOfBattle(run, itemId, uid);
+      const opts = CONSUMABLES[itemId]?.effect?.upgradeMove ? { skillSlot: state.bagSkillSlot || 'classSpecial' } : {};
+      const res = useConsumableOutOfBattle(run, itemId, uid, opts);
       if (res.ok) {
         if (res.upgradedMove || res.learnedHaki) {
           playSpecial();

@@ -3,21 +3,30 @@ import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEADS } from '../data/ships.js';
-import { PROTAGONIST_CLASSES } from '../data/classes.js?v=9';
-import { isCrewAllowedForFaction, getMarineRankForRenown, applyMarineRenown } from '../data/factions.js';
+import { PROTAGONIST_CLASSES } from '../data/classes.js?v=10';
+import {
+  MAX_MARINE_SHICHIBUKAI,
+  isCrewAllowedForFaction,
+  isPirateCrewId,
+  countMarineShichibukai,
+  getMarineRankForRenown,
+  applyMarineRenown
+} from '../data/factions.js';
 import {
   WORLD_NODES,
   createInitialWorldState,
   getAvailableWorldIslandIds,
   getChronicleEffectiveIslandIndex,
+  getIslandRevisitCount,
   isSeaUnlocked
 } from '../data/world_graph.js';
 import {
   DEFAULT_PROTAGONIST_APPEARANCE,
   getCosmeticById,
   getStarterOwnedCosmeticIds,
-  getWeaponIdForClass
-} from '../data/customizer_catalog.js?v=9';
+  getWeaponIdForClass,
+  computeProtagonistWardrobeStats
+} from '../data/customizer_catalog.js?v=10';
 import { createFallbackAvatar } from '../data/assets.js';
 import { generateIslandMap } from './map_gen.js';
 
@@ -25,11 +34,22 @@ export const SAVE_KEY = 'glr_save_v1';
 export const CHRONICLE_SAVE_KEY = 'glr_save_chronicle_v1';
 export const SAVE_VERSION = 1;
 export const BOUNTY_RANK_KEY = 'glr_bounty_rank_v1';
+export const IMU_RANK_KEY = 'glr_imu_rank_v1';
 export const MAYHEM_STARTERS_KEY = 'glr_mayhem_starters_v1';
 export const MAX_ACTIVE_CREW = 5;
 export const FRONT_LINE_SIZE = 3;
 export const BACK_LINE_SIZE = 2;
-export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark']);
+export const RANGED_DMG_KINDS = new Set(['pierce', 'fire', 'explosive', 'electric', 'dark', 'ice']);
+
+export const SKILL_SLOTS = ['basic', 'tactical', 'fruitBasic', 'classSpecial', 'fruitSpecial'];
+export const MAX_SKILL_TIER = 4;
+export const SKILL_UPGRADE_COSTS = [120, 220, 360, 560];
+
+export const MAX_EQUIP_UPGRADE_LEVEL = 5;
+export const EQUIP_UPGRADE_COSTS = [110, 200, 340, 540, 820];
+
+export const STAT_POINTS_PER_LEVEL = 3;
+export const STAT_POINT_GAINS = { hp: 12, atk: 2.5, def: 2, spd: 1.5, wil: 2.2 };
 
 export const MAYHEM_RARITY_WEIGHTS = {
   Comum: 48,
@@ -673,6 +693,83 @@ function resolveSynergySummary(crewOrOpts = null, benchArg = []) {
  * @param {Array|object|null} crewOrOpts Contexto da tripulacao ou opcoes
  * @param {Array} benchArg Reserva do conves opcional
  */
+export function getEquipUpgradeLevel(run, equipId) {
+  if (!run || !equipId) return 0;
+  const raw = Number(run.equipLevels?.[equipId] || 0);
+  return clamp(Math.floor(raw), 0, MAX_EQUIP_UPGRADE_LEVEL);
+}
+
+export function getEquipUpgradeCost(level = 0) {
+  const safe = Math.max(0, Math.floor(Number(level || 0)));
+  if (safe >= MAX_EQUIP_UPGRADE_LEVEL) return null;
+  return EQUIP_UPGRADE_COSTS[safe] ?? 820;
+}
+
+export function getScaledEquipmentStats(eq, level = 0) {
+  const base = eq?.stats || {};
+  const lvl = clamp(Math.floor(Number(level || 0)), 0, MAX_EQUIP_UPGRADE_LEVEL);
+  if (lvl <= 0) {
+    return { ...base };
+  }
+  const mult = 1 + 0.16 * lvl;
+  const out = {};
+  for (const [k, v] of Object.entries(base)) {
+    if (typeof v === 'number' && /(Flat|Pct|Bonus|Power|Splash)$/.test(k)) {
+      if (k.endsWith('Flat')) {
+        out[k] = Math.round(v * mult);
+      } else {
+        out[k] = Number((v * mult).toFixed(4));
+      }
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+export function syncEquipBonusesToMembers(run) {
+  if (!run) return;
+  const all = [...(run.crew || []), ...(run.bench || [])];
+  for (const m of all) {
+    m.weaponLevel = m.weaponId ? getEquipUpgradeLevel(run, m.weaponId) : 0;
+    m.armorLevel = m.armorId ? getEquipUpgradeLevel(run, m.armorId) : 0;
+    if (m.charId === 'custom_hero' && run.protagonist?.appearance) {
+      m.wardrobeGearStats = computeProtagonistWardrobeStats(
+        run.protagonist.appearance,
+        run.protagonistWeaponLevel || 0
+      );
+    }
+  }
+}
+
+export function ensureMemberSkillLevels(member) {
+  if (!member || typeof member !== 'object') {
+    return { basic: 0, tactical: 0, fruitBasic: 0, classSpecial: 0, fruitSpecial: 0 };
+  }
+  const baseClassTier = clamp(Math.floor(member.moveTier || 0), 0, MAX_SKILL_TIER);
+  if (!member.skillLevels || typeof member.skillLevels !== 'object') {
+    member.skillLevels = {
+      basic: 0,
+      tactical: 0,
+      fruitBasic: 0,
+      classSpecial: baseClassTier,
+      fruitSpecial: 0
+    };
+  } else {
+    member.skillLevels.basic = clamp(Math.floor(member.skillLevels.basic || 0), 0, MAX_SKILL_TIER);
+    member.skillLevels.tactical = clamp(Math.floor(member.skillLevels.tactical || 0), 0, MAX_SKILL_TIER);
+    member.skillLevels.fruitBasic = clamp(Math.floor(member.skillLevels.fruitBasic || 0), 0, MAX_SKILL_TIER);
+    member.skillLevels.classSpecial = clamp(
+      Math.max(baseClassTier, Math.floor(member.skillLevels.classSpecial || 0)),
+      0,
+      MAX_SKILL_TIER
+    );
+    member.skillLevels.fruitSpecial = clamp(Math.floor(member.skillLevels.fruitSpecial || 0), 0, MAX_SKILL_TIER);
+  }
+  member.moveTier = member.skillLevels.classSpecial;
+  return member.skillLevels;
+}
+
 export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) {
   const tpl = getTemplate(member?.charId);
   if (!tpl) {
@@ -700,6 +797,9 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
     };
   }
 
+  const runCtx = crewOrOpts && !Array.isArray(crewOrOpts) && (crewOrOpts.equipLevels || crewOrOpts.protagonist)
+    ? crewOrOpts
+    : null;
   const synSummary = resolveSynergySummary(crewOrOpts, benchArg);
   const shipBonuses =
     crewOrOpts?.shipBonuses ||
@@ -718,9 +818,16 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
     ? EQUIPMENTS[member.armorId] || null
     : (legacyCat === 'armor' ? legacyEquip : null);
 
+  const wLvl = weapon
+    ? (runCtx ? getEquipUpgradeLevel(runCtx, weapon.id) : clamp(Math.floor(member.weaponLevel || 0), 0, MAX_EQUIP_UPGRADE_LEVEL))
+    : 0;
+  const aLvl = armor
+    ? (runCtx ? getEquipUpgradeLevel(runCtx, armor.id) : clamp(Math.floor(member.armorLevel || 0), 0, MAX_EQUIP_UPGRADE_LEVEL))
+    : 0;
+
   const fp = fruit?.passive || {};
-  const ws = weapon?.stats || {};
-  const as = armor?.stats || {};
+  const ws = weapon ? getScaledEquipmentStats(weapon, wLvl) : {};
+  const as = armor ? getScaledEquipmentStats(armor, aLvl) : {};
   const weaponCompat = weapon ? getEquipCompatibility(tpl, weapon) : 'neutral';
   const armorCompat = armor ? getEquipCompatibility(tpl, armor) : 'neutral';
   const wcb = weaponCompat === 'affinity' ? weapon?.classBonus || {} : {};
@@ -732,6 +839,16 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   let def = tpl.baseStats.def + (level - 1) * tpl.growth.def;
   let spd = tpl.baseStats.spd + (level - 1) * tpl.growth.spd;
   let wil = tpl.baseStats.wil + (level - 1) * tpl.growth.wil;
+
+  // Pontos de atributo alocados manualmente pelo jogador (exclusivo do protagonista criado)
+  if (member.charId === 'custom_hero' && member.allocatedStats) {
+    const al = member.allocatedStats;
+    hp += Math.max(0, Number(al.hp || 0)) * STAT_POINT_GAINS.hp;
+    atk += Math.max(0, Number(al.atk || 0)) * STAT_POINT_GAINS.atk;
+    def += Math.max(0, Number(al.def || 0)) * STAT_POINT_GAINS.def;
+    spd += Math.max(0, Number(al.spd || 0)) * STAT_POINT_GAINS.spd;
+    wil += Math.max(0, Number(al.wil || 0)) * STAT_POINT_GAINS.wil;
+  }
 
   // Multiplicadores de Akuma no Mi
   hp *= fp.hpMult || 1;
@@ -746,6 +863,20 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   def += (ws.defFlat || 0) + (wcb.defFlat || 0) + (as.defFlat || 0) + (acb.defFlat || 0);
   spd += (ws.spdFlat || 0) + (wcb.spdFlat || 0) + (as.spdFlat || 0) + (acb.spdFlat || 0);
   wil += (ws.wilFlat || 0) + (wcb.wilFlat || 0) + (as.wilFlat || 0) + (acb.wilFlat || 0);
+
+  // Bonus de trajes e arma do Alfaiate para o protagonista criado
+  if (member.charId === 'custom_hero') {
+    const wg = runCtx?.protagonist?.appearance
+      ? computeProtagonistWardrobeStats(runCtx.protagonist.appearance, runCtx.protagonistWeaponLevel || 0)
+      : (member.wardrobeGearStats || null);
+    if (wg) {
+      hp += wg.hp || 0;
+      atk += wg.atk || 0;
+      def += wg.def || 0;
+      spd += wg.spd || 0;
+      wil += wg.wil || 0;
+    }
+  }
 
   // Debuff por arma incompativel com a classe (ex.: espada em nao-espadachim)
   if (weaponCompat === 'incompatible') {
@@ -890,6 +1021,8 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
     armorCompatibility: armorCompat,
     weapon,
     armor,
+    weaponLevel: wLvl,
+    armorLevel: aLvl,
     willGainBonusPct,
     healBonusPct,
     dmgKind: fp.dmgKindOverride || tpl.basicMove?.dmgKind || 'impact',
@@ -906,10 +1039,14 @@ export function computeMemberPowerScore(member, crewOrRun = null) {
   if (!member) return 0;
   let stats;
   if (crewOrRun && !Array.isArray(crewOrRun) && (Array.isArray(crewOrRun.crew) || Array.isArray(crewOrRun.bench))) {
-    stats = computeCharacterStats(member, { crew: crewOrRun.crew, bench: crewOrRun.bench, synergies: crewOrRun.synergies });
+    stats = computeCharacterStats(member, { ...crewOrRun, crew: crewOrRun.crew, bench: crewOrRun.bench, synergies: crewOrRun.synergies });
   } else {
     stats = computeCharacterStats(member, crewOrRun);
   }
+
+  const sl = ensureMemberSkillLevels(member);
+  const totalSkillLevels = sl.basic + sl.tactical + sl.fruitBasic + sl.classSpecial + sl.fruitSpecial;
+  const equipLvlBonus = ((stats.weaponLevel || 0) + (stats.armorLevel || 0)) * 12;
 
   const score =
     stats.maxHp * 0.45 +
@@ -918,7 +1055,9 @@ export function computeMemberPowerScore(member, crewOrRun = null) {
     stats.spd * 2.0 +
     stats.wil * 2.4 +
     (member.level || 1) * 14 +
-    (member.moveTier || 0) * 38 +
+    totalSkillLevels * 22 +
+    (member.moveTier || 0) * 16 +
+    equipLvlBonus +
     (member.fruitId ? 45 : 0) +
     (member.equipId ? 25 : 0) +
     (member.haki?.armament ? 55 : 0) +
@@ -927,79 +1066,201 @@ export function computeMemberPowerScore(member, crewOrRun = null) {
   return Math.round(score);
 }
 
-/**
- * Retorna a tecnica especial ativa do tripulante conforme seu moveTier no Dojo
- * e eventual Akuma no Mi nao nativa.
- * - Sem fruta nao nativa: usa `moveTree[moveTier]` (ou `specialMove`).
- * - Com fruta nao nativa em `moveTier === 0`: usa o golpe da fruta comida.
- * - Com fruta nao nativa e `moveTier >= 1`: usa o golpe evoluido do Dojo com +10% de poder por tier
- *   (ou o golpe da fruta com +10% por tier se tiver poder base maior em alvo unico).
- */
-export function getMemberActiveSpecial(member) {
+// ---------------------------------------------------------------------------
+// Sistema v10 de 5 Habilidades Independentes + Up de Akuma no Mi + Forja
+// ---------------------------------------------------------------------------
+export function getMemberBasicMove(member) {
   const char = getTemplate(member?.charId);
-  const tree = char?.moveTree;
-  const maxTier = Array.isArray(tree) ? Math.max(0, tree.length - 1) : 0;
-  const tier = clamp(Math.floor(member?.moveTier || 0), 0, maxTier);
-  const baseSpecial =
-    (Array.isArray(tree) && tree[tier]) ||
-    char?.specialMove || {
-      name: 'Tecnica Especial',
-      dmgKind: 'impact',
-      power: 1.5,
-      target: 'single'
-    };
-
+  const sl = ensureMemberSkillLevels(member);
+  const tier = sl.basic;
+  const base = char?.basicMove || { name: 'Ataque Básico', dmgKind: 'impact', power: 1.0 };
   const fruit = member?.fruitId ? FRUITS[member.fruitId] || null : null;
-  const hasNonNativeFruit = Boolean(fruit?.specialMove && member.fruitId !== char?.nativeFruitId);
-
-  if (!hasNonNativeFruit) {
-    return { ...baseSpecial, tier };
-  }
-
-  if (tier === 0) {
-    return { ...fruit.specialMove, tier: 0, fromFruit: true };
-  }
-
-  const chosen =
-    baseSpecial.target === 'all' || (baseSpecial.power || 0) >= (fruit.specialMove.power || 0)
-      ? baseSpecial
-      : fruit.specialMove;
-
+  const dmgKind = fruit?.passive?.dmgKindOverride || base.dmgKind || 'impact';
   return {
-    ...chosen,
+    ...base,
+    dmgKind,
+    slot: 'basic',
     tier,
-    fruitBoosted: true,
-    power: Number(((chosen.power || 1.5) * (1 + tier * 0.10)).toFixed(2))
+    power: Number(((base.power || 1.0) * (1 + tier * 0.12)).toFixed(2))
   };
 }
 
-export function getNextMoveUpgrade(member) {
-  if (!member) return null;
-  const char = CREW_POOL[member.charId];
+export function getMemberTacticalMove(member) {
+  const char = getTemplate(member?.charId);
+  const sl = ensureMemberSkillLevels(member);
+  const tier = sl.tactical;
+  const base = char?.tacticalMove || char?.areaMove || null;
+  if (!base) return null;
+  return {
+    ...base,
+    slot: 'tactical',
+    tier,
+    power: Number(((base.power || 0.72) * (1 + tier * 0.13)).toFixed(2))
+  };
+}
+
+export function getMemberFruitBasicMove(member) {
+  const fruit = member?.fruitId ? FRUITS[member.fruitId] || null : null;
+  if (!fruit?.fruitMove) return null;
+  const sl = ensureMemberSkillLevels(member);
+  const tier = sl.fruitBasic;
+  return {
+    ...fruit.fruitMove,
+    slot: 'fruitBasic',
+    fruitId: fruit.id,
+    tier,
+    power: Number(((fruit.fruitMove.power || 0.74) * (1 + tier * 0.14)).toFixed(2))
+  };
+}
+
+export function getMemberClassSpecial(member) {
+  const char = getTemplate(member?.charId);
+  const sl = ensureMemberSkillLevels(member);
   const tree = char?.moveTree;
-  if (!Array.isArray(tree) || tree.length === 0) return null;
-  const currentTier = Math.max(0, Math.floor(member.moveTier || 0));
-  if (currentTier >= tree.length - 1) return null;
+  const hasTree = Array.isArray(tree) && tree.length > 0;
+  const tier = sl.classSpecial;
+  if (hasTree) {
+    const idx = clamp(tier, 0, tree.length - 1);
+    const chosen = tree[idx] || char?.specialMove || { name: 'Técnica Especial', dmgKind: 'impact', power: 1.5, target: 'single' };
+    return {
+      ...chosen,
+      slot: 'classSpecial',
+      tier: idx
+    };
+  }
+  const base = char?.specialMove || { name: 'Técnica Especial', dmgKind: 'impact', power: 1.5, target: 'single' };
+  return {
+    ...base,
+    slot: 'classSpecial',
+    tier,
+    power: Number(((base.power || 1.5) * (1 + tier * 0.15)).toFixed(2))
+  };
+}
+
+export function getMemberFruitSpecial(member) {
+  const fruit = member?.fruitId ? FRUITS[member.fruitId] || null : null;
+  if (!fruit?.specialMove) return null;
+  const sl = ensureMemberSkillLevels(member);
+  const tier = sl.fruitSpecial;
+  return {
+    ...fruit.specialMove,
+    slot: 'fruitSpecial',
+    fruitId: fruit.id,
+    fromFruit: true,
+    tier,
+    power: Number(((fruit.specialMove.power || 1.65) * (1 + tier * 0.16)).toFixed(2))
+  };
+}
+
+/**
+ * Compatibilidade retroativa: retorna o Especial de Classe do tripulante.
+ * O Especial da Akuma no Mi agora fica separado em getMemberFruitSpecial(member).
+ */
+export function getMemberActiveSpecial(member) {
+  return getMemberClassSpecial(member);
+}
+
+const SKILL_SLOT_META = {
+  basic: { label: 'Ataque Básico', icon: '⚔', badge: 'BÁSICO', getter: getMemberBasicMove },
+  tactical: { label: 'Tático / Área', icon: '💥', badge: 'ÁREA', getter: getMemberTacticalMove },
+  fruitBasic: { label: 'Golpe Akuma', icon: '🍇', badge: 'FRUTA', getter: getMemberFruitBasicMove },
+  classSpecial: { label: 'Especial Classe', icon: '★', badge: 'ESP. CLASSE', getter: getMemberClassSpecial },
+  fruitSpecial: { label: 'Especial Akuma', icon: '🔥', badge: 'ESP. AKUMA', getter: getMemberFruitSpecial }
+};
+
+function getSkillMaxTier(member, skillSlot) {
+  if (skillSlot === 'classSpecial') {
+    const tree = getTemplate(member?.charId)?.moveTree;
+    if (Array.isArray(tree) && tree.length > 0) return Math.min(MAX_SKILL_TIER, tree.length - 1);
+  }
+  return MAX_SKILL_TIER;
+}
+
+function getSkillMoveAtTier(member, skillSlot, tier) {
+  const sl = ensureMemberSkillLevels(member);
+  const saved = { ...sl };
+  const fake = { ...member, skillLevels: { ...saved, [skillSlot]: tier }, moveTier: skillSlot === 'classSpecial' ? tier : saved.classSpecial };
+  const getter = SKILL_SLOT_META[skillSlot]?.getter || getMemberClassSpecial;
+  return getter(fake);
+}
+
+export function getNextMoveUpgrade(member, skillSlot = 'classSpecial') {
+  if (!member) return null;
+  const slot = SKILL_SLOT_META[skillSlot] ? skillSlot : 'classSpecial';
+  const curMove = SKILL_SLOT_META[slot].getter(member);
+  if (!curMove) return null;
+
+  const sl = ensureMemberSkillLevels(member);
+  const currentTier = sl[slot] || 0;
+  const maxTier = getSkillMaxTier(member, slot);
+  if (currentTier >= maxTier) return null;
 
   const nextTier = currentTier + 1;
-  const cost = MOVE_TIER_COSTS[currentTier] ?? 560;
+  const nextMove = getSkillMoveAtTier(member, slot, nextTier);
+  const cost = slot === 'classSpecial'
+    ? (MOVE_TIER_COSTS[currentTier] ?? 560)
+    : (SKILL_UPGRADE_COSTS[currentTier] ?? 560);
+
   return {
+    skillSlot: slot,
+    slotLabel: SKILL_SLOT_META[slot].label,
     currentTier,
     nextTier,
-    currentMove: tree[currentTier],
-    nextMove: tree[nextTier],
+    maxTier,
+    currentMove: curMove,
+    nextMove,
     cost
   };
 }
 
-export function upgradeMemberMove(run, memberUid, { free = false } = {}) {
+export function getMemberUpgradeableSkills(member) {
+  if (!member) return [];
+  const sl = ensureMemberSkillLevels(member);
+  const out = [];
+  for (const slot of SKILL_SLOTS) {
+    const meta = SKILL_SLOT_META[slot];
+    const currentMove = meta.getter(member);
+    if (!currentMove) continue;
+    const maxTier = getSkillMaxTier(member, slot);
+    const tier = sl[slot] || 0;
+    const upgrade = getNextMoveUpgrade(member, slot);
+    out.push({
+      skillSlot: slot,
+      label: meta.label,
+      badge: meta.badge,
+      icon: meta.icon,
+      tier,
+      maxTier,
+      level: tier + 1,
+      maxLevel: maxTier + 1,
+      currentMove,
+      nextMove: upgrade?.nextMove || null,
+      cost: upgrade?.cost ?? null,
+      canUpgrade: Boolean(upgrade)
+    });
+  }
+  return out;
+}
+
+export function upgradeMemberMove(run, memberUid, skillSlotOrOpts = 'classSpecial', maybeOpts = {}) {
+  let skillSlot = 'classSpecial';
+  let opts = {};
+  if (typeof skillSlotOrOpts === 'string') {
+    skillSlot = skillSlotOrOpts;
+    opts = maybeOpts || {};
+  } else if (skillSlotOrOpts && typeof skillSlotOrOpts === 'object') {
+    skillSlot = skillSlotOrOpts.skillSlot || 'classSpecial';
+    opts = skillSlotOrOpts;
+  }
+  const free = Boolean(opts.free);
+
   const found = findMemberEntry(run, memberUid);
   if (!found) {
     return { ok: false, reason: 'Tripulante nao encontrado.' };
   }
-  const upgrade = getNextMoveUpgrade(found.member);
+  const upgrade = getNextMoveUpgrade(found.member, skillSlot);
   if (!upgrade) {
-    return { ok: false, reason: 'A tecnica especial deste pirata ja atingiu o nivel maximo.' };
+    return { ok: false, reason: 'Esta habilidade ja atingiu o nivel maximo ou nao esta disponivel.' };
   }
   const cost = free ? 0 : upgrade.cost;
   if (!free && (run.berries || 0) < cost) {
@@ -1008,14 +1269,119 @@ export function upgradeMemberMove(run, memberUid, { free = false } = {}) {
   if (!free) {
     run.berries -= cost;
   }
-  found.member.moveTier = upgrade.nextTier;
+  const sl = ensureMemberSkillLevels(found.member);
+  sl[upgrade.skillSlot] = upgrade.nextTier;
+  if (upgrade.skillSlot === 'classSpecial') {
+    found.member.moveTier = upgrade.nextTier;
+  }
   return {
     ok: true,
     member: found.member,
+    skillSlot: upgrade.skillSlot,
     nextMove: upgrade.nextMove,
     tier: upgrade.nextTier,
     cost
   };
+}
+
+export function upgradeEquipment(run, equipId) {
+  if (!run || !equipId || !EQUIPMENTS[equipId]) {
+    return { ok: false, reason: 'Equipamento inválido.' };
+  }
+  const ownedInBag = (run.bag?.equips || []).includes(equipId);
+  const ownedEquipped = [...(run.crew || []), ...(run.bench || [])].some(
+    (m) => m.weaponId === equipId || m.armorId === equipId || m.equipId === equipId
+  );
+  if (!ownedInBag && !ownedEquipped) {
+    return { ok: false, reason: 'Você não possui este equipamento.' };
+  }
+  const curLevel = getEquipUpgradeLevel(run, equipId);
+  const cost = getEquipUpgradeCost(curLevel);
+  if (cost === null) {
+    return { ok: false, reason: 'Este equipamento já está no nível máximo (+5).' };
+  }
+  if ((run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (precisa de ${cost} ฿).` };
+  }
+  run.berries -= cost;
+  run.equipLevels ??= {};
+  run.equipLevels[equipId] = curLevel + 1;
+  syncEquipBonusesToMembers(run);
+  for (const m of [...(run.crew || []), ...(run.bench || [])]) {
+    if (m.weaponId === equipId || m.armorId === equipId || m.equipId === equipId) {
+      syncMemberMaxHp(m, run.crew, run.bench, true);
+    }
+  }
+  return {
+    ok: true,
+    equipId,
+    level: curLevel + 1,
+    cost,
+    scaledStats: getScaledEquipmentStats(EQUIPMENTS[equipId], curLevel + 1)
+  };
+}
+
+export function upgradeProtagonistWeapon(run) {
+  if (!run || run.mode !== 'chronicle' || !run.protagonist) {
+    return { ok: false, reason: 'Disponível apenas para o protagonista criado no Modo Crônica.' };
+  }
+  const curLevel = clamp(Math.floor(run.protagonistWeaponLevel || 0), 0, MAX_EQUIP_UPGRADE_LEVEL);
+  const cost = getEquipUpgradeCost(curLevel);
+  if (cost === null) {
+    return { ok: false, reason: 'A arma do protagonista já atingiu o nível máximo (+5).' };
+  }
+  if ((run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (precisa de ${cost} ฿).` };
+  }
+  run.berries -= cost;
+  run.protagonistWeaponLevel = curLevel + 1;
+  syncEquipBonusesToMembers(run);
+  const hero = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+  if (hero) {
+    syncMemberMaxHp(hero, run.crew, run.bench, true);
+  }
+  return {
+    ok: true,
+    level: run.protagonistWeaponLevel,
+    cost,
+    wardrobeStats: computeProtagonistWardrobeStats(run.protagonist.appearance, run.protagonistWeaponLevel)
+  };
+}
+
+export function allocateHeroStatPoint(run, statKey, amount = 1) {
+  if (!run || !STAT_POINT_GAINS[statKey]) {
+    return { ok: false, reason: 'Atributo inválido.' };
+  }
+  const hero = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+  if (!hero) {
+    return { ok: false, reason: 'Protagonista criado não encontrado.' };
+  }
+  const available = Math.max(0, Math.floor(hero.statPoints || 0));
+  const spend = Math.min(available, Math.max(1, Math.floor(amount || 1)));
+  if (spend <= 0) {
+    return { ok: false, reason: 'Sem pontos de atributo disponíveis.' };
+  }
+  hero.allocatedStats ??= { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
+  hero.allocatedStats[statKey] = Math.max(0, Math.floor(hero.allocatedStats[statKey] || 0)) + spend;
+  hero.statPoints = available - spend;
+  const stats = syncMemberMaxHp(hero, run.crew, run.bench, true);
+  return { ok: true, statKey, spent: spend, remaining: hero.statPoints, allocatedStats: { ...hero.allocatedStats }, stats };
+}
+
+export function resetHeroStatPoints(run) {
+  const hero = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+  if (!hero) {
+    return { ok: false, reason: 'Protagonista criado não encontrado.' };
+  }
+  const al = hero.allocatedStats || {};
+  const refunded = ['hp', 'atk', 'def', 'spd', 'wil'].reduce((s, k) => s + Math.max(0, Math.floor(al[k] || 0)), 0);
+  if (refunded <= 0) {
+    return { ok: false, reason: 'Nenhum ponto alocado para redefinir.' };
+  }
+  hero.allocatedStats = { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
+  hero.statPoints = Math.max(0, Math.floor(hero.statPoints || 0)) + refunded;
+  const stats = syncMemberMaxHp(hero, run.crew, run.bench, true);
+  return { ok: true, refunded, statPoints: hero.statPoints, stats };
 }
 
 export function getHakiCost(kind) {
@@ -1081,16 +1447,26 @@ export function createCrewMember(charId, level = 1) {
   if (!char) {
     throw new Error(`Personagem desconhecido: ${charId}`);
   }
+  const resolvedLevel = Math.max(1, Math.floor(level || 1));
   const member = {
     uid: nextUid(charId),
     charId,
-    level: Math.max(1, Math.floor(level || 1)),
+    level: resolvedLevel,
     xp: 0,
     hp: 1,
     maxHp: 1,
     bounty: 0,
     damageDealt: 0,
     moveTier: 0,
+    skillLevels: {
+      basic: 0,
+      tactical: 0,
+      fruitBasic: 0,
+      classSpecial: 0,
+      fruitSpecial: 0
+    },
+    weaponLevel: 0,
+    armorLevel: 0,
     haki: { armament: Boolean(char.hasHaki), observation: false },
     fruitId: char.nativeFruitId || null,
     weaponId: null,
@@ -1098,6 +1474,12 @@ export function createCrewMember(charId, level = 1) {
     equipId: null,
     pinNeutralDeck: false
   };
+  if (charId === 'custom_hero') {
+    member.statPoints = 0;
+    member.allocatedStats = { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
+    member.statPointsGrantedLevel = resolvedLevel;
+    member.wardrobeGearStats = null;
+  }
   const stats = computeCharacterStats(member);
   member.maxHp = stats.maxHp;
   member.hp = stats.maxHp;
@@ -1252,7 +1634,7 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
       ? `Navio Patrulha de ${heroTpl.shortName}`
       : `Navio de ${heroTpl.shortName}`;
 
-    return {
+    const chronicleRun = {
       version: SAVE_VERSION,
       runId: nextUid('run'),
       mode: 'chronicle',
@@ -1261,6 +1643,8 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
       marineRenown: 0,
       marineRankId: 'recruta',
       capturedPirates: [],
+      equipLevels: {},
+      protagonistWeaponLevel: 0,
       wardrobe: {
         ownedIds: getStarterOwnedCosmeticIds(cls.id)
       },
@@ -1302,6 +1686,10 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
       },
       status: 'playing'
     };
+    syncEquipBonusesToMembers(chronicleRun);
+    const startStats = syncMemberMaxHp(starter, chronicleRun.crew, chronicleRun.bench, false);
+    starter.hp = startStats.maxHp;
+    return chronicleRun;
   }
 
   let validStarter = starterId;
@@ -1329,6 +1717,8 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
     currentNodeId: map.currentNodeId,
     crew: [starter],
     bench: [],
+    equipLevels: {},
+    protagonistWeaponLevel: 0,
     ship: {
       tier: 0,
       name: defaultShipName,
@@ -1506,6 +1896,7 @@ export function equipItemToMember(run, memberUid, equipId, slotKind = null) {
       m.armorId = null;
     }
     m.equipId = m.weaponId || m.armorId || null;
+    syncEquipBonusesToMembers(run);
     syncMemberMaxHp(m, run.crew, run.bench, true);
     return { ok: true, member: m, previousEquipId: removed[0] || null };
   }
@@ -1533,6 +1924,7 @@ export function equipItemToMember(run, memberUid, equipId, slotKind = null) {
   }
   m.equipId = m.weaponId || m.armorId || null;
 
+  syncEquipBonusesToMembers(run);
   const stats = syncMemberMaxHp(m, run.crew, run.bench, true);
   return {
     ok: true,
@@ -1724,6 +2116,14 @@ export function recruitCharacter(run, charId, level = 1) {
   if (alreadyInCrew) {
     return { ok: false, reason: 'Este pirata ja faz parte do seu bando.' };
   }
+  const isMarineChronicle = run?.mode === 'chronicle' && run?.faction === 'marine';
+  const recruitingPirate = isMarineChronicle && isPirateCrewId(charId);
+  if (recruitingPirate && countMarineShichibukai(run) >= MAX_MARINE_SHICHIBUKAI) {
+    return {
+      ok: false,
+      reason: `Limite de ${MAX_MARINE_SHICHIBUKAI} Shichibukais atingido! Substitua um Shichibukai atual ou recrute um aliado da Marinha.`
+    };
+  }
   const capacity = getShipCapacity(run);
   if (getTotalCrewCount(run) >= capacity) {
     return {
@@ -1735,13 +2135,26 @@ export function recruitCharacter(run, charId, level = 1) {
   }
 
   const member = createCrewMember(charId, level);
-  if (run.crew.length < MAX_ACTIVE_CREW) {
-    run.crew.push(member);
-    return { ok: true, member, slot: 'crew' };
+  if (isMarineChronicle) {
+    member.marineRankBonusPct = getMarineRankForRenown(run.marineRenown || 0).statBonusPct || 0;
+    if (recruitingPirate) {
+      member.isShichibukai = true;
+      member.bounty = 0;
+    }
+    run.bounty = 0;
   }
-  run.bench.push(member);
-  autoAssignShipStations(run);
-  return { ok: true, member, slot: 'bench' };
+  const slot = run.crew.length < MAX_ACTIVE_CREW ? 'crew' : 'bench';
+  if (slot === 'crew') {
+    run.crew.push(member);
+  } else {
+    run.bench.push(member);
+    autoAssignShipStations(run);
+  }
+  if (isMarineChronicle) {
+    const stats = syncMemberMaxHp(member, run.crew, run.bench, false);
+    member.hp = stats.maxHp;
+  }
+  return { ok: true, member, slot };
 }
 
 export function replaceCrewMember(run, replaceUid, newCharId, level = 1) {
@@ -1757,6 +2170,15 @@ export function replaceCrewMember(run, replaceUid, newCharId, level = 1) {
     return { ok: false, reason: 'Tripulante a substituir não encontrado.' };
   }
   const old = found.member;
+  const isMarineChronicle = run?.mode === 'chronicle' && run?.faction === 'marine';
+  const recruitingPirate = isMarineChronicle && isPirateCrewId(newCharId);
+  const replacingShichibukai = Boolean(old.isShichibukai || isPirateCrewId(old.charId));
+  if (recruitingPirate && !replacingShichibukai && countMarineShichibukai(run) >= MAX_MARINE_SHICHIBUKAI) {
+    return {
+      ok: false,
+      reason: `Limite de ${MAX_MARINE_SHICHIBUKAI} Shichibukais atingido! Substitua um Shichibukai existente.`
+    };
+  }
   migrateMember(old);
   if (!run.bag) run.bag = { fruits: [], equips: [], consumables: {} };
   if (!Array.isArray(run.bag.equips)) run.bag.equips = [];
@@ -1764,8 +2186,20 @@ export function replaceCrewMember(run, replaceUid, newCharId, level = 1) {
   if (old.armorId) run.bag.equips.push(old.armorId);
 
   const member = createCrewMember(newCharId, level);
+  if (isMarineChronicle) {
+    member.marineRankBonusPct = getMarineRankForRenown(run.marineRenown || 0).statBonusPct || 0;
+    if (recruitingPirate) {
+      member.isShichibukai = true;
+      member.bounty = 0;
+    }
+    run.bounty = 0;
+  }
   found.list[found.index] = member;
   autoAssignShipStations(run);
+  if (isMarineChronicle) {
+    const stats = syncMemberMaxHp(member, run.crew, run.bench, false);
+    member.hp = stats.maxHp;
+  }
   return { ok: true, member, replaced: old, slot: found.zone };
 }
 
@@ -1815,7 +2249,26 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
       }
       return (char.minIsland || 1) <= effIdx + 1 || (effIdx >= 6 && char.mayhemOnly);
     });
-    return pickWeightedChars(eligibleChronicle, Math.max(0, count), rng, effIdx);
+    const picks = pickWeightedChars(eligibleChronicle, Math.max(0, count), rng, effIdx);
+    if (faction === 'marine' && count > 0 && countMarineShichibukai(run) < MAX_MARINE_SHICHIBUKAI) {
+      const piratePool = Object.values(CREW_POOL).filter((char) => {
+        if (char.isCustomHero) return false;
+        if (ownedIds.has(char.id)) return false;
+        if (!isPirateCrewId(char.id)) return false;
+        if (char.oncePerIsland && seenOnceIds.has(char.id)) return false;
+        return (char.minIsland || 1) <= effIdx + 2 || char.mayhemOnly;
+      });
+      const [pirate] = pickWeightedChars(piratePool, 1, rng, effIdx);
+      if (pirate) {
+        const tagged = { ...pirate, asShichibukai: true };
+        if (picks.length >= count) {
+          picks[picks.length - 1] = tagged;
+        } else {
+          picks.push(tagged);
+        }
+      }
+    }
+    return picks;
   }
 
   if (isMayhem) {
@@ -1856,7 +2309,7 @@ export function getRecruitCandidates(run, count = 3, rng = Math.random) {
   return res;
 }
 
-export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
+export function useConsumableOutOfBattle(run, itemId, targetUid = null, opts = {}) {
   const item = CONSUMABLES[itemId];
   if (!item || !item.usableOutOfBattle) {
     return { ok: false, reason: 'Item nao pode ser usado fora de batalha.' };
@@ -1879,7 +2332,7 @@ export function useConsumableOutOfBattle(run, itemId, targetUid = null) {
     if (!found) {
       return { ok: false, reason: 'Tripulante inválido.' };
     }
-    const upRes = upgradeMemberMove(run, found.member.uid, { free: true });
+    const upRes = upgradeMemberMove(run, found.member.uid, { skillSlot: opts?.skillSlot || 'classSpecial', free: true });
     if (!upRes.ok) return upRes;
     upgradedMove = upRes.nextMove;
   } else if (effect.learnHaki) {
@@ -2005,7 +2458,17 @@ export function grantXpToCrew(run, totalXp) {
     }
 
     let unlockedMoveName = null;
+    let gainedStatPoints = 0;
     if (member.level > oldLevel) {
+      if (member.charId === 'custom_hero') {
+        const prevGranted = Math.max(oldLevel, member.statPointsGrantedLevel || oldLevel);
+        const levelsEarned = Math.max(0, member.level - prevGranted);
+        if (levelsEarned > 0) {
+          gainedStatPoints = levelsEarned * STAT_POINTS_PER_LEVEL;
+          member.statPoints = Math.max(0, Math.floor(member.statPoints || 0)) + gainedStatPoints;
+          member.statPointsGrantedLevel = member.level;
+        }
+      }
       const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
       member.maxHp = stats.maxHp;
       const hpDiff = Math.max(0, member.maxHp - oldMaxHp);
@@ -2014,15 +2477,19 @@ export function grantXpToCrew(run, totalXp) {
       }
       const tree = tpl?.moveTree;
       if (Array.isArray(tree) && tree.length > 0) {
-        let targetTier = member.moveTier || 0;
+        const sl = ensureMemberSkillLevels(member);
+        let targetTier = Math.max(member.moveTier || 0, sl.classSpecial || 0);
         for (const ms of MOVE_LEVEL_MILESTONES) {
           if (member.level >= ms.level && ms.tier < tree.length) {
             targetTier = Math.max(targetTier, ms.tier);
           }
         }
-        if (targetTier > (member.moveTier || 0)) {
+        if (targetTier > (sl.classSpecial || 0)) {
+          sl.classSpecial = targetTier;
           member.moveTier = targetTier;
           unlockedMoveName = tree[targetTier]?.name || null;
+        } else {
+          member.moveTier = sl.classSpecial;
         }
       }
     }
@@ -2039,7 +2506,8 @@ export function grantXpToCrew(run, totalXp) {
       newXpNext: xpToNext(member.level),
       xpGained: xpAmount,
       isBench,
-      unlockedMoveName
+      unlockedMoveName,
+      gainedStatPoints
     });
   };
 
@@ -2055,8 +2523,8 @@ export function grantXpToCrew(run, totalXp) {
 }
 
 function evaluateIslandBountiesInternal(run, islandIndex, { scale = 1, requireIncrease = true } = {}) {
-  if (!run) {
-    return { islandIndex: 0, totalBefore: 0, totalAfter: 0, delta: 0, awards: [] };
+  if (!run || run.faction === 'marine') {
+    return { islandIndex: islandIndex || 0, totalBefore: 0, totalAfter: 0, delta: 0, awards: [] };
   }
   const idx = typeof islandIndex === 'number' ? islandIndex : (run.islandIndex || 0);
   if (!Array.isArray(run.bountyHistory)) {
@@ -2119,8 +2587,8 @@ function evaluateIslandBountiesInternal(run, islandIndex, { scale = 1, requireIn
  * Evita duplicar avaliacoes para a mesma `islandIndex`.
  */
 export function awardIslandBounties(run, islandIndex = run?.islandIndex) {
-  if (!run) {
-    return { islandIndex: 0, totalBefore: 0, totalAfter: 0, delta: 0, awards: [] };
+  if (!run || run.faction === 'marine') {
+    return { islandIndex: islandIndex || 0, totalBefore: 0, totalAfter: 0, delta: 0, awards: [] };
   }
   const idx = typeof islandIndex === 'number' ? islandIndex : (run.islandIndex || 0);
   if (!Array.isArray(run.bountyHistory)) {
@@ -2196,7 +2664,10 @@ function migrateMember(member) {
   member.bounty ??= 0;
   member.damageDealt ??= 0;
   member.moveTier ??= 0;
+  member.weaponLevel = clamp(Math.floor(Number(member.weaponLevel || 0)), 0, MAX_EQUIP_UPGRADE_LEVEL);
+  member.armorLevel = clamp(Math.floor(Number(member.armorLevel || 0)), 0, MAX_EQUIP_UPGRADE_LEVEL);
   member.pinNeutralDeck = Boolean(member.pinNeutralDeck);
+  ensureMemberSkillLevels(member);
   if (!member.haki || typeof member.haki !== 'object') {
     member.haki = { armament: false, observation: false };
   } else {
@@ -2218,6 +2689,26 @@ function migrateMember(member) {
     }
   }
   member.equipId = member.weaponId || member.armorId || null;
+  if (member.charId === 'custom_hero') {
+    const al = (member.allocatedStats && typeof member.allocatedStats === 'object') ? member.allocatedStats : {};
+    member.allocatedStats = {
+      hp: Math.max(0, Math.floor(al.hp || 0)),
+      atk: Math.max(0, Math.floor(al.atk || 0)),
+      def: Math.max(0, Math.floor(al.def || 0)),
+      spd: Math.max(0, Math.floor(al.spd || 0)),
+      wil: Math.max(0, Math.floor(al.wil || 0))
+    };
+    const spent = Object.values(member.allocatedStats).reduce((a, b) => a + b, 0);
+    const curLevel = Math.max(1, Math.floor(member.level || 1));
+    const grantedLevel = Math.max(1, Math.floor(member.statPointsGrantedLevel || (spent > 0 ? curLevel : 1)));
+    member.statPoints = Math.max(0, Math.floor(member.statPoints || 0));
+    if (curLevel > grantedLevel) {
+      member.statPoints += (curLevel - grantedLevel) * STAT_POINTS_PER_LEVEL;
+      member.statPointsGrantedLevel = curLevel;
+    } else {
+      member.statPointsGrantedLevel = grantedLevel;
+    }
+  }
 }
 
 export function travelToWorldIsland(run, islandId, rng = Math.random) {
@@ -2240,10 +2731,15 @@ export function travelToWorldIsland(run, islandId, rng = Math.random) {
   if (!run.world.visitedIslandIds.includes(islandId)) {
     run.world.visitedIslandIds.push(islandId);
   }
+  if (!run.world.islandVisitCounts || typeof run.world.islandVisitCounts !== 'object') {
+    run.world.islandVisitCounts = {};
+  }
+  run.world.islandVisitCounts[islandId] = (run.world.islandVisitCounts[islandId] || 0) + 1;
+  const revisitCount = getIslandRevisitCount(run.world, islandId);
 
   const effectiveIslandIndex = getChronicleEffectiveIslandIndex(run, islandId);
   const faction = run.faction === 'marine' ? 'marine' : 'pirate';
-  run.map = generateIslandMap(islandIndex, rng, { faction, effectiveIslandIndex });
+  run.map = generateIslandMap(islandIndex, rng, { faction, effectiveIslandIndex, revisitCount });
   run.currentNodeId = run.map.currentNodeId;
 
   const synergies = computeCrewSynergies(run.crew, run.bench);
@@ -2267,6 +2763,7 @@ export function travelToWorldIsland(run, islandId, rng = Math.random) {
     islandId,
     islandIndex,
     effectiveIslandIndex,
+    revisitCount,
     map: run.map
   };
 }
@@ -2297,11 +2794,12 @@ export function markWorldIslandConquered(run, islandId) {
     unlockedSeas.push('new_world');
   }
 
-  const victory = islandId === 'egghead';
-  if (victory) {
-    run.status = 'victory';
+  const readyForImu = islandId === 'egghead';
+  if (readyForImu) {
+    run.eggheadCleared = true;
+    return { ok: true, firstTime, unlockedSeas, victory: false, readyForImu: true };
   }
-  return { ok: true, firstTime, unlockedSeas, victory };
+  return { ok: true, firstTime, unlockedSeas, victory: false, readyForImu: false };
 }
 
 const SLOT_TO_APPEARANCE_KEY = {
@@ -2321,6 +2819,11 @@ export function updateProtagonistAppearance(run, appearancePatch = {}, composedI
     ...(appearancePatch || {})
   };
   syncCustomHeroTemplate(run.protagonist, composedImages);
+  syncEquipBonusesToMembers(run);
+  const hero = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+  if (hero) {
+    syncMemberMaxHp(hero, run.crew, run.bench, true);
+  }
   return { ok: true, appearance: run.protagonist.appearance };
 }
 
@@ -2354,6 +2857,10 @@ export function buyWardrobeItem(run, itemId, composedImages = null) {
   const appKey = SLOT_TO_APPEARANCE_KEY[item.slot];
   if (appKey) {
     updateProtagonistAppearance(run, { [appKey]: itemId }, composedImages);
+  } else {
+    syncEquipBonusesToMembers(run);
+    const hero = [...(run.crew || []), ...(run.bench || [])].find((m) => m.charId === 'custom_hero');
+    if (hero) syncMemberMaxHp(hero, run.crew, run.bench, true);
   }
   return { ok: true, item, alreadyOwned };
 }
@@ -2362,6 +2869,9 @@ function hydrateParsedRun(parsed, forceMode = null) {
   if (!parsed || parsed.version !== SAVE_VERSION) return null;
 
   parsed.runId ??= nextUid('run');
+  parsed.equipLevels = (parsed.equipLevels && typeof parsed.equipLevels === 'object') ? parsed.equipLevels : {};
+  parsed.protagonistWeaponLevel = clamp(Math.floor(Number(parsed.protagonistWeaponLevel || 0)), 0, MAX_EQUIP_UPGRADE_LEVEL);
+
   if (forceMode === 'chronicle' || parsed.mode === 'chronicle') {
     parsed.mode = 'chronicle';
     parsed.faction = parsed.faction === 'marine' ? 'marine' : 'pirate';
@@ -2369,6 +2879,9 @@ function hydrateParsedRun(parsed, forceMode = null) {
     parsed.marineRankId = getMarineRankForRenown(parsed.marineRenown).id;
     parsed.capturedPirates = Array.isArray(parsed.capturedPirates) ? parsed.capturedPirates : [];
     parsed.world ??= createInitialWorldState();
+    if (!parsed.world.islandVisitCounts || typeof parsed.world.islandVisitCounts !== 'object') {
+      parsed.world.islandVisitCounts = { [parsed.world.currentIslandId || 'shells_town']: 1 };
+    }
     parsed.protagonist ??= {
       name: parsed.faction === 'marine' ? 'Recruta' : 'Viajante',
       epithet: parsed.faction === 'marine' ? 'Justiça nas Águas' : 'Sem Bandeira',
@@ -2412,6 +2925,13 @@ function hydrateParsedRun(parsed, forceMode = null) {
 
   for (const member of [...(parsed.crew || []), ...(parsed.bench || [])]) {
     migrateMember(member);
+  }
+  syncEquipBonusesToMembers(parsed);
+  if (parsed.mode === 'chronicle') {
+    const hero = [...(parsed.crew || []), ...(parsed.bench || [])].find((m) => m.charId === 'custom_hero');
+    if (hero) {
+      syncMemberMaxHp(hero, parsed.crew, parsed.bench, true);
+    }
   }
 
   autoAssignShipStations(parsed);
@@ -2550,7 +3070,7 @@ export function recordRunToBountyRank(run) {
   const totalDamage = run.stats?.totalDamage || 0;
   const hasProgress = battlesWon > 0 || totalDamage > 0 || run.status === 'victory';
 
-  if (!alreadyEvaluatedCurrent && hasProgress) {
+  if (run.faction !== 'marine' && !alreadyEvaluatedCurrent && hasProgress) {
     if (run.status === 'victory' || bossesDefeated > idx) {
       awardIslandBounties(run, idx);
     } else {
@@ -2586,7 +3106,7 @@ export function recordRunToBountyRank(run) {
     crewSize: (run.crew?.length || 0) + (run.bench?.length || 0),
     islandReached: run.mode === 'chronicle' ? Math.max(1, (run.world?.completedIslandIds?.length || 0) + 1) : (idx + 1),
     victory: run.status === 'victory',
-    bounty: Math.round(run.bounty || 0),
+    bounty: run.faction === 'marine' ? 0 : Math.round(run.bounty || 0),
     battlesWon,
     dateIso: new Date().toISOString()
   };
@@ -2610,5 +3130,67 @@ export function recordRunToBountyRank(run) {
     }
   }
 
+  return top12;
+}
+
+export function loadImuRank() {
+  if (typeof localStorage === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(IMU_RANK_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((entry) => entry && entry.mode === 'chronicle' && typeof entry.imuDamage === 'number' && entry.imuDamage > 0)
+      .sort((a, b) => b.imuDamage - a.imuDamage || (b.turnsSurvived || 0) - (a.turnsSurvived || 0))
+      .slice(0, 12);
+  } catch {
+    return [];
+  }
+}
+
+export function recordRunToImuRank(run) {
+  const existingRank = loadImuRank();
+  if (!run || run.mode !== 'chronicle') return existingRank;
+  const rec = run.imuRecord;
+  const damage = Math.max(0, Math.round(rec?.damageDealt || 0));
+  if (damage <= 0) return existingRank;
+
+  const captain =
+    (run.crew || []).find((m) => m.charId === 'custom_hero') ||
+    (run.crew || []).find((m) => m.charId === run.starterId) ||
+    (run.crew || [])[0] ||
+    null;
+  const captainId = captain?.charId || run.starterId || 'custom_hero';
+  const captainName = run.protagonist?.name || CREW_POOL[captainId]?.shortName || 'Capitão';
+  const faction = run.faction === 'marine' ? 'marine' : 'pirate';
+
+  const entry = {
+    runId: run.runId || nextUid('run'),
+    mode: 'chronicle',
+    faction,
+    captainId,
+    captainName,
+    crewSize: (run.crew?.length || 0) + (run.bench?.length || 0),
+    imuDamage: damage,
+    turnsSurvived: Math.max(1, Math.round(rec?.turnsSurvived || 1)),
+    imuHpPctLeft: typeof rec?.imuHpPctLeft === 'number' ? rec.imuHpPctLeft : 100,
+    victory: Boolean(rec?.defeatedImu),
+    dateIso: new Date().toISOString()
+  };
+
+  const merged = existingRank.filter((item) => item.runId !== entry.runId);
+  merged.push(entry);
+  merged.sort((a, b) => b.imuDamage - a.imuDamage || (b.turnsSurvived || 0) - (a.turnsSurvived || 0));
+  const top12 = merged.slice(0, 12);
+  run.imuRankRecorded = true;
+
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(IMU_RANK_KEY, JSON.stringify(top12));
+    } catch {
+      // Ignora erro de quota ou modo privado
+    }
+  }
   return top12;
 }

@@ -54,6 +54,7 @@ const DMG_KIND_LABELS = {
   explosive: 'Explosivo',
   fire: 'Fogo',
   electric: 'Elétrico',
+  ice: 'Gelo',
   dark: 'Escuridão',
   heal: 'Cura'
 };
@@ -250,6 +251,21 @@ export function attackSpriteSvg(dmgKind, actorType = 'STR', actorRole = '', size
     </svg>`;
   }
 
+  if (dmgKind === 'ice') {
+    // Cristal de gelo pixel art
+    return `<svg ${base}>
+      <rect x="7" y="1" width="2" height="14" fill="#bae6fd"/>
+      <rect x="2" y="7" width="12" height="2" fill="#38bdf8"/>
+      <rect x="5" y="4" width="6" height="8" fill="#7dd3fc"/>
+      <rect x="6" y="5" width="4" height="6" fill="#e0f2fe"/>
+      <rect x="7" y="6" width="2" height="4" fill="#ffffff"/>
+      <rect x="4" y="3" width="2" height="2" fill="#0ea5e9"/>
+      <rect x="10" y="3" width="2" height="2" fill="#0ea5e9"/>
+      <rect x="4" y="11" width="2" height="2" fill="#0ea5e9"/>
+      <rect x="10" y="11" width="2" height="2" fill="#0ea5e9"/>
+    </svg>`;
+  }
+
   if (dmgKind === 'dark') {
     // Orbe sombrio Yami pixel art
     return `<svg ${base}>
@@ -400,11 +416,17 @@ export function ensureShopStock(node, island, run = null) {
     bought: false
   }));
 
+  const isChronicle = run?.mode === 'chronicle';
   const eligibleFruits = FRUIT_LIST.filter((f) => {
-    if (!f.shopEligible) return false;
     if (ownedFruits.has(f.id)) return false;
-    if (tier === 1) return f.rarity !== 'Lendária';
-    return true;
+    if (f.shopEligible) {
+      if (tier === 1) return f.rarity !== 'Lendária';
+      return true;
+    }
+    if (isChronicle && typeof f.chronicleShopTier === 'number') {
+      return tier >= f.chronicleShopTier;
+    }
+    return false;
   });
   const fruitCount = tier >= 2 ? 2 : 1;
   const chosenFruits = shuffleCopy(eligibleFruits).slice(0, fruitCount).map((f) => ({

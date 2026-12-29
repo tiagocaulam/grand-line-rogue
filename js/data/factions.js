@@ -196,6 +196,18 @@ export function isEnemyMarineOrWG(enemyId) {
   return MARINE_ENEMY_IDS.has(String(enemyId || ''));
 }
 
+export const MAX_MARINE_SHICHIBUKAI = 2;
+
+export function isPirateCrewId(charId) {
+  if (!charId || charId === 'custom_hero') return false;
+  return !MARINE_CREW_IDS.has(charId) && !NEUTRAL_CREW_IDS.has(charId);
+}
+
+export function countMarineShichibukai(run) {
+  if (!run || run.faction !== 'marine') return 0;
+  return [...(run.crew || []), ...(run.bench || [])].filter((m) => Boolean(m?.isShichibukai || isPirateCrewId(m?.charId))).length;
+}
+
 export function isCrewAllowedForFaction(charId, faction = 'pirate') {
   if (charId === 'custom_hero') return false;
   if (faction === 'marine') {

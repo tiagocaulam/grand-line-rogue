@@ -1386,7 +1386,8 @@ export const PNG_SPRITE_MAP = {
   wano_medic: 'mob_pirate_medic',
   egg_cyborg: 'mob_egg_cyborg',
   cp0_agent: 'mob_cp0_agent',
-  egg_medic: 'mob_pirate_medic'
+  egg_medic: 'mob_pirate_medic',
+  imu_boss: 'imu_boss'
 };
 
 export function getCharacterSpriteImages(entry) {

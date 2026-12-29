@@ -91,7 +91,7 @@ function decodePngRgba(filePath) {
   return { width, height, data: out };
 }
 
-const CELL = 80;
+const CELL = 128;
 let errors = 0;
 const decoded = {};
 for (const [name, [cols, rows, minNonEmpty]] of Object.entries(EXPECTED_SHEETS)) {
@@ -154,7 +154,7 @@ if (!fs.existsSync(anchorsPath)) {
       errors += 1;
     }
   }
-  console.log('OK: anchors.json valid (cellSize=80)');
+  console.log('OK: anchors.json valid (cellSize=128)');
 }
 
 // Verify 100% of sheet_eyes.png pixels fall strictly inside the opaque head silhouette of ALL 3 bodies
@@ -189,15 +189,14 @@ if (decoded['sheet_bodies.png'] && decoded['sheet_eyes.png'] && anchors) {
   }
 }
 
-// Verify sheet_hairs.png: 1 connected component, 100% top-2 crown coverage (col!=5), 0 eye/brow overlap
+// Verify sheet_hairs.png: 1 connected component, 100% top-3 crown coverage (col!=5), 0 eye/brow overlap
 if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {
   const bodies = decoded['sheet_bodies.png'];
   const hairs = decoded['sheet_hairs.png'];
   const keys = ['slim', 'medium', 'heavy'];
-  const headTops = { slim: 21, medium: 19, heavy: 17 };
   const eyeAndBrowClear = new Set();
-  for (const x of [39, 40, 43, 44]) {
-    for (const y of [23, 24, 25]) {
+  for (const x of [61, 62, 63, 64, 65, 68, 69, 70, 71]) {
+    for (const y of [35, 36, 37, 38, 39]) {
       eyeAndBrowClear.add(`${x},${y}`);
     }
   }
@@ -248,19 +247,19 @@ if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {
       hairErrors += 1;
       errors += 1;
     }
-    // 2. Full-scalp crown coverage across top 2 head rows on all 3 bodies
+    // 2. Full-scalp crown coverage across top 3 head rows on all 3 bodies
     if (col !== 5) {
       for (let bi = 0; bi < 3; bi += 1) {
         const bk = keys[bi];
         const [hdx, hdy] = anchors.headOffsetByBody[bk];
-        const topY = headTops[bk];
-        for (const by of [topY, topY + 1]) {
-          for (let bx = 34; bx <= 46; bx += 1) {
+        const topY = anchors.bodies[bk].topY;
+        for (let by = topY; by <= topY + 2; by += 1) {
+          for (let bx = 54; bx <= 75; bx += 1) {
             const ba = bodies.data[(by * bodies.width + (bi * CELL + bx)) * 4 + 3];
             if (ba >= 128) {
               const mx = bx - hdx;
               const my = by - hdy;
-              if (!front.has(`${mx},${my}`)) {
+              if (!eyeAndBrowClear.has(`${mx},${my}`) && !front.has(`${mx},${my}`)) {
                 console.error(`FAIL: hair_${col} bald crown pixel on ${bk} at (${bx},${by}) [m=(${mx},${my})]`);
                 hairErrors += 1;
                 errors += 1;
@@ -280,7 +279,7 @@ if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {
     }
   }
   if (hairErrors === 0) {
-    console.log('OK: all 14 hairs are 1-connected, cover top-2 crown rows on all 3 bodies, and clear eyes/brows');
+    console.log('OK: all 14 hairs are 1-connected, cover top-3 crown rows on all 3 bodies, and clear eyes/brows');
   }
 }
 

@@ -9,7 +9,8 @@ import {
   getTypeMultiplier,
   getHeroAvailableActions,
   previewActionTargets
-} from '../sim/battle_engine.js?v=9';
+} from '../sim/battle_engine.js?v=10';
+import { playAttackVfx } from './battle_vfx.js?v=10';
 import {
   playClick,
   playHit,
@@ -21,6 +22,7 @@ import {
 import {
   esc,
   formatBerries,
+  formatNumber,
   getTypeMeta,
   getPortraitAttrs,
   itemIconHtml,
@@ -45,6 +47,7 @@ const DMG_COLORS = {
   fire: '#ff7b29',
   explosive: '#ff8c29',
   electric: '#ffe64d',
+  ice: '#7dd3fc',
   dark: '#b76cff',
   heal: '#4be384'
 };
@@ -77,6 +80,7 @@ function getHpColorClass(ratio) {
 }
 
 function getBattleTitle(battle) {
+  if (battle.isImuRaid) return '👑 RAID FINAL — TODO O BANDO VS. IMU!';
   const lead = battle.enemies.find((e) => e.isBoss) || battle.enemies[0];
   if (!lead) return 'Combate no Mar!';
   if (lead.isBoss) return `${lead.name} quer batalhar!`;
@@ -122,14 +126,45 @@ const CHAR_BATTLE_SCALE = {
   gecko_moria: 1.26,
   oars: 1.38,
   dorry_enemy: 1.36,
-  blackbeard: 1.20
+  blackbeard: 1.20,
+  imu_boss: 2.15
 };
 
 function clampScale(val) {
-  return Math.max(0.64, Math.min(1.42, val));
+  return Math.max(0.34, Math.min(2.35, val));
 }
 
-function getUnitBattleScale(unit) {
+function getImuRaidAllyScale(totalCount) {
+  if (totalCount <= 5) return 0.68;
+  if (totalCount <= 8) return 0.56;
+  if (totalCount <= 10) return 0.48;
+  return 0.42;
+}
+
+function computeImuRaidAllyPositions(allies = []) {
+  const coords = new Map();
+  const n = allies.length;
+  const cols = n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  const rows = Math.max(1, Math.ceil(n / cols));
+  allies.forEach((u, idx) => {
+    const col = idx % cols;
+    const row = Math.floor(idx / cols);
+    const xBase = cols === 1 ? 26 : 9 + (col / (cols - 1)) * 34;
+    const xStagger = (row % 2 === 1 ? 2.8 : -1.2);
+    const yBase = rows === 1 ? 74 : 52 + (row / (rows - 1)) * 38;
+    coords.set(u.uid, {
+      x: Math.max(6, Math.min(46, Math.round((xBase + xStagger) * 10) / 10)),
+      y: Math.max(48, Math.min(93, Math.round(yBase * 10) / 10))
+    });
+  });
+  return coords;
+}
+
+function getUnitBattleScale(unit, battle = null) {
+  if (unit?.isImu) return 2.15;
+  if (battle?.isImuRaid && unit?.side === 'ally') {
+    return clampScale(getImuRaidAllyScale((battle.allies || []).length));
+  }
   if (typeof unit?.battleScale === 'number' && unit.battleScale > 0) {
     return clampScale(unit.battleScale);
   }
@@ -158,7 +193,13 @@ function shouldFlipUnit(unit) {
   return !isAlly;
 }
 
-function computeSideSlotPositions(units, side) {
+function computeSideSlotPositions(units, side, isImuRaid = false) {
+  if (isImuRaid) {
+    if (side === 'ally') return computeImuRaidAllyPositions(units || []);
+    const map = new Map();
+    if (units && units[0]) map.set(units[0].uid, { x: 76, y: 80 });
+    return map;
+  }
   const coordsByUid = new Map();
   const frontUnits = (units || []).filter((u) => u.row !== 'back');
   const backUnits = (units || []).filter((u) => u.row === 'back');
@@ -230,6 +271,8 @@ export function renderBattleView(container, run, node, battle, actions) {
   let selectedTargetUid = null;
   let awaitingManualSpecialUid = null;
 
+  const isImuRaid = Boolean(battle.isImuRaid);
+  const imuUnitInit = isImuRaid ? (battle.enemies || [])[0] || null : null;
   const hasCustomHero = (battle.allies || []).some((u) => u.charId === 'custom_hero');
   let manualHeroControl = hasCustomHero && readManualHeroPref();
   let awaitingHeroUid = null;
@@ -253,16 +296,16 @@ export function renderBattleView(container, run, node, battle, actions) {
 
   function renderArenaUnitHtml(unit, idx, slot, sideOrder = 0) {
     const isAlly = unit.side === 'ally';
-    const scale = getUnitBattleScale(unit);
+    const scale = getUnitBattleScale(unit, battle);
     const spriteUrl = getUnitBattleSpriteUrl(unit);
     const flipClass = shouldFlipUnit(unit) ? 'is-flipped' : '';
     const idleDelay = ((idx * 0.31) % 1.8).toFixed(2);
-    const enterDelay = (sideOrder * 120).toFixed(0);
-    const zIndex = Math.round(slot.y) + (unit.isBoss ? 2 : 0);
+    const enterDelay = (sideOrder * (isImuRaid ? 60 : 120)).toFixed(0);
+    const zIndex = Math.round(slot.y) + (unit.isImu ? 20 : unit.isBoss ? 2 : 0);
 
     return `
       <div
-        class="arena-unit is-entering ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
+        class="arena-unit is-entering ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${unit.isImu ? 'is-imu' : ''} ${isImuRaid && isAlly ? 'is-imu-ally' : ''} ${unit.row === 'back' ? 'is-backrow' : 'is-frontrow'}"
         data-uid="${esc(unit.uid)}"
         data-side="${isAlly ? 'ally' : 'enemy'}"
         style="left:${slot.x}%;top:${slot.y}%;z-index:${zIndex};--unit-scale:${scale.toFixed(2)};--enter-delay:${enterDelay}ms;"
@@ -281,7 +324,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     `;
   }
 
-  function renderBottomHudCardHtml(unit) {
+  function renderBottomHudCardHtml(unit, compact = false) {
     const typeMeta = getTypeMeta(unit.type);
     const isAlly = unit.side === 'ally';
     const thumbUrl = unit.images?.thumb || getUnitBattleSpriteUrl(unit);
@@ -295,7 +338,7 @@ export function renderBattleView(container, run, node, battle, actions) {
 
     return `
       <div
-        class="battle-hud-card ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''}"
+        class="battle-hud-card ${isAlly ? 'is-ally' : 'is-enemy'} ${unit.isBoss ? 'is-boss' : ''} ${compact ? 'is-imu-compact' : ''}"
         data-hud-uid="${esc(unit.uid)}"
         data-side="${isAlly ? 'ally' : 'enemy'}"
       >
@@ -306,7 +349,7 @@ export function renderBattleView(container, run, node, battle, actions) {
             alt="${esc(unit.shortName)}"
           />
           <span class="battle-hud-role-pin" style="background:${typeMeta.bg};border-color:${typeMeta.color};" title="${esc(unit.role || unit.type)}">
-            ${roleIconHtml(unit.role, 12, { isBoss: unit.isBoss })}
+            ${roleIconHtml(unit.role, compact ? 10 : 12, { isBoss: unit.isBoss })}
           </span>
           <span class="battle-hud-ko">KO</span>
         </div>
@@ -314,7 +357,7 @@ export function renderBattleView(container, run, node, battle, actions) {
           <div class="battle-hud-top-row">
             <span class="battle-hud-name">${esc(unit.shortName)}</span>
             <span class="battle-hud-lvl">Nv.${unit.level || 1}</span>
-            ${hakiTag ? `<span class="battle-hud-haki">${hakiTag}</span>` : ''}
+            ${!compact && hakiTag ? `<span class="battle-hud-haki">${hakiTag}</span>` : ''}
           </div>
           <div class="battle-hud-hp-row">
             <div class="hp-bar-track battle-hud-hp-track">
@@ -336,8 +379,8 @@ export function renderBattleView(container, run, node, battle, actions) {
     .filter(([id, qty]) => qty > 0 && CONSUMABLES[id]?.autoBattle)
     .map(([id, qty]) => ({ id, qty, item: CONSUMABLES[id] }));
 
-  const allySlots = computeSideSlotPositions(battle.allies, 'ally');
-  const enemySlots = computeSideSlotPositions(battle.enemies, 'enemy');
+  const allySlots = computeSideSlotPositions(battle.allies, 'ally', isImuRaid);
+  const enemySlots = computeSideSlotPositions(battle.enemies, 'enemy', isImuRaid);
 
   const alliesHtml = battle.allies
     .map((u, idx) => renderArenaUnitHtml(u, idx, allySlots.get(u.uid) || { x: 18, y: 75 }, idx))
@@ -345,11 +388,14 @@ export function renderBattleView(container, run, node, battle, actions) {
   const enemiesHtml = battle.enemies
     .map((u, idx) => renderArenaUnitHtml(u, idx + battle.allies.length, enemySlots.get(u.uid) || { x: 82, y: 75 }, idx))
     .join('');
-  const alliesHudHtml = battle.allies.map((u) => renderBottomHudCardHtml(u)).join('');
-  const enemiesHudHtml = battle.enemies.map((u) => renderBottomHudCardHtml(u)).join('');
+  const alliesHudHtml = battle.allies.map((u) => renderBottomHudCardHtml(u, isImuRaid)).join('');
+  const enemiesHudHtml = isImuRaid ? '' : battle.enemies.map((u) => renderBottomHudCardHtml(u, false)).join('');
+  const imuBgStyle = isImuRaid
+    ? `background-image: linear-gradient(180deg, rgba(10,4,18,0.86) 0%, rgba(28,8,34,0.58) 55%, rgba(16,4,16,0.92) 100%), url('${esc(island.arenaBg || island.mapBg)}');`
+    : `background-image: url('${esc(island.arenaBg || island.mapBg)}');`;
 
   container.innerHTML = `
-    <div class="battle-screen" data-role="battle-screen">
+    <div class="battle-screen ${isImuRaid ? 'is-imu-raid' : ''}" data-role="battle-screen">
       <header class="battle-header">
         <h1 class="pixel-yellow-title battle-title">${esc(getBattleTitle(battle))}</h1>
         <div class="battle-controls-bar">
@@ -376,13 +422,31 @@ export function renderBattleView(container, run, node, battle, actions) {
         </div>
       ` : ''}
 
-      <div class="battle-stage-wrap" data-role="stage-wrap">
-        <div class="battle-arena-stage" style="background-image: url('${esc(island.arenaBg || island.mapBg)}');">
-          <div class="battle-arena-vignette" aria-hidden="true"></div>
-          <div class="battle-arena-labels" aria-hidden="true">
-            <span class="arena-side-tag is-ally">SEU BANDO</span>
-            <span class="arena-side-tag is-enemy">${esc(island.name.toUpperCase())}</span>
+      <div class="battle-stage-wrap ${isImuRaid ? 'is-imu-stage' : ''}" data-role="stage-wrap">
+        ${isImuRaid && imuUnitInit ? `
+          <div class="imu-raid-boss-hud" data-role="imu-hud">
+            <div class="imu-boss-hud-top">
+              <strong class="imu-boss-name">👑 IMU — SOBERANO DO MUNDO</strong>
+              <div class="imu-boss-metrics">
+                <span class="imu-metric-pill is-dmg" data-role="imu-dmg">Dano: 0</span>
+                <span class="imu-metric-pill" data-role="imu-turn">Turno ${battle.turnCount || 1}</span>
+                <span class="imu-metric-pill is-rage" data-role="imu-rage">Ira 0x</span>
+              </div>
+            </div>
+            <div class="imu-boss-hp-track">
+              <div class="imu-boss-hp-fill" data-role="imu-hp-fill" style="width:100%"></div>
+              <span class="imu-boss-hp-text" data-role="imu-hp-text">${esc(formatNumber(imuUnitInit.hp))} / ${esc(formatNumber(imuUnitInit.maxHp))}</span>
+            </div>
           </div>
+        ` : ''}
+        <div class="battle-arena-stage ${isImuRaid ? 'is-imu-arena' : ''}" style="${imuBgStyle}">
+          <div class="battle-arena-vignette" aria-hidden="true"></div>
+          ${!isImuRaid ? `
+            <div class="battle-arena-labels" aria-hidden="true">
+              <span class="arena-side-tag is-ally">SEU BANDO</span>
+              <span class="arena-side-tag is-enemy">${esc(island.name.toUpperCase())}</span>
+            </div>
+          ` : ''}
           <div class="battle-arena-actors" data-role="arena-actors">
             ${alliesHtml}
             ${enemiesHtml}
@@ -394,20 +458,22 @@ export function renderBattleView(container, run, node, battle, actions) {
 
       <div class="hero-command-dock pixel-panel is-hidden" data-role="hero-command-dock" aria-label="Comandos do herói"></div>
 
-      <div class="battle-hud-dock pixel-panel" data-role="hud-dock">
-        <div class="battle-hud-side is-allies">
-          <div class="battle-hud-side-label is-ally">SEU BANDO</div>
-          <div class="battle-hud-list">${alliesHudHtml}</div>
+      <div class="battle-hud-dock pixel-panel ${isImuRaid ? 'is-imu-raid' : ''}" data-role="hud-dock">
+        <div class="battle-hud-side is-allies ${isImuRaid ? 'is-full-width' : ''}">
+          <div class="battle-hud-side-label is-ally">${isImuRaid ? `TODO O BANDO (${battle.allies.length} COMBATENTES)` : 'SEU BANDO'}</div>
+          <div class="battle-hud-list ${isImuRaid ? 'is-imu-grid' : ''}">${alliesHudHtml}</div>
         </div>
-        <div class="battle-hud-divider" aria-hidden="true"><span>VS</span></div>
-        <div class="battle-hud-side is-enemies">
-          <div class="battle-hud-side-label is-enemy">INIMIGOS</div>
-          <div class="battle-hud-list">${enemiesHudHtml}</div>
-        </div>
+        ${!isImuRaid ? `
+          <div class="battle-hud-divider" aria-hidden="true"><span>VS</span></div>
+          <div class="battle-hud-side is-enemies">
+            <div class="battle-hud-side-label is-enemy">INIMIGOS</div>
+            <div class="battle-hud-list">${enemiesHudHtml}</div>
+          </div>
+        ` : ''}
       </div>
 
       <div class="battle-prompt-strip battle-prompt-bottom" data-role="prompt-strip">
-        <span class="battle-feed-line" data-role="feed-line">Preparando confronto em ${esc(island.name)}...</span>
+        <span class="battle-feed-line" data-role="feed-line">${isImuRaid ? 'O Trono Vazio se abre! Cause o máximo de dano a Imu!' : `Preparando confronto em ${esc(island.name)}...`}</span>
         <button type="button" class="btn btn-xs btn-secondary is-hidden" data-basic-attack="1">Ataque Básico</button>
       </div>
 
@@ -425,6 +491,11 @@ export function renderBattleView(container, run, node, battle, actions) {
   const basicAttackBtn = container.querySelector('[data-basic-attack="1"]');
   const resultSlot = container.querySelector('[data-role="result-slot"]');
   const toggleManualBtn = container.querySelector('[data-toggle-manual="1"]');
+  const imuHpFill = container.querySelector('[data-role="imu-hp-fill"]');
+  const imuHpText = container.querySelector('[data-role="imu-hp-text"]');
+  const imuDmgText = container.querySelector('[data-role="imu-dmg"]');
+  const imuTurnText = container.querySelector('[data-role="imu-turn"]');
+  const imuRageText = container.querySelector('[data-role="imu-rage"]');
 
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
     const uid = unitEl.dataset.uid;
@@ -437,6 +508,9 @@ export function renderBattleView(container, run, node, battle, actions) {
       overlayEl: unitEl.querySelector('[data-role="target-overlay"]'),
       bodyEl: unitEl.querySelector('.arena-unit-body'),
       spriteEl,
+      baseSpriteUrl: spriteEl?.getAttribute('src') || '',
+      transformSpriteUrl: null,
+      transformTimer: null,
       hpFill: hudEl?.querySelector('[data-role="hp-fill"]') || null,
       shieldFill: hudEl?.querySelector('[data-role="shield-fill"]') || null,
       willFill: hudEl?.querySelector('[data-role="will-fill"]') || null,
@@ -445,25 +519,50 @@ export function renderBattleView(container, run, node, battle, actions) {
     });
   });
 
-  // Auto-trim assincrono das artes full/transparent para ancorar pes no chao
+  // Auto-trim assincrono das artes full/transparent + preload das transformacoes Akuma no Mi
   for (const unit of [...battle.allies, ...battle.enemies]) {
     const rawUrl = getUnitBattleSpriteUrl(unit);
-    if (!rawUrl) continue;
-    getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
-      if (destroyed || !trimmedUrl || trimmedUrl === rawUrl) return;
+    if (rawUrl) {
+      getTrimmedSpriteUrl(rawUrl).then((trimmedUrl) => {
+        if (destroyed || !trimmedUrl || trimmedUrl === rawUrl) return;
+        const ref = cardRefs.get(unit.uid);
+        if (ref) {
+          ref.baseSpriteUrl = trimmedUrl;
+          if (ref.spriteEl && !ref.cardEl.classList.contains('is-transformed')) {
+            ref.spriteEl.src = trimmedUrl;
+            ref.spriteEl.classList.add('is-trimmed');
+          }
+        }
+      });
+    }
+    const fruit = unit.fruitId ? FRUITS[unit.fruitId] : null;
+    if (fruit?.transformSprite) {
+      const tRaw = `assets/sprites/${fruit.transformSprite}.png?v=10`;
       const ref = cardRefs.get(unit.uid);
-      if (ref?.spriteEl) {
-        ref.spriteEl.src = trimmedUrl;
-        ref.spriteEl.classList.add('is-trimmed');
-      }
-    });
+      if (ref) ref.transformSpriteUrl = tRaw;
+      getTrimmedSpriteUrl(tRaw).then((trimmed) => {
+        if (destroyed || !trimmed) return;
+        const r = cardRefs.get(unit.uid);
+        if (r) r.transformSpriteUrl = trimmed;
+      });
+    }
   }
 
   function syncBattleCards() {
     const nextUid = battle.status === 'ongoing' ? battle.turnQueue?.[0] : null;
     const allUnits = [...battle.allies, ...battle.enemies];
-    const currentAllySlots = computeSideSlotPositions(battle.allies, 'ally');
-    const currentEnemySlots = computeSideSlotPositions(battle.enemies, 'enemy');
+    const currentAllySlots = computeSideSlotPositions(battle.allies, 'ally', isImuRaid);
+    const currentEnemySlots = computeSideSlotPositions(battle.enemies, 'enemy', isImuRaid);
+
+    if (isImuRaid && battle.enemies?.[0]) {
+      const imu = battle.enemies[0];
+      const pct = Math.max(0, Math.min(100, (imu.hp / Math.max(1, imu.maxHp)) * 100));
+      if (imuHpFill) imuHpFill.style.width = `${pct.toFixed(4)}%`;
+      if (imuHpText) imuHpText.textContent = `${formatNumber(Math.max(0, Math.round(imu.hp)))} / ${formatNumber(imu.maxHp)}`;
+      if (imuDmgText) imuDmgText.textContent = `Dano: ${formatNumber(Math.round(battle.imuDamageDealt || battle.totalAllyDamage || 0))}`;
+      if (imuTurnText) imuTurnText.textContent = `Turno ${battle.turnCount || 1}`;
+      if (imuRageText) imuRageText.textContent = `Ira ${imu.imuRageStacks || 0}x`;
+    }
 
     for (const u of allUnits) {
       const ref = cardRefs.get(u.uid);
@@ -479,7 +578,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       if (slot) {
         ref.cardEl.style.left = `${slot.x}%`;
         ref.cardEl.style.top = `${slot.y}%`;
-        const zVal = String(Math.round(slot.y) + (u.isBoss ? 2 : 0));
+        const zVal = String(Math.round(slot.y) + (u.isImu ? 20 : u.isBoss ? 2 : 0));
         if (!ref.cardEl.classList.contains('is-dashing')) {
           ref.cardEl.style.zIndex = zVal;
         }
@@ -761,12 +860,10 @@ export function renderBattleView(container, run, node, battle, actions) {
   }
 
   function triggerHitEffects(actorUid, hit, dmgKind, actorType, actorRole = '', options = {}) {
-    const { isSpecialMove = false, isMultiHit = false } = options;
+    const { isSpecialMove = false } = options;
     const targetRef = cardRefs.get(hit.targetUid);
 
-    if (dmgKind === 'electric' && !hit.healAmount && !(hit.damage === 0 && hit.tags && hit.tags.length > 0 && !hit.dodged && !hit.logiaImmune)) {
-      spawnSkyLightning(hit.targetUid);
-    } else if (actorUid && hit.targetUid && actorUid !== hit.targetUid) {
+    if (actorUid && hit.targetUid && actorUid !== hit.targetUid && dmgKind !== 'electric' && dmgKind !== 'slash' && dmgKind !== 'impact' && dmgKind !== 'ice' && dmgKind !== 'dark' && dmgKind !== 'fire' && dmgKind !== 'explosive' && dmgKind !== 'pierce') {
       spawnProjectile(actorUid, hit.targetUid, dmgKind, actorType, actorRole);
     }
 
@@ -808,15 +905,10 @@ export function renderBattleView(container, run, node, battle, actions) {
         return;
       }
 
-      if (dmgKind === 'slash' && isMultiHit) {
-        spawnSlashArc(hit.targetUid);
-      } else if (dmgKind === 'impact' && isMultiHit) {
-        spawnPunchBurst(hit.targetUid);
-      }
       spawnImpactBurst(hit.targetUid, dmgKind);
 
       if ((hit.crit || isSpecialMove) && hit.damage > 0) {
-        triggerScreenShake(180);
+        triggerScreenShake(isSpecialMove ? 260 : 180);
       }
 
       const dmgText = hit.crit ? `-${hit.damage} CRIT!` : `-${hit.damage}`;
@@ -1001,7 +1093,8 @@ export function renderBattleView(container, run, node, battle, actions) {
     const actionsHtml = heroActions.map((act, idx) => {
       const isSelected = act.id === selectedActionId;
       const scopeClass = getActionScopeClass(act);
-      const isReadySpecial = act.type === 'special' && act.usable;
+      const isFruitSpecial = act.type === 'fruit_special';
+      const isReadySpecial = (act.type === 'special' || isFruitSpecial) && act.usable;
       const footerText = !act.usable
         ? act.disabledReason
         : act.willCost > 0
@@ -1013,7 +1106,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       return `
         <button
           type="button"
-          class="hero-action-btn ${isSelected ? 'is-selected' : ''} ${isReadySpecial ? 'is-special-ready' : ''} ${act.usable ? '' : 'is-disabled'}"
+          class="hero-action-btn ${isSelected ? 'is-selected' : ''} ${isFruitSpecial ? 'is-fruit-special' : ''} ${isReadySpecial ? 'is-special-ready' : ''} ${act.usable ? '' : 'is-disabled'}"
           data-action-id="${esc(act.id)}"
           aria-pressed="${isSelected ? 'true' : 'false'}"
           ${act.usable ? '' : 'aria-disabled="true"'}
@@ -1100,7 +1193,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     hoveredActionId = null;
     hoveredTargetUid = null;
 
-    const prevUsable = heroActions.find((a) => a.id === selectedActionId && a.usable && a.type !== 'special');
+    const prevUsable = heroActions.find((a) => a.id === selectedActionId && a.usable && a.type !== 'special' && a.type !== 'fruit_special');
     if (prevUsable) {
       selectedActionId = prevUsable.id;
     } else if (heroActions.some((a) => a.id === 'basic' && a.usable)) {
@@ -1145,7 +1238,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     if (destroyed || !awaitingHeroUid) return;
     const tag = (e.target?.tagName || '').toUpperCase();
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (e.key >= '1' && e.key <= '5') {
+    if (e.key >= '1' && e.key <= '6') {
       const idx = Number(e.key) - 1;
       const act = heroActions[idx];
       if (!act) return;
@@ -1179,7 +1272,34 @@ export function renderBattleView(container, run, node, battle, actions) {
   function destroy() {
     destroyed = true;
     clearTimer();
+    for (const ref of cardRefs.values()) {
+      if (ref.transformTimer) {
+        clearTimeout(ref.transformTimer);
+        ref.transformTimer = null;
+      }
+    }
     window.removeEventListener('keydown', onKeyDown);
+  }
+
+  function triggerTransformSpriteIfNeeded(actor, usedMoveSlot, moveFruitId, holdMs) {
+    if (!actor || !usedMoveSlot) return;
+    const fruitId = moveFruitId || actor.fruitId;
+    const fruit = fruitId ? FRUITS[fruitId] : null;
+    if (!fruit?.transformSprite) return;
+    if (!Array.isArray(fruit.transformOn) || !fruit.transformOn.includes(usedMoveSlot)) return;
+    const ref = cardRefs.get(actor.uid);
+    if (!ref?.spriteEl || !ref.transformSpriteUrl) return;
+    if (ref.transformTimer) clearTimeout(ref.transformTimer);
+    ref.spriteEl.src = ref.transformSpriteUrl;
+    ref.cardEl.classList.add('is-transformed');
+    ref.cardEl.style.setProperty('--transform-scale', String(fruit.transformScale || 1.22));
+    ref.cardEl.style.setProperty('--transform-aura', fruit.transformAuraColor || '#facc15');
+    ref.transformTimer = setTimeout(() => {
+      if (destroyed || !ref.spriteEl) return;
+      ref.spriteEl.src = ref.baseSpriteUrl || ref.spriteEl.src;
+      ref.cardEl.classList.remove('is-transformed');
+      ref.transformTimer = null;
+    }, Math.max(520, holdMs));
   }
 
   function showBattleOutcome() {
@@ -1187,6 +1307,50 @@ export function renderBattleView(container, run, node, battle, actions) {
     if (hudDock) hudDock.classList.add('is-hidden');
     if (promptStrip) promptStrip.classList.add('is-hidden');
     const result = finalizeBattleToRun(run, battle);
+
+    if (battle.isImuRaid || result?.isImuRaid) {
+      playSpecial();
+      if (actions.onVictorySync) actions.onVictorySync(node, result);
+      const rec = result?.imuRecord || run.imuRecord || { damageDealt: 0, turnsSurvived: battle.turnCount || 1, imuHpPctLeft: 100 };
+      const mvp = [...(battle.allies || [])].sort((a, b) => (b.damageDealt || 0) - (a.damageDealt || 0))[0] || null;
+      resultSlot.innerHTML = `
+        <div class="battle-result-panel pixel-panel is-victory is-imu-result">
+          <div class="imu-result-kicker">👑 FIM DA RAID CONTRA O TRONO VAZIO</div>
+          <h2 class="result-title">${rec.defeatedImu ? 'MILAGRE! IMU CAIU!' : 'Batalha Lendária Registrada!'}</h2>
+          <div class="imu-result-hero-dmg">
+            <span>DANO TOTAL CAUSADO A IMU</span>
+            <strong>${esc(formatNumber(rec.damageDealt || 0))}</strong>
+          </div>
+          <div class="result-rewards-grid is-compact imu-result-grid">
+            <div class="reward-box">
+              <span class="reward-label">Turnos Sobrevividos</span>
+              <strong class="reward-val">${rec.turnsSurvived || 1}</strong>
+            </div>
+            <div class="reward-box">
+              <span class="reward-label">HP Restante de Imu</span>
+              <strong class="reward-val">${Number(rec.imuHpPctLeft ?? 100).toFixed(2)}%</strong>
+            </div>
+            ${mvp ? `
+              <div class="reward-box">
+                <span class="reward-label">MVP da Raid</span>
+                <strong class="reward-val">${esc(mvp.shortName)} (${esc(formatNumber(mvp.damageDealt || 0))})</strong>
+              </div>
+            ` : ''}
+          </div>
+          <p class="muted-note">Seu recorde foi gravado no Ranking de Dano ao Imu (Modo Crônica).</p>
+          <div class="result-actions">
+            <button type="button" class="btn btn-gold" data-battle-continue="1">Ver Resumo Final & Ranking</button>
+          </div>
+        </div>
+      `;
+      resultSlot.querySelector('[data-battle-continue="1"]')?.addEventListener('click', () => {
+        playClick();
+        destroy();
+        actions.onFinish(true, true);
+      });
+      return;
+    }
+
     const isVictory = Boolean(result?.victory);
 
     if (isVictory) {
@@ -1223,6 +1387,9 @@ export function renderBattleView(container, run, node, battle, actions) {
           ${ev.unlockedMoveName ? `
             <div class="result-move-chip" title="Novo Golpe: ${esc(ev.unlockedMoveName)}">★ ${esc(ev.unlockedMoveName)}</div>
           ` : ''}
+          ${ev.gainedStatPoints > 0 ? `
+            <div class="result-statpts-chip">⭐ +${ev.gainedStatPoints} PTS</div>
+          ` : ''}
         </div>
       `;
     }).join('');
@@ -1254,7 +1421,7 @@ export function renderBattleView(container, run, node, battle, actions) {
       ? 'Ver Resumo'
       : isBoss
         ? (isChronicle
-          ? (island?.id === 'egghead' ? 'Conquista Final!' : 'Carta Náutica!')
+          ? (island?.id === 'egghead' ? 'Preparar Raid vs. Imu!' : 'Carta Náutica!')
           : (run.islandIndex >= ISLAND_LIST.length - 1 ? 'Conquista Final!' : 'Próxima Ilha!'))
         : 'Mapa';
 
@@ -1353,18 +1520,43 @@ export function renderBattleView(container, run, node, battle, actions) {
     let extraDelayMs = 0;
     const step = stepBattle(battle, actionToUse);
     if (step.actor) {
-      const isSpecialMove = Boolean(step.actor.specialMove && step.moveName === step.actor.specialMove.name);
+      const isSpecialMove = Boolean(
+        step.isSpecialMove ||
+        step.usedMoveSlot === 'special' ||
+        step.usedMoveSlot === 'fruit_special' ||
+        (step.actor.specialMove && step.moveName === step.actor.specialMove.name)
+      );
       const hits = step.hits || [];
       const isMultiHit = hits.length > 1;
-      const hitStepMs = isMultiHit ? Math.max(70, Math.round((SPEED_DELAYS[speed] || 860) * 0.22)) : 0;
+      const hitStepMs = isMultiHit ? Math.max(60, Math.round((SPEED_DELAYS[speed] || 860) * (isImuRaid ? 0.14 : 0.22))) : 0;
       if (isMultiHit) {
-        extraDelayMs = (hits.length - 1) * hitStepMs;
+        extraDelayMs = Math.min(isImuRaid ? 620 : 1200, (hits.length - 1) * hitStepMs);
       }
 
       if (step.backlineHold) {
         spawnFloatingText(step.actor.uid, 'SEM ALCANCE', 'tag', -10);
       } else if (!step.skipped) {
+        triggerTransformSpriteIfNeeded(
+          step.actor,
+          step.usedMoveSlot,
+          step.moveFruitId,
+          (SPEED_DELAYS[speed] || 860) + extraDelayMs - 60
+        );
         animateActorAttack(step.actor, hits[0], step.dmgKind, isSpecialMove);
+        if (hits.length > 0 && step.dmgKind !== 'heal') {
+          playAttackVfx(
+            { vfxLayer, stageWrap, getUnitVisualCenter, triggerScreenShake },
+            {
+              actor: step.actor,
+              hits,
+              moveName: step.moveName,
+              dmgKind: step.dmgKind,
+              usedMoveSlot: step.usedMoveSlot,
+              moveFruitId: step.moveFruitId,
+              isSpecialMove
+            }
+          );
+        }
       }
 
       if (step.dmgKind === 'heal') {
@@ -1392,7 +1584,7 @@ export function renderBattleView(container, run, node, battle, actions) {
         } else {
           setTimeout(() => {
             if (destroyed) return;
-            if (step.dmgKind !== 'heal') {
+            if (step.dmgKind !== 'heal' && hitIdx <= 3) {
               if (isSpecialMove) {
                 playSpecial();
               } else {
