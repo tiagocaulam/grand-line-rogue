@@ -800,7 +800,7 @@ function buildShopStockForSim(node, island, run, rng) {
   return node.payload.shopStock;
 }
 
-function scoreEquipForMember(member, equipId) {
+function scoreEquipForMember(member, equipId, run = null) {
   const eq = EQUIPMENTS[equipId];
   if (!eq) return 0;
   const s = eq.stats || {};
@@ -808,15 +808,16 @@ function scoreEquipForMember(member, equipId) {
   if (compat === 'incompatible') return -999;
   const aff = compat === 'affinity';
   const cb = aff ? eq.classBonus || {} : {};
+  const upgMult = 1 + 0.16 * (run ? getEquipUpgradeLevel(run, equipId) : 0);
   let score =
-    (s.atkFlat || 0) * 3.0 +
-    (s.defFlat || 0) * 1.8 +
-    (s.spdFlat || 0) * 1.8 +
-    (s.wilFlat || 0) * 1.5 +
-    (s.hpFlat || 0) * 0.4 +
-    (s.critBonus || 0) * 90 +
-    (s.evasionBonus || 0) * 80 +
-    (s.skillPowerBonus || 0) * 70 +
+    ((s.atkFlat || 0) * 3.0 +
+      (s.defFlat || 0) * 1.8 +
+      (s.spdFlat || 0) * 1.8 +
+      (s.wilFlat || 0) * 1.5 +
+      (s.hpFlat || 0) * 0.4 +
+      (s.critBonus || 0) * 90 +
+      (s.evasionBonus || 0) * 80 +
+      (s.skillPowerBonus || 0) * 70) * upgMult +
     (s.hasHaki ? 40 : 0) +
     (s.seastoneAttack ? 35 : 0);
 
@@ -883,7 +884,7 @@ function optimizeLineupAndEquips(run) {
         if (!eqId || getEquipCategory(eqId) !== slotKind) continue;
         for (const m of run.crew) {
           if (assignedMembers.has(m.uid)) continue;
-          const sc = scoreEquipForMember(m, eqId);
+          const sc = scoreEquipForMember(m, eqId, run);
           if (sc <= 0) continue;
           if (!bestPair || sc > bestPair.sc) {
             bestPair = { eqIndex: idx, eqId, member: m, sc };
@@ -1053,7 +1054,7 @@ function resolveShopNodeBot(run, node, island, rng) {
       const slotProp = cat === 'weapon' ? 'weaponId' : 'armorId';
       const hasFree = run.crew.some((m) => !m[slotProp] && getEquipCompatibility(m, entry.id) !== 'incompatible');
       const hasAffinityUpgrade = run.crew.some(
-        (m) => isEquipAffinityMatch(m, entry.id) && scoreEquipForMember(m, entry.id) > (m[slotProp] ? scoreEquipForMember(m, m[slotProp]) : 0) + 12
+        (m) => isEquipAffinityMatch(m, entry.id) && scoreEquipForMember(m, entry.id, run) > (m[slotProp] ? scoreEquipForMember(m, m[slotProp], run) : 0) + 12
       );
       if (hasFree || hasAffinityUpgrade || run.berries >= entry.price + 240) {
         run.berries -= entry.price;
@@ -1086,6 +1087,13 @@ function resolveShopNodeBot(run, node, island, rng) {
     }
   }
 
+  const nextShip = SHIP_TIERS[(run.ship?.tier || 0) + 1];
+  const shipReserve = nextShip
+    ? ((run.ship?.tier || 0) < 1
+      ? nextShip.price + 80
+      : (run.berries >= nextShip.price * 0.80 ? nextShip.price + 80 : 110))
+    : 110;
+
   // v10 Forja: ate 2 melhorias por loja nos equipamentos equipados do bando ativo
   const islandIdx = run.islandIndex || 0;
   const forgeCap = islandIdx >= 10 ? 5 : 3;
@@ -1100,27 +1108,27 @@ function resolveShopNodeBot(run, node, island, rng) {
     const curLvl = getEquipUpgradeLevel(run, eqId);
     if (curLvl >= forgeCap) continue;
     const cost = getEquipUpgradeCost(curLvl);
-    if (cost !== null && run.berries >= cost + 90) {
+    if (cost !== null && run.berries >= cost + shipReserve) {
       const up = upgradeEquipment(run, eqId);
       if (up.ok) forgeDone += 1;
     }
   }
 
-  // v10 Dojo Haki: Armamento a partir da ilha 4 e Observacao a partir da ilha 10
-  if (islandIdx >= 4 && run.berries >= 330) {
+  // v10 Dojo Haki: Armamento a partir da ilha 4 e Observacao a partir da ilha 9
+  if (islandIdx >= 4) {
     const hakiCand = run.crew.find((m) => !m.haki?.armament);
     if (hakiCand) {
       const armCost = getHakiCost('armament');
-      if (armCost !== null && run.berries >= armCost + 90) {
+      if (armCost !== null && run.berries >= armCost + shipReserve) {
         learnHaki(run, hakiCand.uid, 'armament');
       }
     }
   }
-  if (islandIdx >= 10 && run.berries >= 390) {
+  if (islandIdx >= 9) {
     const obsCand = run.crew.find((m) => !m.haki?.observation);
     if (obsCand) {
       const obsCost = getHakiCost('observation');
-      if (obsCost !== null && run.berries >= obsCost + 90) {
+      if (obsCost !== null && run.berries >= obsCost + shipReserve) {
         learnHaki(run, obsCand.uid, 'observation');
       }
     }
@@ -1134,7 +1142,7 @@ function resolveShopNodeBot(run, node, island, rng) {
     for (const m of run.crew) {
       if (skillDone >= 2) break;
       const next = getNextMoveUpgrade(m, slot);
-      if (next && run.berries >= next.cost + 90) {
+      if (next && run.berries >= next.cost + shipReserve) {
         const res = upgradeMemberMove(run, m.uid, slot);
         if (res.ok) {
           skillDone += 1;
@@ -2234,7 +2242,7 @@ function testV10Features() {
     protagonist: { name: 'Viajante', classId: 'lutador', faction: 'pirate', type: 'STR' }
   });
   try {
-    assert.equal(getIslandRevisitCount(revRun, 'shells_town'), 0);
+    assert.equal(getIslandRevisitCount(revRun.world, 'shells_town'), 0);
     const prof0 = getRevisitDifficultyProfile(0);
     const prof1 = getRevisitDifficultyProfile(1);
     const prof2 = getRevisitDifficultyProfile(2);
@@ -2254,7 +2262,7 @@ function testV10Features() {
 
     const t1 = travelToWorldIsland(revRun, 'shells_town');
     assert.ok(t1.ok);
-    assert.equal(getIslandRevisitCount(revRun, 'shells_town'), 1, 'Reentrar em Shells Town deve incrementar contagem de revisita');
+    assert.equal(getIslandRevisitCount(revRun.world, 'shells_town'), 1, 'Reentrar em Shells Town deve incrementar contagem de revisita');
     assert.equal(revRun.map.revisitCount, 1);
 
     // 2) 5 skills independentes + Especial de Akuma no Mi + gasu_gasu.logiaDodge
@@ -2318,34 +2326,42 @@ function testV10Features() {
       mode: 'chronicle',
       protagonist: { name: 'AlmiranteV10', classId: 'espadachim', faction: 'marine', type: 'STR' }
     });
+    marRun.berries = 2000;
+    upgradeShip(marRun);
     marRun.marineRenown = 600;
     const sh1 = recruitCharacter(marRun, 'mihawk', 5);
     assert.ok(sh1.ok && sh1.member.isShichibukai === true && sh1.member.bounty === 0, 'Pirata recrutado na Marinha deve virar Shichibukai sem recompensa');
     assert.ok((sh1.member.marineRankBonusPct || 0) > 0, 'Shichibukai deve receber marineRankBonusPct');
     const sh2 = recruitCharacter(marRun, 'crocodile_ally', 5);
     assert.ok(sh2.ok && countMarineShichibukai(marRun) === 2 && marRun.bounty === 0, 'Deve permitir até 2 Shichibukais com bounty=0');
-    const sh3 = recruitCharacter(marRun, 'doflamingo_ally', 5);
+    const sh3 = recruitCharacter(marRun, 'doflamingo', 5);
     assert.equal(sh3.ok, false, '3o pirata como Shichibukai deve ser bloqueado');
     // Substituir um marinheiro não-Shichibukai por 3o pirata deve falhar
-    const nonShichiRes = replaceCrewMember(marRun, marRun.crew[0].uid, 'doflamingo_ally', 5);
+    const nonShichiRes = replaceCrewMember(marRun, marRun.crew[0].uid, 'doflamingo', 5);
     assert.equal(nonShichiRes.ok, false, 'Não pode substituir marinheiro comum por 3o Shichibukai');
     // Substituir um Shichibukai existente deve funcionar mantendo 2/2 e bounty=0
-    const repShichiRes = replaceCrewMember(marRun, sh1.member.uid, 'doflamingo_ally', 5);
+    const repShichiRes = replaceCrewMember(marRun, sh1.member.uid, 'doflamingo', 5);
     assert.ok(repShichiRes.ok && countMarineShichibukai(marRun) === MAX_MARINE_SHICHIBUKAI && marRun.bounty === 0);
     awardIslandBounties(marRun, 0);
     assert.equal(marRun.bounty, 0, 'Run de Marinha deve manter bounty === 0 após ilha');
 
     // 5) Buffs de bosses & tripulação + promoção de chefe da Marinha
-    const commonShells = createBattleState(luffyRun, ['marine_sword'], { tier: 'common', islandIndex: 3, rng: makeRng(31006) });
-    const bossShells = createBattleState(luffyRun, ['arlong', 'marine_sword'], { tier: 'boss', islandIndex: 3, rng: makeRng(31006) });
+    const commonShells = createBattleState(luffyRun, ['marine_sword'], { tier: 'common', islandIndex: 10, rng: makeRng(31006) });
+    const bossShells = createBattleState(luffyRun, ['arlong', 'marine_sword'], { tier: 'boss', islandIndex: 10, rng: makeRng(31006) });
     const swordCommon = commonShells.enemies.find((e) => e.charId === 'marine_sword');
     const swordBossCrew = bossShells.enemies.find((e) => e.charId === 'marine_sword');
     assert.ok(swordBossCrew.maxHp > swordCommon.maxHp && swordBossCrew.atk > swordCommon.atk, 'Equipe do chefe deve ter mais HP e ATQ que combate comum');
     const sanShells = getMarineSanitizedIsland(ISLANDS.shells_town);
-    assert.equal(sanShells.bossId, 'zambai');
+    assert.equal(sanShells.bossId, 'alvida_pirate_boss');
     const marBossBattle = createBattleState(marRun, sanShells.bossEncounter, { tier: 'boss', islandIndex: 0, bossId: sanShells.bossId, rng: makeRng(31007) });
-    const zambaiUnit = marBossBattle.enemies.find((e) => e.charId === 'zambai');
-    assert.ok(zambaiUnit && zambaiUnit.isBoss === true, 'zambai deve ser promovido a isBoss no encontro de chefe da Marinha');
+    const alvidaBossUnit = marBossBattle.enemies.find((e) => e.charId === 'alvida_pirate_boss');
+    assert.ok(alvidaBossUnit && alvidaBossUnit.isBoss === true, 'alvida_pirate_boss deve ser promovido a isBoss no encontro de chefe da Marinha');
+    const sanW7 = getMarineSanitizedIsland(ISLANDS.water_7);
+    if (sanW7?.bossId) {
+      const w7Battle = createBattleState(marRun, sanW7.bossEncounter, { tier: 'boss', islandIndex: 12, bossId: sanW7.bossId, rng: makeRng(31011) });
+      const w7BossUnit = w7Battle.enemies.find((e) => e.charId === sanW7.bossId);
+      assert.ok(w7BossUnit && w7BossUnit.isBoss === true, `${sanW7.bossId} deve ser promovido a isBoss em Water 7`);
+    }
 
     // 6) Forja (+0..+5), status do Guarda-Roupa e pontos de atributo exclusivos do custom_hero
     luffyRun.bag.equips.push('manoplas_ferro');
@@ -2367,7 +2383,7 @@ function testV10Features() {
     assert.ok(upW.ok && heroRun.protagonistWeaponLevel === 1);
     const afterWStats = computeCharacterStats(hero, heroRun);
     assert.ok(afterWStats.atk > baseHeroStats.atk || afterWStats.maxHp > baseHeroStats.maxHp, 'Forjar arma do protagonista deve elevar atributos');
-    const betterCoat = 'casaco_capitao';
+    const betterCoat = 'coat_pirate_cloak';
     buyWardrobeItem(heroRun, betterCoat);
     const prevWardrobe = computeProtagonistWardrobeStats(heroRun.protagonist.appearance, heroRun.protagonistWeaponLevel);
     updateProtagonistAppearance(heroRun, { coatId: betterCoat });
@@ -2413,10 +2429,13 @@ function testV10Features() {
       assert.equal(imu.isImu, true);
       assert.equal(imu.maxHp, 99999999);
 
-      // Alcance melee, imunidade a stun/sleep e cap de DoT <= 2500
+      // Alcance melee, ataque do herói antes do AoE de Imu, imunidade a stun/sleep e cap de DoT <= 2500
       const heroUnit = imuBattle.allies[0];
       const prev = previewActionTargets(imuBattle, heroUnit, 'basic', imu.uid);
       assert.ok(prev.validTargetUids.includes(imu.uid));
+      imuBattle.turnQueue = [heroUnit.uid];
+      stepBattle(imuBattle, { type: 'basic', targetUid: imu.uid });
+
       imu.statuses.burn = 2;
       imu.statuses.stun = 2;
       imu.statuses.sleep = 2;
@@ -2427,9 +2446,6 @@ function testV10Features() {
       assert.ok(burnTick && burnTick.damage <= 2500, `DoT em Imu deve ter teto <= 2500, obteve ${burnTick?.damage}`);
       assert.ok((imu.imuRageStacks || 0) >= 1 && imu.atk > startAtk, 'Imu deve ignorar stun/sleep, agir e escalar sua Ira/ATQ');
 
-      // Garantir dano registrado e finalizar
-      imuBattle.turnQueue = [heroUnit.uid];
-      stepBattle(imuBattle, { type: 'basic', targetUid: imu.uid });
       const fin = finalizeBattleToRun(imuRun, imuBattle);
       assert.ok(fin.victory && fin.isImuRaid && imuRun.status === 'victory');
       assert.ok(imuRun.imuRecord.damageDealt > 0 && imuRun.imuRecord.turnsSurvived >= 1);

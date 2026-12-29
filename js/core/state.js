@@ -1119,9 +1119,20 @@ export function getMemberClassSpecial(member) {
   const tree = char?.moveTree;
   const hasTree = Array.isArray(tree) && tree.length > 0;
   const tier = sl.classSpecial;
+  const fruit = member?.fruitId ? FRUITS[member.fruitId] || null : null;
+  const hasNonNativeFruit = Boolean(fruit?.specialMove && member.fruitId !== char?.nativeFruitId);
   if (hasTree) {
     const idx = clamp(tier, 0, tree.length - 1);
     const chosen = tree[idx] || char?.specialMove || { name: 'Técnica Especial', dmgKind: 'impact', power: 1.5, target: 'single' };
+    if (hasNonNativeFruit && idx >= 1) {
+      return {
+        ...chosen,
+        slot: 'classSpecial',
+        tier: idx,
+        fruitBoosted: true,
+        power: Number(((chosen.power || 1.5) * (1 + idx * 0.10)).toFixed(2))
+      };
+    }
     return {
       ...chosen,
       slot: 'classSpecial',
@@ -1129,11 +1140,14 @@ export function getMemberClassSpecial(member) {
     };
   }
   const base = char?.specialMove || { name: 'Técnica Especial', dmgKind: 'impact', power: 1.5, target: 'single' };
+  const boosted = hasNonNativeFruit && tier >= 1;
+  const basePower = (base.power || 1.5) * (1 + tier * 0.15) * (boosted ? (1 + tier * 0.10) : 1);
   return {
     ...base,
     slot: 'classSpecial',
     tier,
-    power: Number(((base.power || 1.5) * (1 + tier * 0.15)).toFixed(2))
+    ...(boosted ? { fruitBoosted: true } : {}),
+    power: Number(basePower.toFixed(2))
   };
 }
 

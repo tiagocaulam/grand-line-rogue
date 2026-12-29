@@ -426,7 +426,8 @@ export function createInitialWorldState() {
 }
 
 export function getIslandRevisitCount(world, islandId) {
-  const visits = Number(world?.islandVisitCounts?.[islandId] || 0);
+  const w = world?.world || world;
+  const visits = Number(w?.islandVisitCounts?.[islandId] || 0);
   if (visits > 0) return Math.max(0, visits - 1);
   return 0;
 }

@@ -1291,7 +1291,16 @@ export function renderCrewDetailModal(container, run, state, actions) {
                   ? ', 2 aliados'
                   : '';
             const reachLabel = mv.ranged ? ', Alcance' : '';
-            const statusLabel = mv.statusEffect ? ` · Efeito: ${esc(mv.statusEffect)}` : '';
+            const statusNamesPt = {
+              burn: 'Queimadura',
+              bleed: 'Sangramento',
+              poison: 'Veneno',
+              stun: 'Atordoamento',
+              sleep: 'Sono',
+              slow: 'Lentidão',
+              chill: 'Frio'
+            };
+            const statusLabel = mv.statusEffect ? ` · Efeito: ${esc(statusNamesPt[mv.statusEffect] || mv.statusEffect)}` : '';
             const fallbackPow = sk.skillSlot === 'classSpecial' || sk.skillSlot === 'fruitSpecial' ? 1.5 : sk.skillSlot === 'fruitBasic' ? 0.72 : 1.0;
             return `
               <div class="crew-move-box ${skillBoxClass(sk.skillSlot)}">

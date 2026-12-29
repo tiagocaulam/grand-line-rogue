@@ -324,14 +324,14 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const hakiEvasionBonus = hasObservationHaki ? 0.04 : 0;
 
   const bossAtkBonus = effectiveIsBoss
-    ? (islandScale <= 2 ? 1.075 : islandScale <= 7 ? 1.105 : 1.145)
+    ? (islandScale <= 2 ? 1.075 : islandScale <= 7 ? 1.105 : 1.142)
     : hasBossInEncounter
-      ? (islandScale <= 2 ? 1.02 : islandScale <= 7 ? 1.04 : 1.05)
+      ? 1.06
       : 1.0;
   const bossHpBonus = effectiveIsBoss
-    ? (islandScale <= 2 ? 1.03 : islandScale <= 7 ? 1.05 : 1.07)
+    ? (islandScale <= 2 ? 1.01 : islandScale <= 7 ? 1.02 : 1.01)
     : hasBossInEncounter
-      ? (islandScale <= 2 ? 1.03 : islandScale <= 7 ? 1.05 : 1.07)
+      ? 1.06
       : 1.0;
   const mayhemAtkMult = isMayhem ? (islandScale === 0 ? 0.80 : islandScale <= 7 ? 0.84 + islandScale * 0.004 : 0.90 + Math.min(0.08, (islandScale - 7) * 0.005)) : 1.0;
   const mayhemHpMult = isMayhem ? (islandScale === 0 ? 0.82 : islandScale <= 7 ? 0.86 + islandScale * 0.005 : 0.92 + Math.min(0.10, (islandScale - 7) * 0.006)) : 1.0;
@@ -355,11 +355,11 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
 
   const baseSpecial = tpl.specialMove || stats.fruit?.specialMove || { name: 'Golpe Especial', dmgKind: 'impact', power: 1.45, target: 'single' };
   const specialMove = effectiveIsBoss
-    ? { ...baseSpecial, power: Number(((baseSpecial.power || 1.45) * (isMayhem ? 1.26 : 1.15)).toFixed(2)) }
+    ? { ...baseSpecial, power: Number(((baseSpecial.power || 1.45) * (isMayhem ? 1.26 : 1.145)).toFixed(2)) }
     : baseSpecial;
   const areaMove = tpl.areaMove
     ? (effectiveIsBoss
-      ? { ...tpl.areaMove, power: Number(((tpl.areaMove.power || 1.0) * (isMayhem ? 1.22 : 1.13)).toFixed(2)) }
+      ? { ...tpl.areaMove, power: Number(((tpl.areaMove.power || 1.0) * (isMayhem ? 1.13 : 1.01)).toFixed(2)) }
       : { ...tpl.areaMove })
     : null;
 
@@ -1716,28 +1716,28 @@ export function stepBattle(battle, actionOverride = null) {
     };
   }
 
-  const effSpecialPower = (m) => {
+  const isHealSpecial = actor.specialMove?.dmgKind === 'heal';
+  const teamNeedsHeal = isHealSpecial && aliveFriends.some((u) => u.hp / Math.max(1, u.maxHp) < 0.90);
+  const scoreSpecialMove = (m) => {
     if (!m) return 0;
-    const base = m.power || 1.5;
-    const targetMult = m.target === 'all' && aliveFoes.length >= 2
-      ? 1.45
-      : m.target === 'two' && aliveFoes.length >= 2
-        ? 1.28
+    const p = m.power || 1.5;
+    const tgt = m.target === 'all'
+      ? (aliveFoes.length >= 2 ? 1.55 : 1.0)
+      : m.target === 'two'
+        ? (aliveFoes.length >= 2 ? 1.25 : 1.0)
         : 1.0;
-    return base * targetMult;
+    const status = m.statusEffect
+      ? (m.statusEffect === 'stun' || m.statusEffect === 'sleep' ? 1.18 : 1.22)
+      : 1.0;
+    return p * tgt * status;
   };
-  const fruitTier = actor.fruitSpecialMove?.tier || 0;
-  const classTier = actor.specialMove?.tier || 0;
+  const isAutoDecision = !actionOverride || actionOverride.type === 'auto' || (actionOverride.autoSpecial && actionOverride.type !== 'special' && actionOverride.type !== 'fruit_special');
   const aiShouldUseFruitSpecial = Boolean(
     actor.will >= 100 &&
     actor.fruitSpecialMove &&
-    (!actionOverride || actionOverride.type === 'auto') &&
-    !(actor.specialMove?.dmgKind === 'heal' && aliveFriends.some((u) => u.uid !== actor.uid && u.hp / Math.max(1, u.maxHp) < 0.70)) &&
-    (
-      fruitTier > classTier ||
-      (fruitTier === classTier && (actor.specialCastCount || 0) % 2 === 1) ||
-      effSpecialPower(actor.fruitSpecialMove) > effSpecialPower(actor.specialMove) * 1.08
-    )
+    isAutoDecision &&
+    !teamNeedsHeal &&
+    scoreSpecialMove(actor.fruitSpecialMove) > scoreSpecialMove(actor.specialMove) * 1.02
   );
   const wantsFruitSpecial = Boolean(
     actor.will >= 100 &&
@@ -1916,7 +1916,7 @@ export function stepBattle(battle, actionOverride = null) {
     const basicIsRanged = RANGED_DMG_KINDS.has(actor.basicMove?.dmgKind) || actor.role === 'Atirador';
     const hasBothSecondary = Boolean(actor.fruitMove && actor.areaMove);
     const secondaryMove = hasBothSecondary
-      ? (Math.floor((actor.basicTurnCount || 0) / 2) % 2 === 0 ? actor.areaMove : actor.fruitMove)
+      ? (Math.floor((actor.basicTurnCount || 0) / 2) % 2 === 1 ? actor.areaMove : actor.fruitMove)
       : (actor.areaMove || actor.fruitMove || null);
     if (!battle.isImuRaid && actor.row === 'back' && backCap?.kind === 'attack' && !basicIsRanged && actor.fruitMove?.ranged) {
       move = actor.fruitMove;
@@ -2160,7 +2160,7 @@ export function runAutoBattle(battle, policy = 'smart', maxTurns = 100) {
 
     if (nextUnit && nextUnit.side === 'ally' && policy === 'smart') {
       if (nextUnit.will >= 100) {
-        actionOverride = { type: 'special' };
+        actionOverride = { type: 'auto', autoSpecial: true };
       }
     }
 
