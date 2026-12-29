@@ -689,11 +689,10 @@ def compute_face_safe_mask(body_imgs, head_offsets):
 
 def build_eyes_sheet(face_safe_mask):
     """
-    8x1 sheet of sharp Jump Ultimate Stars / MUGEN 3/4-right anime faces in 128x128:
-      near eye:  x=62..65 (4x3 with sleek winged lash, 1px sclera, 2-tone iris, pupil, glint)
-      bridge:    x=66..67 (clean 2px skin gap + delicate nose shadow)
-      far eye:   x=68..70 (3x3 perspective-foreshortened for true 3/4-right anatomy + lit right cheek rim!)
-      mouth:     x=65..68 (compact anime smirk/grin/roar)
+    8x1 sheet of crisp Jump Ultimate Stars / One Piece 3/4-right faces in 128x128:
+      - 1px skin gap between brow (y=36) and eye (y=38..39) so eyes never merge into a dark blob
+      - compact 2px-tall eyes: 1px WHITE_HI sclera + 1px pupil/iris (near 3x2, far 2x2)
+      - clean 3/4 nose shadow (x=67, y=41) and expressive smirk/grin (y=42..43)
     """
     sheet = Image.new("RGBA", (CELL * 8, CELL), (0, 0, 0, 0))
     px = sheet.load()
@@ -713,103 +712,85 @@ def build_eyes_sheet(face_safe_mask):
     iris_dk = rgba(PRIMARY_RAMP[2])
     mouth_dk = rgba(SKIN_RAMP[3])
     nose_sh = rgba(SKIN_RAMP[2])
-    lash_soft = rgba(SKIN_RAMP[3])
 
     for idx in range(8):
-        # Delicate 3/4-right anime nose tip shadow (never a heavy blotch)
+        # Subtle 3/4 nose shadow
         put(idx, 67, 41, nose_sh)
 
-        if idx == 0:  # Determinado (Luffy/Ace/Shanks sharp confident gaze + smirk)
-            # Sleek 1px angled brows
-            draw_row(idx, 36, 62, [INK, INK, INK, lash_soft])
-            draw_row(idx, 36, 68, [lash_soft, INK, INK])
-            # Near eye (4x3, forward-right gaze, 1px crisp sclera + glossy iris + pupil)
-            draw_row(idx, 37, 62, [INK, INK, INK, INK])
-            draw_row(idx, 38, 62, [WHITE_HI, WHITE_HI, INK, iris_dk])
-            draw_row(idx, 39, 62, [None, WHITE_MID, iris_hi, iris_mid])
-            # Far eye (3x3 perspective-foreshortened)
-            draw_row(idx, 37, 68, [INK, INK, INK])
-            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
-            draw_row(idx, 39, 68, [WHITE_MID, iris_hi, iris_mid])
-            # Confident compact smirk
-            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk])
-            put(idx, 68, 42, nose_sh)
+        if idx == 0:  # Determinado (Luffy/Ace style: sleek angled brow + crisp 2px sclera/iris + smirk)
+            draw_row(idx, 36, 62, [INK, INK, INK])
+            draw_row(idx, 36, 68, [INK, INK])
+            draw_row(idx, 38, 62, [INK, INK, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, iris_dk, INK])
+            draw_row(idx, 38, 68, [INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK])
+            draw_row(idx, 42, 66, [mouth_dk, mouth_dk, mouth_dk])
+            put(idx, 69, 41, mouth_dk)
 
-        elif idx == 1:  # Feroz (Zoro sleek predatory V-brows + piercing narrow eyes)
-            put(idx, 61, 35, INK); draw_row(idx, 36, 62, [INK, INK, INK, None])
-            put(idx, 65, 36, lash_soft)
-            put(idx, 71, 35, INK); draw_row(idx, 36, 68, [lash_soft, INK, INK])
-            draw_row(idx, 37, 62, [INK, INK, INK, INK])
-            draw_row(idx, 38, 62, [WHITE_HI, iris_mid, INK, iris_dk])
-            draw_row(idx, 39, 62, [None, WHITE_HI, iris_hi, None])
-            draw_row(idx, 37, 68, [INK, INK, INK])
-            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
-            draw_row(idx, 39, 68, [None, iris_hi, None])
-            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk, mouth_dk])
-
-        elif idx == 2:  # Falcão (Mihawk calm hooded brows + glowing ringed hawk eyes)
-            draw_row(idx, 36, 62, [INK, INK, INK, INK])
-            draw_row(idx, 36, 68, [INK, INK, INK])
-            draw_row(idx, 37, 62, [INK, INK, INK, INK])
-            draw_row(idx, 38, 62, [iris_dk, iris_hi, INK, iris_hi])
-            draw_row(idx, 39, 62, [None, iris_mid, iris_dk, None])
-            draw_row(idx, 37, 68, [INK, INK, INK])
-            draw_row(idx, 38, 68, [iris_hi, INK, iris_hi])
-            draw_row(idx, 39, 68, [iris_mid, iris_dk, None])
+        elif idx == 1:  # Feroz (Zoro style: sharp V-brows, fierce narrowed scar eye + keen far eye)
+            put(idx, 61, 35, INK); draw_row(idx, 36, 62, [INK, INK, None])
+            draw_row(idx, 36, 68, [INK, INK]); put(idx, 70, 35, INK)
+            draw_row(idx, 38, 62, [INK, INK, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, iris_mid, INK])
+            put(idx, 63, 40, nose_sh)
+            draw_row(idx, 38, 68, [INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK])
             draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk])
 
-        elif idx == 3:  # Sorridente (Luffy bright spirited eyes + crisp anime grin!)
-            draw_row(idx, 35, 62, [INK, INK, INK, None])
-            draw_row(idx, 35, 68, [None, INK, INK])
-            draw_row(idx, 37, 62, [INK, INK, INK, INK])
-            draw_row(idx, 38, 62, [WHITE_HI, iris_hi, INK, iris_dk])
-            draw_row(idx, 39, 62, [WHITE_HI, WHITE_HI, iris_hi, iris_mid])
-            draw_row(idx, 37, 68, [INK, INK, INK])
-            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
-            draw_row(idx, 39, 68, [WHITE_HI, iris_hi, iris_mid])
+        elif idx == 2:  # Falcão (Mihawk style: straight stern brows + glowing ringed iris)
+            draw_row(idx, 36, 62, [INK, INK, INK])
+            draw_row(idx, 36, 68, [INK, INK])
+            draw_row(idx, 38, 62, [INK, iris_hi, INK])
+            draw_row(idx, 39, 62, [iris_dk, iris_hi, iris_mid])
+            draw_row(idx, 38, 68, [INK, iris_hi])
+            draw_row(idx, 39, 68, [iris_hi, INK])
+            draw_row(idx, 43, 66, [mouth_dk, mouth_dk])
+
+        elif idx == 3:  # Sorridente (Enel/Kid style: sharp eyes + wide white toothy grin!)
+            draw_row(idx, 35, 62, [INK, INK, None])
+            draw_row(idx, 36, 68, [INK, INK])
+            draw_row(idx, 38, 62, [INK, INK, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, iris_dk, INK])
+            draw_row(idx, 38, 68, [INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK])
             draw_row(idx, 42, 65, [mouth_dk, WHITE_HI, WHITE_HI, WHITE_HI, mouth_dk])
-            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk, mouth_dk, mouth_dk])
+            draw_row(idx, 43, 66, [mouth_dk, mouth_dk, mouth_dk])
 
-        elif idx == 4:  # Brilhante (youthful anime catchlight + warm grin)
-            draw_row(idx, 35, 62, [INK, INK, None, None])
-            draw_row(idx, 36, 62, [None, None, INK, None])
-            draw_row(idx, 35, 68, [None, INK, INK])
-            draw_row(idx, 37, 62, [INK, INK, INK, INK])
-            draw_row(idx, 38, 62, [WHITE_HI, WHITE_HI, iris_hi, iris_mid])
-            draw_row(idx, 39, 62, [None, WHITE_HI, iris_mid, INK])
-            draw_row(idx, 37, 68, [INK, INK, INK])
-            draw_row(idx, 38, 68, [WHITE_HI, iris_hi, iris_mid])
-            draw_row(idx, 39, 68, [WHITE_HI, iris_mid, INK])
-            put(idx, 64, 42, nose_sh); draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk]); put(idx, 68, 42, nose_sh)
+        elif idx == 4:  # Brilhante (Sanji style: cool sharp eyes + calm expression)
+            draw_row(idx, 36, 62, [INK, INK, None])
+            draw_row(idx, 36, 68, [INK, INK])
+            draw_row(idx, 38, 62, [INK, WHITE_HI, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, iris_hi, INK])
+            draw_row(idx, 38, 68, [INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK])
+            draw_row(idx, 42, 66, [mouth_dk, mouth_dk])
 
-        elif idx == 5:  # Malandro (cocky cool half-lidded eyes + smirk)
-            draw_row(idx, 35, 62, [INK, INK, INK, None])
-            draw_row(idx, 36, 68, [INK, INK, INK])
-            draw_row(idx, 38, 62, [INK, INK, INK, INK])
-            draw_row(idx, 39, 62, [WHITE_HI, WHITE_HI, INK, iris_mid])
-            draw_row(idx, 38, 68, [INK, INK, INK])
-            draw_row(idx, 39, 68, [WHITE_HI, INK, iris_mid])
-            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk]); put(idx, 68, 42, mouth_dk)
+        elif idx == 5:  # Malandro (Law/Cool half-lidded eyes + dark under-eye + smirk)
+            draw_row(idx, 36, 62, [INK, INK, None])
+            draw_row(idx, 36, 68, [INK, INK])
+            draw_row(idx, 38, 62, [INK, INK, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, INK, iris_mid])
+            draw_row(idx, 40, 62, [nose_sh, nose_sh, None])
+            draw_row(idx, 38, 68, [INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK])
+            draw_row(idx, 42, 65, [mouth_dk, mouth_dk, mouth_dk])
 
-        elif idx == 6:  # Furioso (battle roar! sharp V-brows + blazing stare + open shout)
-            put(idx, 61, 35, INK); draw_row(idx, 36, 62, [INK, INK, INK, INK])
-            put(idx, 71, 35, INK); draw_row(idx, 36, 68, [INK, INK, INK])
-            draw_row(idx, 37, 62, [INK, INK, INK, INK])
-            draw_row(idx, 38, 62, [WHITE_HI, iris_hi, INK, iris_dk])
-            draw_row(idx, 39, 62, [WHITE_HI, WHITE_HI, iris_mid, None])
-            draw_row(idx, 37, 68, [INK, INK, INK])
-            draw_row(idx, 38, 68, [WHITE_HI, INK, iris_dk])
-            draw_row(idx, 39, 68, [WHITE_HI, iris_mid, None])
+        elif idx == 6:  # Furioso (battle roar! sharp V-brows + wide eyes + open shout)
+            put(idx, 61, 35, INK); draw_row(idx, 36, 62, [INK, INK, None])
+            draw_row(idx, 36, 68, [INK, INK]); put(idx, 70, 35, INK)
+            draw_row(idx, 38, 62, [INK, INK, INK])
+            draw_row(idx, 39, 62, [WHITE_HI, iris_dk, INK])
+            draw_row(idx, 38, 68, [INK, INK])
+            draw_row(idx, 39, 68, [WHITE_HI, INK])
             draw_row(idx, 42, 65, [mouth_dk, WHITE_HI, WHITE_HI, WHITE_HI, mouth_dk])
-            draw_row(idx, 43, 65, [mouth_dk, MOUTH_IN, MOUTH_IN, MOUTH_IN, mouth_dk])
-            draw_row(idx, 44, 66, [mouth_dk, mouth_dk, mouth_dk])
+            draw_row(idx, 43, 65, [mouth_dk, MOUTH_IN, MOUTH_IN, mouth_dk])
 
-        else:  # Sereno (calm arched closed eyes + gentle smile)
-            draw_row(idx, 36, 62, [lash_soft, INK, INK, None])
-            draw_row(idx, 36, 68, [None, INK, lash_soft])
-            put(idx, 62, 39, INK); put(idx, 63, 38, INK); put(idx, 64, 38, INK); put(idx, 65, 39, INK)
-            put(idx, 68, 39, INK); put(idx, 69, 38, INK); put(idx, 70, 39, INK)
-            draw_row(idx, 43, 65, [mouth_dk, mouth_dk, mouth_dk])
+        else:  # Sereno (calm arched eyes + gentle smile)
+            draw_row(idx, 36, 62, [nose_sh, INK, INK])
+            draw_row(idx, 36, 68, [INK, nose_sh])
+            put(idx, 62, 39, INK); put(idx, 63, 38, INK); put(idx, 64, 39, INK)
+            put(idx, 68, 39, INK); put(idx, 69, 38, INK)
+            draw_row(idx, 42, 66, [mouth_dk, mouth_dk, mouth_dk])
 
     return sheet
 
@@ -818,7 +799,7 @@ def build_beards_sheet():
     """10x1 crisp native 128x128 beards aligned to medium's jaw (mouth x=64..69 y=43, chin y=45, ear x=58)."""
     sheet = Image.new("RGBA", (CELL * 10, CELL), (0, 0, 0, 0))
     px = sheet.load()
-    fcx, my, cy, ey, hx0 = 66, 43, 45, 38, 59
+    fcx, my, cy, ey, hx0 = 66, 42, 45, 38, 59
 
     def p(idx, x, y, tone=1):
         if 0 <= x < CELL and 0 <= y < CELL:
@@ -860,24 +841,24 @@ def build_beards_sheet():
         (-2, 2, 2), (-1, 2, 2), (0, 2, 1), (1, 2, 1), (2, 2, 2),
     ]:
         p(4, fcx + dx, my + dy, t)
-    # 5: Barba Pirata (full layered + dark tip)
+    # 5: Barba Pirata (compact layered + dark tip hugging chin)
     for dx in range(-3, 5):
         p(5, fcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
     for dx in (-4, -3, 4):
         p(5, fcx + dx, my, 2 if dx < 0 else 1)
-    for dy in range(1, 8):
-        span = 5 if dy <= 3 else (4 if dy <= 5 else (2 if dy == 6 else 1))
+    for dy in range(1, 5):
+        span = 4 if dy <= 2 else (3 if dy == 3 else 2)
         for dx in range(-span, span + 1):
-            t = 0 if (dy <= 2 and dx >= 1) else (1 if dx >= -2 else (2 if dy < 6 else 3))
+            t = 0 if (dy <= 1 and dx >= 1) else (1 if dx >= -2 else (2 if dy < 4 else 3))
             p(5, fcx + dx, my + dy, t)
     for dx in (-1, 0, 1):
-        pi(5, fcx + dx, my + 8)
+        pi(5, fcx + dx, my + 5)
     # 6: Barba de Marinheiro (neat squared beard)
     for y in (my - 1, my):
         p(6, fcx - 4, y, 2); p(6, fcx + 4, y, 1)
-    for dy in range(1, 6):
+    for dy in range(1, 4):
         for dx in range(-3, 4):
-            p(6, fcx + dx, my + dy, 0 if (dy <= 2 and dx >= 0) else (1 if dy <= 3 else 2))
+            p(6, fcx + dx, my + dy, 0 if (dy <= 1 and dx >= 0) else (1 if dy <= 2 else 2))
     # 7: Costeletas
     for y in range(ey, my + 2):
         p(7, hx0, y, 3); p(7, hx0 + 1, y, 2); p(7, hx0 + 2, y, 1 if y < my else 2)
@@ -886,7 +867,7 @@ def build_beards_sheet():
     # 8: Trançada Dupla
     for dx in range(-3, 5):
         p(8, fcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
-    for dy in range(1, 9):
+    for dy in range(1, 6):
         p(8, fcx - 2, my + dy, 1 if dy % 2 == 0 else 2)
         p(8, fcx - 1, my + dy, 2 if dy % 2 == 0 else 3)
         p(8, fcx + 2, my + dy, 0 if dy % 2 == 1 else 1)
@@ -894,10 +875,10 @@ def build_beards_sheet():
     # 9: Barba Real
     for dx in range(-3, 5):
         p(9, fcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
-    for dy in range(1, 10):
-        hw = 5 if dy <= 3 else (4 if dy <= 6 else (3 if dy <= 8 else 1))
+    for dy in range(1, 6):
+        hw = 4 if dy <= 2 else (3 if dy <= 4 else 1)
         for dx in range(-hw, hw + 1):
-            t = 0 if (dy <= 3 and dx >= 1) else (1 if dy <= 5 and dx >= -2 else (2 if dy <= 7 else 3))
+            t = 0 if (dy <= 2 and dx >= 1) else (1 if dy <= 3 and dx >= -2 else (2 if dy <= 4 else 3))
             p(9, fcx + dx, my + dy, t)
     return sheet
 

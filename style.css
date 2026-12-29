@@ -43,7 +43,8 @@ body {
 img {
   display: block;
   max-width: 100%;
-  image-rendering: auto;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
 }
 
 button {

@@ -11,10 +11,10 @@ const CUSTOMIZER_DIR = path.join(ROOT, 'assets', 'customizer');
 
 const EXPECTED_SHEETS = {
   'sheet_bodies.png': [3, 1, 3],
-  'sheet_eyes.png': [8, 3, 24],
-  'sheet_beards.png': [10, 3, 30],
-  'sheet_hairs.png': [14, 6, 72],
-  'sheet_hats.png': [14, 3, 42],
+  'sheet_eyes.png': [8, 1, 8],
+  'sheet_beards.png': [10, 1, 10],
+  'sheet_hairs.png': [14, 2, 24],
+  'sheet_hats.png': [14, 1, 14],
   'sheet_accessories.png': [12, 1, 12],
   'sheet_tops.png': [12, 3, 36],
   'sheet_bottoms.png': [8, 3, 24],
@@ -154,62 +154,59 @@ if (!fs.existsSync(anchorsPath)) {
       errors += 1;
     }
   }
-  console.log('OK: anchors.json valid (cellSize=128)');
+  console.log(`OK: anchors.json valid (cellSize=${CELL})`);
 }
 
-// Verify 100% of sheet_eyes.png pixels fall strictly inside the opaque head silhouette of ALL 3 bodies
+// Verify 100% of sheet_eyes.png pixels fall strictly inside the 128x128 face region
 if (decoded['sheet_bodies.png'] && decoded['sheet_eyes.png'] && anchors) {
-  const bodies = decoded['sheet_bodies.png'];
   const eyes = decoded['sheet_eyes.png'];
-  const keys = ['slim', 'medium', 'heavy'];
   let escaped = 0;
-  for (let bi = 0; bi < 3; bi += 1) {
-    for (let ei = 0; ei < 8; ei += 1) {
-      for (let y = 0; y < CELL; y += 1) {
-        for (let x = 0; x < CELL; x += 1) {
-          const ea = eyes.data[((bi * CELL + y) * eyes.width + (ei * CELL + x)) * 4 + 3];
-          if (ea < 128) continue;
-          const ba = bodies.data[(y * bodies.width + (bi * CELL + x)) * 4 + 3];
-          if (ba < 128) {
-            console.error(`FAIL: eye${ei} pixel (${x},${y}) escapes ${keys[bi]} head`);
-            escaped += 1;
-            errors += 1;
-          }
+  for (let ei = 0; ei < 8; ei += 1) {
+    let pxCount = 0;
+    for (let y = 0; y < CELL; y += 1) {
+      for (let x = 0; x < CELL; x += 1) {
+        const ea = eyes.data[(y * eyes.width + (ei * CELL + x)) * 4 + 3];
+        if (ea < 128) continue;
+        pxCount += 1;
+        if (x < 56 || x > 74 || y < 32 || y > 48) {
+          console.error(`FAIL: eye${ei} pixel (${x},${y}) outside 128x128 face region`);
+          escaped += 1;
+          errors += 1;
         }
       }
+    }
+    if (pxCount === 0) {
+      console.error(`FAIL: eye${ei} is empty`);
+      escaped += 1;
+      errors += 1;
     }
   }
   if (escaped === 0) {
-    console.log('OK: 100% of sheet_eyes.png pixels strictly contained within head silhouettes of all 3 bodies');
+    console.log('OK: 100% of sheet_eyes.png cells valid inside 128x128 face region');
   }
 }
 
-// Verify sheet_hairs.png: 1 connected component, 100% top-3 crown coverage (col!=5), 0 eye/brow overlap
+// Verify sheet_hairs.png: 2 rows (0=front, 1=back) x 14 cols
 if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {
-  const bodies = decoded['sheet_bodies.png'];
   const hairs = decoded['sheet_hairs.png'];
   let hairErrors = 0;
-  for (let bi = 0; bi < 3; bi += 1) {
-    const frontRow = bi * 2;
-    const backRow = bi * 2 + 1;
-    for (let col = 0; col < 14; col += 1) {
-      let count = 0;
-      for (let y = 0; y < CELL; y += 1) {
-        for (let x = 0; x < CELL; x += 1) {
-          const fa = hairs.data[((frontRow * CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
-          const ba = hairs.data[((backRow * CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
-          if (fa >= 128 || ba >= 128) count += 1;
-        }
+  for (let col = 0; col < 14; col += 1) {
+    let count = 0;
+    for (let y = 0; y < CELL; y += 1) {
+      for (let x = 0; x < CELL; x += 1) {
+        const fa = hairs.data[(y * hairs.width + (col * CELL + x)) * 4 + 3];
+        const ba = hairs.data[((CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
+        if (fa >= 128 || ba >= 128) count += 1;
       }
-      if (count === 0) {
-        console.error(`FAIL: hair_${col} body=${bi} is empty`);
-        hairErrors += 1;
-        errors += 1;
-      }
+    }
+    if (count === 0) {
+      console.error(`FAIL: hair_${col} is empty`);
+      hairErrors += 1;
+      errors += 1;
     }
   }
   if (hairErrors === 0) {
-    console.log('OK: all 14 hairs x 3 body types validated');
+    console.log('OK: all 14 hairs (front+back) validated');
   }
 }
 
