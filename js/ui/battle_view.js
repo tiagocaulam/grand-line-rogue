@@ -10,7 +10,7 @@ import {
   getHeroAvailableActions,
   previewActionTargets
 } from '../sim/battle_engine.js?v=11';
-import { playAttackVfx, spawnZoanTransformPoof, spawnConquerorHakiWave } from './battle_vfx.js?v=11';
+import { playAttackVfx, spawnZoanTransformPoof, spawnConquerorHakiWave, spawnImpactGlance } from './battle_vfx.js?v=12';
 import {
   playClick,
   playHit,
@@ -671,19 +671,10 @@ export function renderBattleView(container, run, node, battle, actions) {
     }, 1050);
   }
 
-  function spawnImpactBurst(uid, dmgKind) {
+  function spawnImpactBurst(uid, dmgKind, isCrit = false) {
     const center = getUnitVisualCenter(uid);
     if (!center || !vfxLayer) return;
-    const color = DMG_COLORS[dmgKind] || '#ffffff';
-    const burst = document.createElement('div');
-    burst.className = 'vfx-impact-burst';
-    burst.style.left = `${center.x}px`;
-    burst.style.top = `${center.y}px`;
-    burst.style.setProperty('--burst-color', color);
-    vfxLayer.appendChild(burst);
-    setTimeout(() => {
-      burst.remove();
-    }, 290);
+    spawnImpactGlance(vfxLayer, center, dmgKind, isCrit, dmgKind === 'heal');
   }
 
   function spawnSkyLightning(targetUid) {
@@ -919,7 +910,7 @@ export function renderBattleView(container, run, node, battle, actions) {
         return;
       }
 
-      spawnImpactBurst(hit.targetUid, dmgKind);
+      spawnImpactBurst(hit.targetUid, dmgKind, Boolean(hit.crit));
 
       if ((hit.crit || isSpecialMove) && hit.damage > 0) {
         triggerScreenShake(isSpecialMove ? 280 : 190);
