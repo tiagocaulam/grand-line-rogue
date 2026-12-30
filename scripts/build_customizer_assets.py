@@ -2209,10 +2209,14 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
     for bi, key in enumerate(BODY_KEYS):
         wy = body_anchors[key]["waistY"]
         ankle_y = body_anchors[key]["ankleY"]
+        leg_mask = body_parts[key]["legs_all"] | body_parts[key]["hips"] | body_parts[key]["shorts"]
+        leg_dilated = leg_mask | {(lx + dx, ly + dy) for lx, ly in leg_mask for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
         m128 = transform_v12_slice_to_128(marine_src, bi)
         mpx = m128.load()
         for y in range(wy + 2, ankle_y + 1):
             for x in range(36, 92):
+                if (x, y) not in leg_dilated:
+                    continue
                 r, g, b, a = mpx[x, y]
                 if a < 128:
                     continue
@@ -2338,95 +2342,135 @@ def build_coats_sheets(body_anchors, body_parts):
 
         sh_lx, sh_rx = u_span(sy + 1)
 
-        for ci in range(8):
-            if ci == 0:  # Jaqueta Pirata Curta Aberta
-                for y in range(sy - 1, wy + 1):
-                    tlx, trx = t_span(y)
-                    ulx, urx = u_span(y)
-                    t = (y - sy) / max(1, wy - sy)
-                    gap = 2 + int(t * 2.5)
-                    rcx = (tlx + trx) // 2
-                    lx = ulx if y >= sy + 1 else tlx - 1
-                    rx = urx if y >= sy + 1 else trx + 1
-                    for x in range(lx, rx + 1):
-                        if y >= sy + 1 and abs(x - rcx) < gap:
-                            continue
-                        nx = (x - lx) / max(1, rx - lx)
-                        col = shade_pri_2d(nx, t)
-                        if y == sy - 1 or (y >= sy + 1 and abs(x - rcx) == gap):
-                            col = rgba(SECONDARY_RAMP[0 if nx >= 0.5 else 1])
-                        elif y == wy:
-                            col = rgba(PRIMARY_RAMP[3])
-                        sf(ci, x, y, col)
+        coat_src = Image.open(SRC_DIR / "custom_coat_v12.png").convert("RGBA")
+        marine_src = Image.open(SRC_DIR / "custom_marine_v12.png").convert("RGBA")
+        wano_src = Image.open(SRC_DIR / "custom_wano_v12.png").convert("RGBA")
 
-            elif ci == 1:  # Bandoleira de Couro
-                slx, srx = t_span(sy)
-                wlx, wrx = t_span(wy - 1)
-                for y in range(sy, wy):
-                    t = (y - sy) / max(1, (wy - 1) - sy)
-                    bx = round(slx + t * (wrx - slx))
-                    for dx in (-1, 0, 1):
-                        col = LEATHER_DP if dx == -1 else (GOLD_HI if (dx == 0 and y % 3 == 0) else LEATHER_MID)
-                        sf(ci, bx + dx, y, col)
-                for x in range(wlx - 1, wrx + 2):
-                    sf(ci, x, wy, GOLD_HI if abs(x - (wlx + wrx) // 2) <= 1 else LEATHER_SH)
-
-            elif ci == 2:  # Sobretudo de Capitão (bold shaded lapels + billowing cape)
-                draw_cape_back(
-                    ci, sy - 1, sbot + 5,
-                    lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]) if (x < lx + 2 or (x - lx) % 6 == 0) else shade_pri_2d((x - lx) / max(1, rx - lx), t, -0.14),
-                    hem_col=GOLD_MID,
-                )
-                for y in range(sy - 1, sbot + 3):
-                    tlx, trx = t_span(y)
-                    ulx, urx = u_span(y)
-                    lx = ulx - (max(0, (y - wy) // 4) if y > wy else 0)
-                    rx = urx + (min(1, max(0, (y - wy) // 4)) if y > wy else 0)
-                    lap_l = tlx + (1 if y <= sy + 2 else 0)
-                    lap_r = trx - (1 if y <= sy + 2 else 0)
-                    for x in range(lx, rx + 1):
-                        if y > sy + 1 and lap_l < x < lap_r:
-                            continue
-                        nx = (x - lx) / max(1, rx - lx)
-                        col = shade_pri_2d(nx, (y - sy) / max(1, sbot + 3 - sy), 0.04)
-                        if y == sy - 1:
-                            col = GOLD_HI if nx >= 0.4 else GOLD_MID
-                        elif x in (lap_l, lap_r):
-                            col = GOLD_HI if y % 4 == 0 else INK
-                        elif y == sbot + 2:
-                            col = GOLD_SH
-                        sf(ci, x, y, col)
-
-            elif ci == 3:  # Capa de Capitão Pirata (custom_coat_v12.png)
-                coat_src = Image.open(SRC_DIR / "custom_coat_v12.png").convert("RGBA")
-                c128 = transform_v12_slice_to_128(coat_src, bi)
-                cpx = c128.load()
-                for y in range(CELL):
-                    for x in range(25, 101):
-                        r, g, b, a = cpx[x, y]
-                        if a < 128:
-                            continue
-                        if max(r, g, b) < 34:
+        def stamp_coat_v12(ci, max_y, mode="pirate"):
+            c128 = transform_v12_slice_to_128(coat_src, bi)
+            cpx = c128.load()
+            for y in range(CELL):
+                if y > max_y:
+                    continue
+                for x in range(25, 101):
+                    r, g, b, a = cpx[x, y]
+                    if a < 128:
+                        continue
+                    is_gold = (r > 175 and g > 115 and b < 90) or (r > 110 and g > 70 and b < 60)
+                    is_trim = (r > 120 and g < 65 and b < 65)
+                    if max(r, g, b) < 34:
+                        col = INK
+                    elif mode == "lab":
+                        if is_gold or is_trim:
+                            col = rgba(SECONDARY_RAMP[0 if r > 175 else 1])
+                        else:
+                            luma = (r + g + b) / 3.0
+                            col = WHITE_HI if luma > 88 else (WHITE_MID if luma > 56 else WHITE_SH)
+                    elif mode == "fur":
+                        if y <= sy + 3 and not (y > sy + 1 and abs(x - wcx) <= 2):
+                            col = FUR_HI if (x + y) % 2 == 0 else (FUR_MID if x > wcx - 4 else FUR_SH)
+                        elif is_gold or is_trim:
+                            col = rgba(SECONDARY_RAMP[0 if r > 175 else 1])
+                        else:
+                            luma = (r + g + b) / 3.0
+                            col = rgba(PRIMARY_RAMP[0] if luma > 88 else (PRIMARY_RAMP[1] if luma > 60 else (PRIMARY_RAMP[2] if luma > 42 else PRIMARY_RAMP[3])))
+                    elif mode == "short":
+                        if y == max_y:
                             col = INK
-                        elif r > 175 and g > 115 and b < 90:
+                        elif is_gold or is_trim:
+                            col = rgba(SECONDARY_RAMP[0 if r > 175 else 1])
+                        else:
+                            luma = (r + g + b) / 3.0
+                            col = rgba(PRIMARY_RAMP[0] if luma > 88 else (PRIMARY_RAMP[1] if luma > 60 else (PRIMARY_RAMP[2] if luma > 42 else PRIMARY_RAMP[3])))
+                    else:  # pirate (coat3)
+                        if r > 175 and g > 115 and b < 90:
                             col = GOLD_HI if r > 220 else GOLD_MID
                         elif r > 110 and g > 70 and b < 60:
                             col = GOLD_SH
-                        elif r > 120 and g < 65 and b < 65:
+                        elif is_trim:
                             col = RED_HI if r > 175 else (RED_MID if r > 140 else RED_SH)
                         else:
                             luma = (r + g + b) / 3.0
                             col = rgba(PRIMARY_RAMP[0] if luma > 88 else (PRIMARY_RAMP[1] if luma > 60 else (PRIMARY_RAMP[2] if luma > 42 else PRIMARY_RAMP[3])))
-                        sf(ci, x, y, col)
+                    sf(ci, x, y, col)
 
-            elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (custom_marine_v12.png)
-                marine_src = Image.open(SRC_DIR / "custom_marine_v12.png").convert("RGBA")
+        def clean_small_specks(ci, min_sz=5):
+            seen_c = set()
+            for cy0 in range(CELL):
+                for cx0 in range(CELL):
+                    if fpx[ci * CELL + cx0, bi * CELL + cy0][3] < 128 or (cx0, cy0) in seen_c:
+                        continue
+                    q = deque([(cx0, cy0)])
+                    seen_c.add((cx0, cy0))
+                    comp_c = []
+                    while q:
+                        qx, qy = q.popleft()
+                        comp_c.append((qx, qy))
+                        for ddx in (-1, 0, 1):
+                            for ddy in (-1, 0, 1):
+                                nx, ny = qx + ddx, qy + ddy
+                                if 0 <= nx < CELL and 0 <= ny < CELL and (nx, ny) not in seen_c and fpx[ci * CELL + nx, bi * CELL + ny][3] >= 128:
+                                    seen_c.add((nx, ny))
+                                    q.append((nx, ny))
+                    if len(comp_c) < min_sz:
+                        for qx, qy in comp_c:
+                            fpx[ci * CELL + qx, bi * CELL + qy] = (0, 0, 0, 0)
+
+        for ci in range(8):
+            if ci == 0:  # Jaqueta Pirata Curta (custom_coat_v12 cropped cleanly at waist)
+                stamp_coat_v12(ci, wy + 3, mode="short")
+                clean_small_specks(ci, 5)
+
+            elif ci == 1:  # Bandoleira de Couro (strictly inside torso silhouette)
+                slx, srx = t_span(sy)
+                wlx, wrx = t_span(wy - 1)
+                torso_mask = parts["torso"]
+                for y in range(sy, wy):
+                    t = (y - sy) / max(1, (wy - 1) - sy)
+                    bx = round(slx + t * (wrx - slx))
+                    for dx in (-1, 0, 1):
+                        if (bx + dx, y) in torso_mask:
+                            col = LEATHER_DP if dx == -1 else (GOLD_HI if (dx == 0 and y % 3 == 0) else LEATHER_MID)
+                            sf(ci, bx + dx, y, col)
+                for x in range(wlx, wrx + 1):
+                    sf(ci, x, wy, GOLD_HI if abs(x - (wlx + wrx) // 2) <= 1 else LEATHER_SH)
+
+            elif ci == 2:  # Sobretudo de Capitão (recolorable custom_marine_v12 trench coat)
+                draw_cape_back(ci, sy, sbot + 4, lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]))
                 m128 = transform_v12_slice_to_128(marine_src, bi)
                 mpx = m128.load()
                 chin_y_coat = body_anchors[key]["chinY"] - 1
                 ankle_y = body_anchors[key]["ankleY"]
                 for y in range(chin_y_coat, ankle_y):
-                    for x in range(24, 102):
+                    for x in range(28, 98):
+                        r, g, b, a = mpx[x, y]
+                        if a < 128:
+                            continue
+                        if r > 155 and g > 95 and b > 55 and (r - b) > 45 and (g - b) > 25 and not (r > 180 and g > 140 and b < 70):
+                            continue
+                        if y > wy + 2 and 44 <= x <= 84 and (r > 140 and g > 140 and b > 145):
+                            continue
+                        if max(r, g, b) < 34:
+                            col = INK
+                        elif (r > 175 and g > 115 and b < 90) or (b > r + 18 and r < 110):
+                            col = rgba(SECONDARY_RAMP[0 if (r > 200 or b > 120) else 1])
+                        else:
+                            luma = (r + g + b) / 3.0
+                            col = rgba(PRIMARY_RAMP[0] if luma > 215 else (PRIMARY_RAMP[1] if luma > 175 else (PRIMARY_RAMP[2] if luma > 120 else PRIMARY_RAMP[3])))
+                        sf(ci, x, y, col)
+                clean_small_specks(ci, 10)
+
+            elif ci == 3:  # Capa de Capitão Pirata (custom_coat_v12.png)
+                stamp_coat_v12(ci, CELL - 1, mode="pirate")
+                clean_small_specks(ci, 6)
+
+            elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (custom_marine_v12.png)
+                m128 = transform_v12_slice_to_128(marine_src, bi)
+                mpx = m128.load()
+                chin_y_coat = body_anchors[key]["chinY"] - 1
+                ankle_y = body_anchors[key]["ankleY"]
+                for y in range(chin_y_coat, ankle_y):
+                    for x in range(28, 98):
                         r, g, b, a = mpx[x, y]
                         if a < 128:
                             continue
@@ -2448,51 +2492,40 @@ def build_coats_sheets(body_anchors, body_parts):
                         else:
                             col = NAVY_SH
                         sf(ci, x, y, col)
+                clean_small_specks(ci, 10)
 
-            elif ci == 5:  # Manto de Pele de Inverno
-                draw_cape_back(
-                    ci, sy - 1, sbot + 5,
-                    lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]) if (x < lx + 2 or (x - lx) % 6 == 0) else shade_pri_2d((x - lx) / max(1, rx - lx), t, -0.14),
-                )
-                for y in range(sy - 3, sy + 3):
-                    for x in range(sh_lx - 2, sh_rx + 3):
-                        if y == sy - 3 and x in (sh_lx - 2, sh_rx + 2):
+            elif ci == 5:  # Manto de Pele de Inverno (custom_coat_v12 + plush fur collar)
+                draw_cape_back(ci, sy, sbot + 5, lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]))
+                stamp_coat_v12(ci, sbot + 6, mode="fur")
+                clean_small_specks(ci, 6)
+
+            elif ci == 6:  # Haori de Wano (custom_wano_v12 upper haori)
+                draw_cape_back(ci, sy, sbot + 2, lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]))
+                w128 = transform_v12_slice_to_128(wano_src, bi)
+                wpx = w128.load()
+                chin_y_coat = body_anchors[key]["chinY"] - 1
+                for y in range(chin_y_coat, sbot + 2):
+                    for x in range(30, 96):
+                        r, g, b, a = wpx[x, y]
+                        if a < 128:
                             continue
-                        if y == sy + 2 and x % 3 == 0:
+                        if r > 155 and g > 95 and b > 55 and (r - b) > 45 and (g - b) > 25:
                             continue
-                        sf(ci, x, y, FUR_HI if (x + y) % 2 == 0 else (FUR_MID if x > sh_lx + 1 else FUR_SH))
-
-            elif ci == 6:  # Haori de Wano
-                draw_cape_back(
-                    ci, sy, sbot + 3,
-                    lambda x, y, lx, rx, t: shade_pri_2d((x - lx) / max(1, rx - lx), t, -0.1),
-                    hem_col=rgba(SECONDARY_RAMP[1]),
-                )
-                for y in range(sy, sbot + 2):
-                    ulx, urx = u_span(y)
-                    tlx, trx = t_span(y)
-                    for x in range(ulx - 2, min(ulx + 4, tlx + 2)):
-                        col = rgba(SECONDARY_RAMP[0 if x >= tlx else 1]) if (y >= sbot or x >= tlx) else shade_pri_2d((x - ulx) / 14, (y - sy) / 30)
+                        if max(r, g, b) < 34:
+                            col = INK
+                        elif r > 155 and g > 115 and b < 75:
+                            col = rgba(SECONDARY_RAMP[0 if r > 205 else 1])
+                        elif r > b + 20 and r > 90:
+                            col = rgba(PRIMARY_RAMP[0] if r > 195 else (PRIMARY_RAMP[1] if r > 150 else (PRIMARY_RAMP[2] if r > 105 else PRIMARY_RAMP[3])))
+                        else:
+                            col = rgba(SECONDARY_RAMP[1])
                         sf(ci, x, y, col)
-                    for x in range(max(urx - 3, trx - 1), urx + 3):
-                        col = rgba(SECONDARY_RAMP[0 if x <= trx else 1]) if (y >= sbot or x <= trx) else shade_pri_2d((x - ulx) / 14, (y - sy) / 30)
-                        sf(ci, x, y, col)
+                clean_small_specks(ci, 6)
 
-            else:  # Jaleco Longo de Médico / Cientista
-                draw_cape_back(
-                    ci, sy, sbot + 5,
-                    lambda x, y, lx, rx, t: WHITE_DP if x < lx + 2 else (WHITE_SH if x < lx + 4 else WHITE_MID),
-                )
-                for y in range(sy, sbot + 4):
-                    tlx, trx = t_span(y)
-                    ulx, urx = u_span(y)
-                    lx = min(ulx, tlx - 2)
-                    rx = max(urx, trx + 2)
-                    sf(ci, lx, y, WHITE_SH); sf(ci, lx + 1, y, WHITE_MID); sf(ci, lx + 2, y, WHITE_MID); sf(ci, lx + 3, y, WHITE_HI)
-                    sf(ci, rx - 2, y, WHITE_SH); sf(ci, rx - 1, y, WHITE_MID); sf(ci, rx, y, WHITE_HI)
-                    if y == wy + 1:
-                        sf(ci, lx + 1, y, DARK_SH); sf(ci, rx - 1, y, DARK_SH)
-                sf(ci, t_span(sy)[0], sy, RED_HI)
+            else:  # Jaleco Longo de Médico / Cientista (white custom_coat_v12)
+                draw_cape_back(ci, sy, sbot + 5, lambda x, y, lx, rx, t: WHITE_SH)
+                stamp_coat_v12(ci, sbot + 6, mode="lab")
+                clean_small_specks(ci, 6)
 
     return front, back
 
@@ -2655,7 +2688,8 @@ def build_contact_sheets(sheets, meta):
             wc, wr = wpn
             is_boot = wc == 5 and wr == 1
             is_fist = wc == 0
-            behind_x = None if (is_boot or is_fist) else meta["weaponBehindMaxXByBody"][key]
+            is_front_hip = (wc == 2 and wr == 0) or (wc == 5 and wr == 0)
+            behind_x = None if (is_boot or is_fist or is_front_hip) else meta["weaponBehindMaxXByBody"][key]
             apply_layer_with_swap(c, crop_cell(sheets["weapons"], wc, wr * 3 + bi), 0, 0, None, behind_max_x=behind_x)
         return add_outline(c, OUTLINE)
 

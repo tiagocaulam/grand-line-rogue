@@ -130,39 +130,52 @@ export function spawnPunchEffect(vfxLayer, center, isHeavy = false, color = '#ff
 
 export function spawnGatlingBarrage(vfxLayer, from, to, opts = {}) {
   if (!vfxLayer || !from || !to) return;
-  const count = opts.heavy ? 9 : 6;
+  const count = opts.heavy ? 10 : 7;
   const isFire = Boolean(opts.isFire);
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const dist = Math.max(48, Math.hypot(dx, dy));
   const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const armColor = isFire ? '#ff7b29' : opts.gear ? '#f8fafc' : '#f1b993';
-  const fistColor = isFire ? '#dc2626' : opts.gear ? '#1f2937' : '#d62828';
-  const glowColor = isFire ? '#fde047' : opts.gear ? '#f8fafc' : '#ffd166';
+  const skinFill = isFire ? '#f59e0b' : '#f0b284';
+  const skinShade = isFire ? '#b45309' : '#d9895b';
+  const outline = isFire ? '#fef08a' : '#7c2d12';
+  const glowColor = isFire ? '#fde047' : opts.heavy ? '#ef4444' : 'rgba(240, 178, 132, 0.8)';
 
   for (let i = 0; i < count; i += 1) {
-    const spreadY = ((i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 11)) + (Math.random() - 0.5) * 8;
-    const delay = i * (opts.heavy ? 48 : 56);
-    const armLen = Math.round(dist * (0.86 + Math.random() * 0.16));
+    const curveSign = i % 2 === 0 ? -1 : 1;
+    const spreadY = ((i % 2 === 0 ? -1 : 1) * (8 + (i % 3) * 9)) + (Math.random() - 0.5) * 6;
+    const delay = i * (opts.heavy ? 50 : 58);
+    const armLen = Math.round(dist * (0.86 + (i % 3) * 0.08));
+    const ctrlY = Math.round(50 + curveSign * (24 + (i % 3) * 11));
+    const fistY = Math.round(50 + curveSign * 5);
 
     setTimeout(() => {
       if (!vfxLayer.isConnected) return;
       spawnTempEl(
         vfxLayer,
-        'vfx-gatling-arm',
+        `vfx-gatling-arm vfx-gatling-sickle ${opts.heavy ? 'is-heavy' : ''}`,
         `
-          <div class="vfx-gatling-stretch" style="width:${armLen}px;background:linear-gradient(90deg, transparent 0%, ${armColor} 32%, ${armColor} 100%);box-shadow:0 0 8px ${glowColor};">
-            <span class="vfx-gatling-fist" style="background:${fistColor};border-color:${glowColor};"></span>
-          </div>
+          <svg viewBox="0 0 ${armLen + 26} 100" width="${armLen + 26}" height="100" style="overflow:visible;" aria-hidden="true">
+            <path d="M 4 50 Q ${Math.round(armLen * 0.52)} ${ctrlY} ${armLen} ${fistY}"
+              stroke="${glowColor}" stroke-width="${opts.heavy ? 18 : 13}" stroke-linecap="round" fill="none" opacity="0.32"/>
+            <path d="M 4 50 Q ${Math.round(armLen * 0.52)} ${ctrlY} ${armLen} ${fistY}"
+              stroke="${outline}" stroke-width="${opts.heavy ? 14 : 10}" stroke-linecap="round" fill="none"/>
+            <path d="M 4 50 Q ${Math.round(armLen * 0.52)} ${ctrlY} ${armLen} ${fistY}"
+              stroke="${skinFill}" stroke-width="${opts.heavy ? 10 : 7}" stroke-linecap="round" fill="none"/>
+            <path d="M ${Math.round(armLen * 0.25)} ${Math.round(50 + curveSign * 8)} Q ${Math.round(armLen * 0.58)} ${ctrlY + curveSign * 2} ${armLen - 4} ${fistY}"
+              stroke="${skinShade}" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.72"/>
+            <circle cx="${armLen + 4}" cy="${fistY}" r="${opts.heavy ? 12 : 9}" fill="${skinFill}" stroke="${outline}" stroke-width="2.5"/>
+            <circle cx="${armLen + 6}" cy="${fistY - 2}" r="${opts.heavy ? 5 : 3.5}" fill="#fde6d2" opacity="0.65"/>
+          </svg>
         `,
-        `left:${from.x}px;top:${from.y + spreadY}px;transform-origin:0 50%;transform:rotate(${angleDeg}deg);`,
+        `left:${from.x}px;top:${from.y + spreadY * 0.4}px;transform-origin:0 50px;transform:translateY(-50px) rotate(${angleDeg + curveSign * 4}deg);`,
         240
       );
       spawnTempEl(
         vfxLayer,
         'vfx-punch-burst is-mini',
         `<span class="vfx-impact-ring" style="--ring-color:${esc(glowColor)}"></span>`,
-        `left:${to.x + (Math.random() - 0.5) * 28}px;top:${to.y + spreadY * 0.85}px;`,
+        `left:${to.x + (Math.random() - 0.5) * 24}px;top:${to.y + spreadY * 0.75}px;`,
         220
       );
     }, delay);
@@ -270,21 +283,37 @@ export function spawnIceSpikesEffect(vfxLayer, center, isHeavy = false) {
   );
 }
 
-export function spawnDarkVortexEffect(vfxLayer, center, isHeavy = false, isQuake = false) {
+export function spawnDarkVortexEffect(vfxLayer, center, isHeavy = false, isQuake = false, from = null) {
   if (!vfxLayer || !center) return;
   if (isQuake) {
+    if (from) {
+      spawnTempEl(
+        vfxLayer,
+        'vfx-quake-origin',
+        `<svg viewBox="0 0 90 90" width="84" height="84" aria-hidden="true">
+          <circle cx="45" cy="45" r="22" fill="rgba(224,242,254,0.35)" stroke="#ffffff" stroke-width="3" />
+          <circle cx="45" cy="45" r="34" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 5" />
+        </svg>`,
+        `left:${from.x}px;top:${from.y}px;`,
+        380
+      );
+    }
+    const sz = isHeavy ? 210 : 155;
     spawnTempEl(
       vfxLayer,
       'vfx-quake-cracks',
       `
-        <svg viewBox="0 0 160 160" width="${isHeavy ? 180 : 130}" height="${isHeavy ? 180 : 130}" aria-hidden="true">
-          <circle cx="80" cy="80" r="24" fill="rgba(255,255,255,0.45)" />
-          <path d="M80 80 L25 32 M80 80 L138 28 M80 80 L18 112 M80 80 L144 126 M80 80 L76 12 M80 80 L88 148 M46 50 L36 74 M112 52 L130 68" stroke="#ffffff" stroke-width="3.5" fill="none" stroke-linecap="round"/>
-          <path d="M80 80 L25 32 M80 80 L138 28 M80 80 L18 112 M80 80 L144 126 M80 80 L76 12 M80 80 L88 148" stroke="#38bdf8" stroke-width="1.5" fill="none" opacity="0.85"/>
+        <svg viewBox="0 0 180 180" width="${sz}" height="${sz}" aria-hidden="true">
+          <circle cx="90" cy="90" r="26" fill="rgba(224,242,254,0.36)" />
+          <circle cx="90" cy="90" r="44" fill="none" stroke="rgba(56,189,248,0.65)" stroke-width="2.5" />
+          <path d="M90 90 L70 72 L58 55 L34 42 L20 24 M90 90 L112 72 L126 52 L152 38 L164 20 M90 90 L66 106 L44 114 L26 136 L12 150 M90 90 L114 108 L138 122 L154 146 L168 162 M90 90 L84 62 L96 42 L86 14 M90 90 L98 118 L86 142 L96 168 M58 55 L42 68 M126 52 L144 66 M44 114 L38 96 M138 122 L152 106"
+            stroke="#0ea5e9" stroke-width="5.5" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.45"/>
+          <path d="M90 90 L70 72 L58 55 L34 42 L20 24 M90 90 L112 72 L126 52 L152 38 L164 20 M90 90 L66 106 L44 114 L26 136 L12 150 M90 90 L114 108 L138 122 L154 146 L168 162 M90 90 L84 62 L96 42 L86 14 M90 90 L98 118 L86 142 L96 168 M58 55 L42 68 M126 52 L144 66 M44 114 L38 96 M138 122 L152 106"
+            stroke="#ffffff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       `,
       `left:${center.x}px;top:${center.y}px;`,
-      520
+      600
     );
     return;
   }
@@ -365,6 +394,128 @@ export function spawnImuAttackVfx(vfxLayer, stageWrap, moveName, targetCenters, 
   if (triggerScreenShake) triggerScreenShake(260);
 }
 
+export function spawnBulletProjectile(vfxLayer, from, to, color = '#ffd166', isHeavy = false) {
+  if (!vfxLayer || !from || !to) return;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const travelMs = 150;
+
+  spawnTempEl(
+    vfxLayer,
+    'vfx-muzzle-flash',
+    `<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
+      <polygon points="20,2 24,15 38,20 24,25 20,38 15,25 2,20 15,15" fill="#fef08a" stroke="#f97316" stroke-width="1.5"/>
+    </svg>`,
+    `left:${from.x}px;top:${from.y}px;`,
+    160
+  );
+
+  spawnTempEl(
+    vfxLayer,
+    `vfx-bullet-projectile ${isHeavy ? 'is-heavy' : ''}`,
+    `<svg viewBox="0 0 76 28" width="${isHeavy ? 88 : 68}" height="${isHeavy ? 32 : 24}" aria-hidden="true">
+      <line x1="2" y1="8" x2="40" y2="8" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+      <line x1="8" y1="14" x2="48" y2="14" stroke="#bae6fd" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="2" y1="20" x2="40" y2="20" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
+      <path d="M44 9 L64 9 Q74 14 64 19 L44 19 Z" fill="${esc(color)}" stroke="#ffffff" stroke-width="1.5"/>
+    </svg>`,
+    `left:${from.x}px;top:${from.y}px;--dx:${dx}px;--dy:${dy}px;--proj-angle:${angle}deg;--travel-ms:${travelMs}ms;`,
+    travelMs + 60
+  );
+
+  setTimeout(() => {
+    if (vfxLayer.isConnected) {
+      spawnPunchEffect(vfxLayer, to, isHeavy, color);
+    }
+  }, Math.round(travelMs * 0.85));
+}
+
+export function spawnElectricArc(vfxLayer, from, to, isHeavy = false) {
+  if (!vfxLayer || !from || !to) return;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dist = Math.max(40, Math.hypot(dx, dy));
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const segments = Math.max(5, Math.min(10, Math.round(dist / 36)));
+  let pts = `0,36`;
+  let branch = '';
+  for (let i = 1; i < segments; i++) {
+    const px = Math.round((dist * i) / segments);
+    const py = Math.round(36 + (i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 6));
+    pts += ` L${px},${py}`;
+    if (i === 2 || i === segments - 2) {
+      const bSign = i % 2 === 0 ? -1 : 1;
+      branch += ` M${px},${py} L${px + 18},${py + bSign * 22} L${px + 34},${py + bSign * 26}`;
+    }
+  }
+  pts += ` L${Math.round(dist)},36`;
+
+  spawnTempEl(
+    vfxLayer,
+    `vfx-electric-arc ${isHeavy ? 'is-heavy' : ''}`,
+    `<svg viewBox="0 0 ${Math.round(dist + 8)} 72" width="${Math.round(dist + 8)}" height="72" style="overflow:visible;" aria-hidden="true">
+      <path d="M${pts}${branch}" stroke="#38bdf8" stroke-width="${isHeavy ? 9 : 6}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+      <path d="M${pts}${branch}" stroke="#fef08a" stroke-width="${isHeavy ? 3.5 : 2.5}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+    `left:${from.x}px;top:${from.y}px;transform-origin:0 36px;transform:translateY(-36px) rotate(${angle}deg);`,
+    320
+  );
+
+  setTimeout(() => {
+    if (vfxLayer.isConnected) {
+      spawnSkyLightningEffect(vfxLayer, to, isHeavy);
+    }
+  }, 75);
+}
+
+export function spawnMeleeTrail(vfxLayer, from, to, color = '#ffffff', isHeavy = false) {
+  if (!vfxLayer || !from || !to) return;
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dist = Math.max(30, Math.hypot(dx, dy));
+  const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  spawnTempEl(
+    vfxLayer,
+    'vfx-melee-trail',
+    `<svg viewBox="0 0 ${Math.round(dist)} 36" width="${Math.round(dist)}" height="36" aria-hidden="true">
+      <path d="M4 18 Q ${Math.round(dist * 0.5)} ${isHeavy ? 4 : 10} ${Math.round(dist - 4)} 18" stroke="${esc(color)}" stroke-width="${isHeavy ? 5 : 3}" stroke-linecap="round" fill="none" opacity="0.85"/>
+      <path d="M8 22 Q ${Math.round(dist * 0.55)} 16 ${Math.round(dist - 2)} 18" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.7"/>
+    </svg>`,
+    `left:${from.x}px;top:${from.y}px;transform-origin:0 18px;transform:translateY(-18px) rotate(${angle}deg);`,
+    220
+  );
+}
+
+export function spawnConquerorHakiWave(vfxLayer, stageEl, from, actorName = '', canceled = false) {
+  if (!vfxLayer || !from) return;
+  if (stageEl) {
+    stageEl.classList.add('is-haki-grayscale');
+    setTimeout(() => {
+      if (stageEl.isConnected) stageEl.classList.remove('is-haki-grayscale');
+    }, 460);
+  }
+  spawnTempEl(
+    vfxLayer,
+    `vfx-haki-rei-wave ${canceled ? 'is-canceled' : ''}`,
+    `<svg viewBox="0 0 240 240" width="240" height="240" aria-hidden="true">
+      <circle cx="120" cy="120" r="98" fill="none" stroke="#111827" stroke-width="10" opacity="0.78"/>
+      <circle cx="120" cy="120" r="92" fill="none" stroke="#ef4444" stroke-width="5" opacity="0.92"/>
+      <circle cx="120" cy="120" r="64" fill="none" stroke="#a855f7" stroke-width="3.5" stroke-dasharray="14 8" opacity="0.85"/>
+    </svg>`,
+    `left:${from.x}px;top:${from.y}px;`,
+    520
+  );
+  spawnTempEl(
+    vfxLayer,
+    `vfx-haki-rei-banner ${canceled ? 'is-canceled' : ''}`,
+    `<div class="vfx-haki-rei-title">👑 HAKI DO REI!</div>
+     <div class="vfx-haki-rei-sub">${esc(actorName)}${canceled ? ' — ANULADO!' : ''}</div>`,
+    `left:${from.x}px;top:${Math.max(32, from.y - 54)}px;`,
+    1050
+  );
+}
+
 /**
  * Dispatcher central de VFX cinematográficos do Grand Line Rogue v10.
  */
@@ -407,7 +558,6 @@ export function playAttackVfx(ctx, payload) {
   const isRangedActor = actor.row === 'back' || ['fire', 'ice', 'dark', 'pierce', 'explosive'].includes(dmgKind);
   const travelMs = isSpecialMove ? 250 : 210;
 
-  // Para múltiplos golpes no mesmo alvo, limita a 4 rajadas visuais escalonadas
   const targetHitCounts = new Map();
   const hitCenters = [];
   for (const h of hits) {
@@ -424,7 +574,7 @@ export function playAttackVfx(ctx, payload) {
     setTimeout(() => {
       if (!vfxLayer.isConnected) return;
       if (isQuake) {
-        spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, true);
+        spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, true, from);
       } else if (dmgKind === 'electric') {
         spawnSkyLightningEffect(vfxLayer, c, isSpecialMove || isFruitSpecial);
       } else if (dmgKind === 'slash') {
@@ -434,7 +584,7 @@ export function playAttackVfx(ctx, payload) {
       } else if (dmgKind === 'ice') {
         spawnIceSpikesEffect(vfxLayer, c, isSpecialMove || isFruitSpecial);
       } else if (dmgKind === 'dark') {
-        spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, false);
+        spawnDarkVortexEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, false, from);
       } else {
         spawnPunchEffect(vfxLayer, c, isSpecialMove || isFruitSpecial, accent);
       }
@@ -445,7 +595,7 @@ export function playAttackVfx(ctx, payload) {
     const primary = validTargets[0];
     spawnGatlingBarrage(vfxLayer, from, primary, {
       heavy: isSpecialMove || isFruitSpecial,
-      isFire: dmgKind === 'fire' || lowerName.includes('red hawk') || lowerName.includes('rocc'),
+      isFire: dmgKind === 'fire' || lowerName.includes('red hawk') || lowerName.includes('roc'),
       gear: moveFruitId === 'gomu_gomu' || actor.fruitId === 'gomu_gomu'
     });
     if (triggerScreenShake && (isSpecialMove || isFruitSpecial)) triggerScreenShake(340);
@@ -470,16 +620,29 @@ export function playAttackVfx(ctx, payload) {
       const delay = idxOnTarget * 85 + idx * 35;
       setTimeout(() => {
         if (vfxLayer.isConnected) {
-          spawnLaserBeam(vfxLayer, from, center, '#ffd166', isSpecialMove || isFruitSpecial);
+          spawnBulletProjectile(vfxLayer, from, center, '#ffd166', isSpecialMove || isFruitSpecial);
         }
       }, delay);
     });
     return;
   }
 
+  if (dmgKind === 'electric' && from) {
+    hitCenters.forEach(({ center, idxOnTarget }, idx) => {
+      const delay = idxOnTarget * 90 + idx * 40;
+      setTimeout(() => {
+        if (vfxLayer.isConnected) {
+          spawnElectricArc(vfxLayer, from, center, isSpecialMove || isFruitSpecial);
+        }
+      }, delay);
+    });
+    if (triggerScreenShake && (isSpecialMove || isFruitSpecial)) triggerScreenShake(320);
+    return;
+  }
+
   hitCenters.forEach(({ center, idxOnTarget }, idx) => {
     const stagger = idxOnTarget * 95 + idx * 42;
-    if (from && isRangedActor && dmgKind !== 'electric' && !isQuake) {
+    if (from && isRangedActor && !isQuake) {
       setTimeout(() => {
         if (vfxLayer.isConnected) {
           spawnTravelingProjectile(vfxLayer, from, center, dmgKind, accent, isSpecialMove || isFruitSpecial, travelMs);
@@ -487,7 +650,14 @@ export function playAttackVfx(ctx, payload) {
       }, stagger);
       spawnBurst(center, stagger + Math.round(travelMs * 0.72));
     } else {
-      spawnBurst(center, stagger);
+      if (from) {
+        setTimeout(() => {
+          if (vfxLayer.isConnected) {
+            spawnMeleeTrail(vfxLayer, from, center, accent, isSpecialMove || isFruitSpecial);
+          }
+        }, stagger);
+      }
+      spawnBurst(center, stagger + (from ? 55 : 0));
     }
   });
 

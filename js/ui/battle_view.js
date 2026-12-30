@@ -10,7 +10,7 @@ import {
   getHeroAvailableActions,
   previewActionTargets
 } from '../sim/battle_engine.js?v=11';
-import { playAttackVfx, spawnZoanTransformPoof } from './battle_vfx.js?v=11';
+import { playAttackVfx, spawnZoanTransformPoof, spawnConquerorHakiWave } from './battle_vfx.js?v=11';
 import {
   playClick,
   playHit,
@@ -1797,8 +1797,33 @@ export function renderBattleView(container, run, node, battle, actions) {
     container.querySelectorAll('.arena-unit.is-entering').forEach((el) => el.classList.remove('is-entering'));
   }, entranceDurationMs);
 
+  const conqList = Array.isArray(battle.conquerorOpenings) ? battle.conquerorOpenings : [];
+  const conqDurationMs = conqList.length > 0 ? conqList.length * 750 : 0;
+
+  if (conqList.length > 0) {
+    conqList.forEach((conqEv, idx) => {
+      setTimeout(() => {
+        if (destroyed) return;
+        const from = getUnitVisualCenter(conqEv.actorUid);
+        if (from && vfxLayer) {
+          spawnConquerorHakiWave(vfxLayer, stageWrap, from, conqEv.actorName, conqEv.canceled);
+        }
+        feedLine.textContent = conqEv.canceled
+          ? `👑 HAKI DO REI! ${conqEv.actorName} (Nv.${conqEv.level}) colidiu com o Haki do Rei adversário e foi anulado!`
+          : `👑 HAKI DO REI! ${conqEv.actorName} (Nv.${conqEv.level}) varreu a arena!`;
+        if (!conqEv.canceled && Array.isArray(conqEv.hits)) {
+          for (const h of conqEv.hits) {
+            triggerHitEffects(conqEv.actorUid, h, 'haki', null);
+          }
+        }
+      }, entranceDurationMs + idx * 750);
+    });
+  }
+
   if (battle.openingHits && battle.openingHits.length > 0) {
-    feedLine.textContent = battle.log[0] || `${battle.openingHits[0].moveName}!`;
+    if (conqList.length === 0) {
+      feedLine.textContent = battle.log[0] || `${battle.openingHits[0].moveName}!`;
+    }
     battle.openingHits.forEach((openEv, idx) => {
       setTimeout(() => {
         if (destroyed) return;
@@ -1806,18 +1831,18 @@ export function renderBattleView(container, run, node, battle, actions) {
         for (const h of hitList) {
           triggerHitEffects(openEv.actorUid, h, openEv.dmgKind || 'pierce', null);
         }
-      }, entranceDurationMs + idx * 220);
+      }, entranceDurationMs + conqDurationMs + idx * 220);
     });
   }
 
   if (battle.status !== 'ongoing') {
     setTimeout(() => {
       if (!destroyed) showBattleOutcome();
-    }, entranceDurationMs);
+    }, entranceDurationMs + conqDurationMs);
   } else {
     timerId = setTimeout(() => {
       startOrScheduleTurn(0, true);
-    }, entranceDurationMs + 140);
+    }, entranceDurationMs + conqDurationMs + 140);
   }
 
   return { destroy };

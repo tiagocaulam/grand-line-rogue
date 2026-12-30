@@ -2396,21 +2396,32 @@ function testV10Features() {
     grantXpToCrew(heroRun, 2500);
     assert.ok(hero.level > heroLvlBefore && hero.statPoints === (hero.level - heroLvlBefore) * 3, 'custom_hero deve receber +3 statPoints por nível ganho');
 
-    // Haki do Rei: bloqueado antes dos requisitos, liberado apos cumprir tudo
+    // Haki do Rei: bloqueado antes dos requisitos, desperta automaticamente ao cumprir tudo (Nv 50 + 2 Hakis + dano + 3 tecnicas Nv 5)
     const blockedConq = learnHaki(heroRun, hero.uid, 'conqueror');
     assert.ok(!blockedConq.ok, 'Haki do Rei deve exigir requisitos rigorosos');
-    hero.level = 35;
-    learnHaki(heroRun, hero.uid, 'armament', { free: true });
-    learnHaki(heroRun, hero.uid, 'observation', { free: true });
-    heroRun.stats.totalDamage = 25000;
-    heroRun.stats.bossesDefeated = 6;
-    const gateOk = canUnlockConquerorHaki(heroRun, hero);
-    assert.ok(gateOk.eligible, 'canUnlockConquerorHaki deve liberar quando todos requisitos forem cumpridos');
     const preConqStats = computeCharacterStats(hero, heroRun);
-    const conqHakiRes = learnHaki(heroRun, hero.uid, 'conqueror');
-    assert.ok(conqHakiRes.ok && hero.haki.conqueror, 'Haki do Rei deve despertar ao cumprir requisitos');
+    hero.level = 50;
+    hero.skillLevels = { ...(hero.skillLevels || {}), basic: 4, tactical: 4, classSpecial: 4 };
+    heroRun.stats.totalDamage = 70000;
+    learnHaki(heroRun, hero.uid, 'armament', { free: true });
+    assert.ok(!hero.haki.conqueror, 'Haki do Rei nao deve despertar antes de ter os dois Hakis');
+    learnHaki(heroRun, hero.uid, 'observation', { free: true });
+    assert.ok(hero.haki.conqueror, 'Haki do Rei deve despertar automaticamente ao cumprir todos os requisitos');
+    const gateOk = canUnlockConquerorHaki(heroRun, hero);
+    assert.ok(gateOk.eligible, 'canUnlockConquerorHaki deve estar elegivel quando todos requisitos forem cumpridos');
     const postConqStats = computeCharacterStats(hero, heroRun);
     assert.ok(postConqStats.atk > preConqStats.atk && postConqStats.armorPenPct >= 0.25, 'Haki do Rei deve elevar ATQ e penetracao de DEF');
+
+    // Abertura de batalha com Haki do Rei: dano + debuff no 1o turno, ou anulacao em choque de Reis (ordem de nivel)
+    const conqBattle = createBattleState(heroRun, [{ id: 'morgan', level: 10 }], { rng: makeRng(7711) });
+    assert.equal(conqBattle.conquerorOpenings.length, 1, 'Deve registrar 1 onda de Haki do Rei');
+    assert.equal(conqBattle.conquerorOpenings[0].canceled, false, 'Sem Haki do Rei inimigo, onda nao e anulada');
+    assert.ok(conqBattle.conquerorOpenings[0].hits[0]?.damage > 0 && conqBattle.enemies[0]?.statuses?.slow >= 1, 'Onda de Haki do Rei deve causar dano e debuff no 1o turno');
+
+    const clashBattle = createBattleState(heroRun, [{ id: 'arlong', level: 65, haki: { armament: true, observation: true, conqueror: true } }], { rng: makeRng(7712) });
+    assert.equal(clashBattle.conquerorOpenings.length, 2, 'Ambos usuarios de Haki do Rei devem disparar ondas na abertura');
+    assert.ok(clashBattle.conquerorOpenings[0].level >= clashBattle.conquerorOpenings[1].level, 'Ondas devem ser ordenadas por nivel decrescente');
+    assert.ok(clashBattle.conquerorOpenings.every((o) => o.canceled && o.hits.length === 0), 'Choque de Haki do Rei deve anular dano e debuff de ambos os lados');
     const beforeAlloc = computeCharacterStats(hero, heroRun);
     const alRes = allocateHeroStatPoint(heroRun, 'atk', 2);
     assert.ok(alRes.ok && hero.allocatedStats.atk === 7);

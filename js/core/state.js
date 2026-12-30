@@ -81,9 +81,9 @@ const HAKI_COSTS = {
 };
 
 export const CONQUEROR_HAKI_REQS = {
-  minLevel: 32,
-  minTotalDamage: 18000,
-  minBossesDefeated: 5
+  minLevel: 50,
+  minTotalDamage: 65000,
+  minLevel5Skills: 3
 };
 
 let uidCounter = 1;
@@ -1408,6 +1408,7 @@ export function upgradeMemberMove(run, memberUid, skillSlotOrOpts = 'classSpecia
   if (upgrade.skillSlot === 'classSpecial') {
     found.member.moveTier = upgrade.nextTier;
   }
+  checkAutoConquerorHaki(run);
   return {
     ok: true,
     member: found.member,
@@ -1530,19 +1531,39 @@ export function canUnlockConquerorHaki(run, member) {
   const hasArm = Boolean(member.haki?.armament);
   const hasObs = Boolean(member.haki?.observation);
   const totalDmg = Number(run?.stats?.totalDamage || 0);
-  const bosses = Number(run?.stats?.bossesDefeated || 0);
+  const sl = member.skillLevels || { classSpecial: member.moveTier || 0 };
+  const level5Skills = ['basic', 'tactical', 'classSpecial', 'fruitBasic', 'fruitSpecial']
+    .filter((k) => Number(sl[k] || 0) >= MAX_SKILL_TIER).length;
 
   const checks = [
     { label: `Nível ${CONQUEROR_HAKI_REQS.minLevel}+ (atual: ${lvl})`, met: lvl >= CONQUEROR_HAKI_REQS.minLevel },
     { label: 'Dominar Haki do Armamento e da Observação', met: hasArm && hasObs },
     { label: `${CONQUEROR_HAKI_REQS.minTotalDamage.toLocaleString('pt-BR')} dano acumulado (atual: ${totalDmg.toLocaleString('pt-BR')})`, met: totalDmg >= CONQUEROR_HAKI_REQS.minTotalDamage },
-    { label: `${CONQUEROR_HAKI_REQS.minBossesDefeated} chefes derrotados (atual: ${bosses})`, met: bosses >= CONQUEROR_HAKI_REQS.minBossesDefeated }
+    { label: `${CONQUEROR_HAKI_REQS.minLevel5Skills} técnicas no nível 5 (atual: ${level5Skills})`, met: level5Skills >= CONQUEROR_HAKI_REQS.minLevel5Skills }
   ];
 
   return {
     eligible: checks.every((c) => c.met),
     checks
   };
+}
+
+export function checkAutoConquerorHaki(run) {
+  if (!run) return [];
+  const awakened = [];
+  for (const member of [...(run.crew || []), ...(run.bench || [])]) {
+    if (!member || member.haki?.conqueror) continue;
+    const gate = canUnlockConquerorHaki(run, member);
+    if (gate.eligible) {
+      if (!member.haki || typeof member.haki !== 'object') {
+        member.haki = { armament: false, observation: false, conqueror: false };
+      }
+      member.haki.conqueror = true;
+      syncMemberMaxHp(member, run.crew, run.bench, true);
+      awakened.push(member);
+    }
+  }
+  return awakened;
 }
 
 export function learnHaki(run, memberUid, kind, { free = false } = {}) {
@@ -1577,6 +1598,7 @@ export function learnHaki(run, memberUid, kind, { free = false } = {}) {
   }
   found.member.haki[kind] = true;
   const stats = syncMemberMaxHp(found.member, run.crew, run.bench, true);
+  checkAutoConquerorHaki(run);
   return {
     ok: true,
     member: found.member,
@@ -2684,6 +2706,7 @@ export function grantXpToCrew(run, totalXp) {
     applyToMember(member, benchXp, true);
   }
 
+  checkAutoConquerorHaki(run);
   return events;
 }
 

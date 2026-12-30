@@ -1846,7 +1846,7 @@ export function renderBagDetailModal(container, run, state, actions) {
 
     let filterFn = null;
     if (!isParty && item.usableOutOfBattle) {
-      if (isUpgradeMove) filterFn = (m) => Boolean(getNextMoveUpgrade(m));
+      if (isUpgradeMove) filterFn = (m) => getMemberUpgradeableSkills(m).some((s) => s.canUpgrade);
       else if (learnHakiKind) filterFn = (m) => !m.haki?.[learnHakiKind];
       else if (isRevive) filterFn = (m) => m.hp <= 0;
       else filterFn = (m) => m.hp > 0;
@@ -1871,7 +1871,7 @@ export function renderBagDetailModal(container, run, state, actions) {
           ? state.bagSkillSlot
           : (upSkills[0]?.skillSlot || 'classSpecial');
         state.bagSkillSlot = pickedSlot;
-        const up = upSkills.find((s) => s.skillSlot === pickedSlot) || getNextMoveUpgrade(targetMember);
+        const up = upSkills.find((s) => s.skillSlot === pickedSlot) || upSkills[0] || getNextMoveUpgrade(targetMember);
         if (!up) {
           previewText = `${targetTpl?.shortName || targetMember.charId} já atingiu o estágio máximo de todas as técnicas.`;
           canUse = false;

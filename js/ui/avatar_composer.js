@@ -315,7 +315,8 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   if (wpn && wpn.col >= 0) {
     const isBoot = wpn.id === 'wpn_cozinheiro_1';
     const isFistWrap = wpn.col === 0;
-    const behindMaxX = (!isBoot && !isFistWrap && typeof body.weaponBehindMaxX === 'number')
+    const isFrontHip = wpn.id === 'wpn_atirador_0' || wpn.id === 'wpn_cozinheiro_0';
+    const behindMaxX = (!isBoot && !isFistWrap && !isFrontHip && typeof body.weaponBehindMaxX === 'number')
       ? body.weaponBehindMaxX
       : -1;
     blitCell(rawBuf, 'weapons', wpn.col, (wpn.row || 0) * 3 + bi, 0, 0, null, -1, behindMaxX);

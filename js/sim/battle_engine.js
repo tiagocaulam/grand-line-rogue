@@ -23,7 +23,8 @@ import {
   grantXpToCrew,
   getOwnedFruitIds,
   addFruitToBagUnique,
-  recordRunToImuRank
+  recordRunToImuRank,
+  checkAutoConquerorHaki
 } from '../core/state.js';
 
 const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
@@ -249,6 +250,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
       hasHaki: true,
       hasArmamentHaki: true,
       hasObservationHaki: true,
+      hasConquerorHaki: true,
       seastoneAttack: false,
       berryBonus: 0,
       skillPowerBonus: 0,
@@ -331,7 +333,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const hakiEvasionBonus = hasObservationHaki ? 0.04 : 0;
 
   const bossAtkBonus = effectiveIsBoss
-    ? (islandScale <= 2 ? 1.08 : islandScale <= 7 ? 1.13 : 1.22)
+    ? (islandScale <= 2 ? 1.08 : islandScale <= 7 ? 1.13 : 1.25)
     : hasBossInEncounter
       ? (islandScale <= 7 ? 1.08 : 1.15)
       : 1.0;
@@ -351,7 +353,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   ) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus) * revisitProfile.atkMult;
   const enemyHpMult = (
     effectiveIsBoss
-      ? (islandScale <= 1 ? 0.90 : islandScale <= 7 ? 0.85 : islandScale >= 15 ? 1.60 : 1.20)
+      ? (islandScale <= 1 ? 0.90 : islandScale <= 7 ? 0.85 : islandScale >= 15 ? 1.95 : 1.26)
       : tpl.isElite
         ? (islandScale <= 0 ? 0.96 : islandScale <= 7 ? 0.80 : 1.00)
         : (islandScale <= 0 ? 1.00 : islandScale <= 7 ? 0.80 : 0.96)
@@ -397,6 +399,12 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     hasHaki,
     hasArmamentHaki,
     hasObservationHaki,
+    hasConquerorHaki: Boolean(
+      (typeof spec === 'object' && spec?.haki?.conqueror) ||
+      tpl.haki?.conqueror ||
+      tpl.hasConquerorHaki ||
+      (effectiveIsBoss && ['kaido', 'big_mom', 'shanks', 'doflamingo', 'katakuri', 'whitebeard', 'roger', 'garp', 'sengoku', 'yamato'].includes(enemyId))
+    ),
     seastoneAttack: stats.seastoneAttack,
     berryBonus: 0,
     skillPowerBonus: stats.skillPowerBonus,
@@ -787,6 +795,7 @@ export function createImuRaidBattleState(run, opts = {}) {
     turnCount: 1,
     log: ['O Trono Vazio se abre! TODO O BANDO avança contra Imu — cause o máximo de dano possível!'],
     openingHits: [],
+    conquerorOpenings: [],
     status: 'ongoing',
     winner: null,
     consumables: { ...(run?.bag?.consumables || {}) },
@@ -803,6 +812,7 @@ export function createImuRaidBattleState(run, opts = {}) {
     enumerable: false
   });
 
+  applyConquerorHakiOpenings(battle, rng);
   battle.turnQueue = buildTurnQueue(battle);
   return battle;
 }
@@ -866,6 +876,7 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     turnCount: 1,
     log: [],
     openingHits: [],
+    conquerorOpenings: [],
     status: 'ongoing',
     winner: null,
     consumables: { ...(run?.bag?.consumables || {}) },
@@ -881,6 +892,8 @@ export function createBattleState(run, enemySpecs, opts = {}) {
     writable: true,
     enumerable: false
   });
+
+  applyConquerorHakiOpenings(battle, rng);
 
   // Itens táticos automáticos no início do combate (sem uso manual ativo)
   if ((battle.consumables.bala_canhao || 0) > 0 && (battle.tier !== 'common' || enemies.length >= 3)) {
@@ -953,6 +966,55 @@ export function createBattleState(run, enemySpecs, opts = {}) {
   }
 
   return battle;
+}
+
+function applyConquerorHakiOpenings(battle, rng) {
+  battle.conquerorOpenings = [];
+  const allUnits = [...(battle.allies || []), ...(battle.enemies || [])].filter((u) => u && u.hp > 0);
+  const conquerors = allUnits
+    .filter((u) => Boolean(u.hasConquerorHaki || u.haki?.conqueror))
+    .sort((a, b) => (b.level || 1) - (a.level || 1));
+
+  if (conquerors.length === 0) return;
+
+  const allyHasConq = conquerors.some((u) => u.side === 'ally');
+  const enemyHasConq = conquerors.some((u) => u.side === 'enemy');
+
+  for (const user of conquerors) {
+    const canceled = user.side === 'ally' ? enemyHasConq : allyHasConq;
+    if (battle.isImuRaid && user.isImu && !canceled) {
+      continue;
+    }
+    const targets = (user.side === 'ally' ? battle.enemies : battle.allies).filter((t) => t && t.hp > 0);
+    const hits = [];
+    if (!canceled) {
+      const conqMove = { name: 'Haki do Rei', dmgKind: 'haki', power: 0.22 };
+      for (const target of targets) {
+        const hit = applyDamageHit(battle, user, target, conqMove, 'haki', 0.22, rng, false);
+        if (target.hp > 0) {
+          target.statuses.slow = Math.max(target.statuses.slow || 0, 1);
+          if (!hit.statusApplied) hit.statusApplied = 'slow';
+          hit.tags = [...(hit.tags || []), 'DEBUFF 1º TURNO'];
+        }
+        hits.push(hit);
+      }
+      battle.log.push(
+        `👑 HAKI DO REI! ${user.shortName} (Nv.${user.level || 1}) liberou uma onda avassaladora — dano e debuff no 1º turno!`
+      );
+    } else {
+      battle.log.push(
+        `👑 HAKI DO REI! A onda de ${user.shortName} (Nv.${user.level || 1}) colidiu com o Haki do Rei adversário e foi anulada!`
+      );
+    }
+    battle.conquerorOpenings.push({
+      actorUid: user.uid,
+      actorName: user.shortName,
+      side: user.side,
+      level: user.level || 1,
+      canceled,
+      hits
+    });
+  }
 }
 
 function chooseAutoTarget(actor, candidates, rng) {
@@ -2271,6 +2333,7 @@ export function finalizeBattleToRun(run, battle) {
 
   run.stats = run.stats || { battlesWon: 0, bossesDefeated: 0, enemiesDefeated: 0, totalDamage: 0, totalBerriesEarned: 0 };
   run.stats.totalDamage += battle.totalAllyDamage || 0;
+  checkAutoConquerorHaki(run);
 
   if (battle.isImuRaid) {
     for (const allyUnit of battle.allies || []) {

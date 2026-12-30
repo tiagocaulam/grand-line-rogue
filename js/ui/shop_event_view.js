@@ -298,14 +298,14 @@ export function renderShopView(container, run, node, state, actions) {
           <article class="dojo-skill-card pixel-panel is-conqueror" style="grid-column: 1 / -1; border-color: ${hasConq ? '#f43f5e' : '#a855f7'};">
             <div class="dojo-skill-head">
               <span class="dojo-skill-badge" style="background:#7e22ce;color:#fff;">👑 HAKI DO REI</span>
-              <span class="dojo-skill-lvl">${hasConq ? 'DESPERTADO' : conqGate.eligible ? 'PRONTO!' : 'BLOQUEADO'}</span>
+              <span class="dojo-skill-lvl">${hasConq ? 'DESPERTADO ✓' : 'AUTOMÁTICO'}</span>
             </div>
             <div class="dojo-skill-name">Haoshoku Haki (Haki do Conquistador)</div>
-            <div class="dojo-skill-meta">+22% ATQ, +18% VON, +10% HP, +8% Crítico, ignora 25% DEF e +15% dano em Chefes/Imu.</div>
+            <div class="dojo-skill-meta">+22% ATQ, +18% VON, +10% HP, +8% Crítico, ignora 25% DEF, +15% dano em Chefes/Imu e onda de abertura em batalha.</div>
             ${!hasConq ? `<div class="conq-req-list" style="margin:6px 0;display:grid;gap:2px;">${conqChecksHtml}</div>` : ''}
-            <button type="button" class="btn btn-xs btn-gold btn-block" data-dojo-haki="conqueror" ${hasConq || !conqGate.eligible || (run.berries || 0) < conqCost ? 'disabled' : ''}>
-              ${hasConq ? 'Já Dominado ✓' : !conqGate.eligible ? 'Cumpra os requisitos acima' : `Despertar Haki do Rei (${formatBerries(conqCost)})`}
-            </button>
+            <div class="dojo-skill-meta" style="margin-top:4px;font-weight:700;color:${hasConq ? '#fb7185' : '#d8b4fe'};">
+              ${hasConq ? 'Haki do Rei Despertado Automaticamente ✓' : 'Desperta automaticamente ao cumprir todos os requisitos acima!'}
+            </div>
           </article>
         </div>
       </div>
