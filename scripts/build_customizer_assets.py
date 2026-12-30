@@ -905,88 +905,115 @@ def build_beards_sheet():
 
 
 def build_accessories_sheet():
-    """12x1 crisp native 128x128 accessories aligned to exact 1:1 face map (near eye 64..65 y=61..62, far eye 68..69, nose y=63, mouth y=65, ear x=59)."""
-    sheet = Image.new("RGBA", (CELL * 12, CELL), (0, 0, 0, 0))
+    """12x3 crisp native 128x128 accessories with per-body variations (row 0=slim, 1=medium, 2=heavy)."""
+    sheet = Image.new("RGBA", (CELL * 12, CELL * 3), (0, 0, 0, 0))
     px = sheet.load()
-    ey, my, ear_x, hy0, hy1 = 61, 65, 59, 55, 66
 
-    def p(idx, x, y, col):
-        if 0 <= x < CELL and 0 <= y < CELL:
-            px[idx * CELL + x, y] = col
+    # Exact measured face coordinates per body (from sheet_heads.png)
+    # slim/medium: near eye x=64..65 y=61, far eye x=68..69 y=61, nose x=66..68 y=62..63, mouth x=66..68 y=64, ear x=59
+    # heavy:       near eye x=66..67 y=60, far eye x=70..71 y=60, nose x=68..70 y=61..62, mouth x=68..70 y=63, ear x=61
+    body_face_cfg = [
+        {"bi": 0, "nx": 64, "fx": 68, "ey": 61, "my": 64, "ear_x": 59, "hy0": 55, "hy1": 66},
+        {"bi": 1, "nx": 64, "fx": 68, "ey": 61, "my": 64, "ear_x": 59, "hy0": 55, "hy1": 66},
+        {"bi": 2, "nx": 66, "fx": 70, "ey": 60, "my": 63, "ear_x": 61, "hy0": 53, "hy1": 65},
+    ]
 
-    # 0: Cicatriz Bochecha (Luffy-style under near eye)
-    for x in range(62, 67):
-        p(0, x, ey + 2, SCAR_HI)
-    p(0, 63, ey + 3, SCAR_DK); p(0, 65, ey + 3, SCAR_DK)
-    # 1: Cicatriz Vertical no Olho (Zoro-style across near eye x=64)
-    for dy in range(-3, 5):
-        p(1, 64, ey + dy, SCAR_HI if dy % 2 == 0 else SCAR_DK)
-    # 2: Tapa-Olho (over near eye x=63..66, y=60..62)
-    for x in range(ear_x, 63):
-        p(2, x, ey, INK)
-    for x in range(66, 71):
-        p(2, x, ey - 1 if x >= 68 else ey, INK)
-    for y in range(ey - 1, ey + 2):
-        for x in range(63, 66):
-            p(2, x, y, DARK_HI if (y == ey - 1 and x == 63) else (DARK_MID if y == ey else DARK_SH))
-    # 3: Óculos Redondos (near lens x=62..65, far lens x=67..70, y=60..62)
-    for x in (60, 61, 66):
-        p(3, x, ey, GOLD_MID)
-    for lx in (62, 67):
+    for cfg in body_face_cfg:
+        bi = cfg["bi"]
+        nx, fx, ey, my, ear_x, hy0, hy1 = (
+            cfg["nx"], cfg["fx"], cfg["ey"], cfg["my"], cfg["ear_x"], cfg["hy0"], cfg["hy1"]
+        )
+
+        def p(idx, x, y, col, row=bi):
+            if 0 <= x < CELL and 0 <= y < CELL:
+                px[idx * CELL + x, row * CELL + y] = col
+
+        # 0: Cicatriz Bochecha (Luffy-style under near eye)
+        for x in range(nx - 2, nx + 2):
+            p(0, x, ey + 2, SCAR_HI)
+        p(0, nx - 1, ey + 3, SCAR_DK); p(0, nx + 1, ey + 3, SCAR_DK)
+
+        # 1: Cicatriz Vertical no Olho (Zoro-style across near eye)
+        for dy in range(-3, 4):
+            p(1, nx, ey + dy, SCAR_HI if dy % 2 == 0 else SCAR_DK)
+
+        # 2: Tapa-Olho (over near eye + strap to ear and forehead)
+        for x in range(ear_x, nx - 1):
+            p(2, x, ey, INK)
+        for x in range(nx + 2, fx + 2):
+            p(2, x, ey - 1 if x >= fx else ey, INK)
         for y in range(ey - 1, ey + 2):
-            for x in range(lx, lx + 4):
-                if y == ey - 1 or x == lx + 3:
-                    p(3, x, y, GOLD_HI if y == ey - 1 else GOLD_SH)
-                else:
-                    p(3, x, y, GLASS_HI if y == ey else GLASS_MID)
-    # 4: Brinco de Argola (at ear x=59, y=63..66)
-    p(4, ear_x, ey + 2, GOLD_HI); p(4, ear_x - 1, ey + 3, GOLD_MID)
-    p(4, ear_x - 1, ey + 4, GOLD_MID); p(4, ear_x, ey + 5, GOLD_SH)
-    # 5: Curativo no Nariz (across nose bridge y=63, x=65..69)
-    for x in range(65, 70):
-        p(5, x, ey + 2, WHITE_HI if x % 2 == 0 else WHITE_MID)
-        p(5, x, ey + 3, WHITE_MID)
-    # 6: Óculos Escuros de Almirante (near lens x=62..65, far lens x=67..70, y=60..62)
-    for x in (60, 61, 66):
-        p(6, x, ey, INK)
-    for lx in (62, 67):
+            for x in range(nx - 1, nx + 2):
+                p(2, x, y, DARK_HI if (y == ey - 1 and x == nx - 1) else (DARK_MID if y == ey else DARK_SH))
+
+        # 3: Óculos Redondos (near lens nx-2..nx+1, far lens fx-1..fx+2)
+        for x in range(ear_x + 1, nx - 2):
+            p(3, x, ey, GOLD_MID)
+        p(3, nx + 2, ey, GOLD_MID)
+        for lx in (nx - 2, fx - 1):
+            for y in range(ey - 1, ey + 2):
+                for x in range(lx, lx + 4):
+                    if y == ey - 1 or x == lx + 3:
+                        p(3, x, y, GOLD_HI if y == ey - 1 else GOLD_SH)
+                    else:
+                        p(3, x, y, GLASS_HI if y == ey else GLASS_MID)
+
+        # 4: Brinco de Argola (at ear)
+        p(4, ear_x, ey + 1, GOLD_HI); p(4, ear_x - 1, ey + 2, GOLD_MID)
+        p(4, ear_x - 1, ey + 3, GOLD_MID); p(4, ear_x, ey + 4, GOLD_SH)
+
+        # 5: Curativo no Nariz (across nose bridge)
+        for x in range(nx + 1, fx + 1):
+            p(5, x, ey + 1, WHITE_HI if x % 2 == 0 else WHITE_MID)
+            p(5, x, ey + 2, WHITE_MID)
+
+        # 6: Óculos Escuros de Almirante
+        for x in range(ear_x + 1, nx - 2):
+            p(6, x, ey, INK)
+        p(6, nx + 2, ey, INK)
+        for lx in (nx - 2, fx - 1):
+            for y in range(ey - 1, ey + 2):
+                for x in range(lx, lx + 4):
+                    col = STEEL_HI if (y == ey - 1 and x <= lx + 1) else (DARK_HI if y == ey - 1 else (DARK_MID if y == ey else DARK_SH))
+                    p(6, x, y, col)
+
+        # 7: Óculos de Atirador (forehead)
+        for x in range(ear_x, fx + 2):
+            p(7, x, hy0 + 4, LEATHER_MID if x % 2 else LEATHER_SH)
+        for lx in (nx - 3, fx - 2):
+            for y in (hy0 + 2, hy0 + 3, hy0 + 4):
+                for x in range(lx, lx + 4):
+                    if x in (lx, lx + 3) or y == hy0 + 2:
+                        p(7, x, y, GOLD_HI if y == hy0 + 2 else GOLD_MID)
+                    else:
+                        p(7, x, y, GLASS_HI if y == hy0 + 3 else GLASS_MID)
+
+        # 8: Máscara de Bandido (lower face covering nose & mouth)
+        for y in range(my - 1, hy1 + 1):
+            sl, sr = (nx - 2, fx + 1) if y <= my else (nx - 1, fx + 1)
+            for x in range(sl, sr + 1):
+                t = 0 if (y == my - 1 and x >= fx - 1) else (1 if x >= nx + 1 else (2 if y <= hy1 - 1 else 3))
+                p(8, x, y, rgba(SECONDARY_RAMP[t]))
+
+        # 9: Monóculo Dourado (centered on near eye nx-1..nx+2)
         for y in range(ey - 1, ey + 2):
-            for x in range(lx, lx + 4):
-                col = STEEL_HI if (y == ey - 1 and x <= lx + 1) else (DARK_HI if y == ey - 1 else (DARK_MID if y == ey else DARK_SH))
-                p(6, x, y, col)
-    # 7: Óculos de Atirador (forehead y=57..59)
-    for x in range(59, 71):
-        p(7, x, hy0 + 4, LEATHER_MID if x % 2 else LEATHER_SH)
-    for lx in (61, 66):
-        for y in (hy0 + 2, hy0 + 3, hy0 + 4):
-            for x in range(lx, lx + 4):
-                if x in (lx, lx + 3) or y == hy0 + 2:
-                    p(7, x, y, GOLD_HI if y == hy0 + 2 else GOLD_MID)
+            for x in range(nx - 1, nx + 3):
+                if y == ey - 1 or x == nx + 2:
+                    p(9, x, y, GOLD_HI)
                 else:
-                    p(7, x, y, GLASS_HI if y == hy0 + 3 else GLASS_MID)
-    # 8: Máscara de Bandido (lower face y=64..67, x=62..70)
-    for y in range(my - 1, hy1 + 2):
-        sl, sr = (62, 70) if y <= my else (63, 70)
-        for x in range(sl, sr + 1):
-            t = 0 if (y == my - 1 and x >= 67) else (1 if x >= 65 else (2 if y <= hy1 else 3))
-            p(8, x, y, rgba(SECONDARY_RAMP[t]))
-    # 9: Monóculo Dourado (near eye x=63..66, y=60..62)
-    for y in range(ey - 1, ey + 2):
-        for x in range(63, 67):
-            if y == ey - 1 or x == 66:
-                p(9, x, y, GOLD_HI)
-            else:
-                p(9, x, y, GLASS_HI if y == ey else GLASS_MID)
-    for dy, col in ((2, GOLD_MID), (3, GOLD_SH), (4, GOLD_MID), (5, GOLD_DP)):
-        p(9, 62, ey + dy, col)
-    # 10: Charuto Clássico (from mouth y=65, x=67..72 + smoke)
-    p(10, 67, my, LEATHER_SH); p(10, 68, my, LEATHER_MID); p(10, 69, my, LEATHER_MID)
-    p(10, 70, my, LEATHER_HI); p(10, 71, my, EMBER); p(10, 72, my, EMBER)
-    p(10, 73, my - 2, SMOKE_HI); p(10, 74, my - 3, SMOKE_MID); p(10, 75, my - 5, SMOKE_HI)
-    p(10, 76, my - 6, SMOKE_MID)
-    # 11: Brincos Triplos (Zoro-style at ear x=59, y=63..66)
-    for dy, col in ((2, GOLD_HI), (3, GOLD_MID), (4, GOLD_HI), (5, GOLD_SH)):
-        p(11, ear_x, ey + dy, col)
+                    p(9, x, y, GLASS_HI if y == ey else GLASS_MID)
+        for dy, col in ((2, GOLD_MID), (3, GOLD_SH), (4, GOLD_MID), (5, GOLD_DP)):
+            p(9, nx - 2, ey + dy, col)
+
+        # 10: Charuto Clássico (anchored directly at mouth)
+        mx = nx + 3
+        p(10, mx, my, LEATHER_SH); p(10, mx + 1, my, LEATHER_MID); p(10, mx + 2, my, LEATHER_MID)
+        p(10, mx + 3, my, LEATHER_HI); p(10, mx + 4, my, EMBER); p(10, mx + 5, my, EMBER)
+        p(10, mx + 6, my - 2, SMOKE_HI); p(10, mx + 7, my - 3, SMOKE_MID); p(10, mx + 8, my - 5, SMOKE_HI)
+
+        # 11: Brincos Triplos (Zoro-style at ear)
+        for dy, col in ((1, GOLD_HI), (2, GOLD_MID), (3, GOLD_HI), (4, GOLD_SH)):
+            p(11, ear_x, ey + dy, col)
     return sheet
 
 
@@ -2862,6 +2889,58 @@ def main():
     sheet_coats, sheet_coats_back = build_coats_sheets(body_anchors, body_parts)
     sheet_weapons = build_weapons_sheet(body_imgs, body_anchors, body_parts, sheet_hands)
 
+    from collections import deque
+
+    def clean_stray_islands(im, max_island_px=6, min_dist_sq=9):
+        cols = im.width // CELL
+        rows = im.height // CELL
+        px = im.load()
+        removed = 0
+        for r in range(rows):
+            for c in range(cols):
+                vis = set()
+                islands = []
+                for y in range(CELL):
+                    for x in range(CELL):
+                        if (x, y) in vis:
+                            continue
+                        if px[c * CELL + x, r * CELL + y][3] < 128:
+                            continue
+                        q = deque([(x, y)])
+                        vis.add((x, y))
+                        comp = []
+                        while q:
+                            cx, cy = q.popleft()
+                            comp.append((cx, cy))
+                            for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                                nx, ny = cx + dx, cy + dy
+                                if 0 <= nx < CELL and 0 <= ny < CELL and (nx, ny) not in vis:
+                                    if px[c * CELL + nx, r * CELL + ny][3] >= 128:
+                                        vis.add((nx, ny))
+                                        q.append((nx, ny))
+                        islands.append(comp)
+                if len(islands) <= 1:
+                    continue
+                main_comp = max(islands, key=len)
+                if len(main_comp) <= max_island_px:
+                    continue
+                for comp in islands:
+                    if comp is main_comp or len(comp) > max_island_px:
+                        continue
+                    near = False
+                    for x1, y1 in comp:
+                        for x2, y2 in main_comp:
+                            if (x1 - x2) ** 2 + (y1 - y2) ** 2 <= min_dist_sq:
+                                near = True
+                                break
+                        if near:
+                            break
+                    if not near:
+                        for x1, y1 in comp:
+                            px[c * CELL + x1, r * CELL + y1] = (0, 0, 0, 0)
+                            removed += 1
+        return removed
+
     sheets = {
         "bodies": sheet_bodies,
         "front_arms": sheet_front_arms,
@@ -2878,6 +2957,10 @@ def main():
         "coats_back": sheet_coats_back,
         "weapons": sheet_weapons,
     }
+    for clean_key in ("tops", "bottoms", "coats", "coats_back", "hats", "weapons"):
+        n_rm = clean_stray_islands(sheets[clean_key])
+        if n_rm:
+            print(f"Cleaned {n_rm} stray pixels from sheet_{clean_key}.png")
     for name, im in sheets.items():
         out_path = OUT_CUSTOMIZER / f"sheet_{name}.png"
         im.save(out_path)

@@ -68,16 +68,49 @@ export function spawnTravelingProjectile(vfxLayer, from, to, dmgKind = 'pierce',
   const proj = document.createElement('div');
   proj.className = `vfx-travel-proj is-${esc(dmgKind || 'pierce')} ${isHeavy ? 'is-heavy' : ''}`;
   proj.style.cssText = `left:${from.x}px;top:${from.y}px;--proj-color:${esc(color)};`;
-  proj.innerHTML = `
-    <span class="vfx-travel-tail" style="transform:rotate(${deg}deg)"></span>
-    <span class="vfx-travel-core"></span>
-  `;
+
+  let svgHtml = '';
+  const w = isHeavy ? 62 : 48;
+  const h = isHeavy ? 42 : 32;
+  if (dmgKind === 'slash') {
+    svgHtml = `<svg viewBox="0 0 48 36" width="${w}" height="${h}" style="transform:rotate(${deg}deg)" aria-hidden="true">
+      <path d="M10,32 Q34,18 10,4 Q44,18 10,32 Z" fill="#48e5ff" stroke="#ffffff" stroke-width="1.5"/>
+      <path d="M2,14 L22,14 M4,22 L20,22" stroke="rgba(255,255,255,0.7)" stroke-width="1.8" stroke-linecap="round"/>
+    </svg>`;
+  } else if (dmgKind === 'fire' || dmgKind === 'explosive') {
+    svgHtml = `<svg viewBox="0 0 52 32" width="${w}" height="${h}" style="transform:rotate(${deg}deg)" aria-hidden="true">
+      <path d="M4,16 Q18,6 32,10 Q46,16 32,22 Q18,26 4,16 Z" fill="#f97316" opacity="0.88"/>
+      <circle cx="34" cy="16" r="8" fill="#fde047" stroke="#ffffff" stroke-width="1.5"/>
+    </svg>`;
+  } else if (dmgKind === 'ice') {
+    svgHtml = `<svg viewBox="0 0 54 28" width="${w}" height="${h}" style="transform:rotate(${deg}deg)" aria-hidden="true">
+      <polygon points="4,14 24,7 48,14 24,21" fill="#67e8f9" stroke="#ffffff" stroke-width="1.5"/>
+      <line x1="8" y1="14" x2="42" y2="14" stroke="#ffffff" stroke-width="2"/>
+    </svg>`;
+  } else if (dmgKind === 'dark' || dmgKind === 'poison') {
+    const fill = dmgKind === 'poison' ? '#4ade80' : '#a855f7';
+    svgHtml = `<svg viewBox="0 0 48 32" width="${w}" height="${h}" style="transform:rotate(${deg}deg)" aria-hidden="true">
+      <path d="M4,16 Q18,8 30,12 L30,20 Q18,24 4,16 Z" fill="${fill}" opacity="0.55"/>
+      <circle cx="32" cy="16" r="8" fill="${fill}" stroke="#111827" stroke-width="2"/>
+      <circle cx="34" cy="14" r="3" fill="#ffffff" opacity="0.7"/>
+    </svg>`;
+  } else {
+    // Backline impact / haki: compressed air shockwave / sonic punch wave (not a yellow laser!)
+    const ringCol = dmgKind === 'haki' ? '#f43f5e' : '#38bdf8';
+    svgHtml = `<svg viewBox="0 0 52 36" width="${w}" height="${h}" style="transform:rotate(${deg}deg)" aria-hidden="true">
+      <path d="M8,10 L26,14 M4,18 L24,18 M8,26 L26,22" stroke="rgba(255,255,255,0.75)" stroke-width="2" stroke-linecap="round"/>
+      <path d="M22,6 Q40,18 22,30 Q46,18 22,6 Z" fill="${ringCol}" stroke="#ffffff" stroke-width="1.6"/>
+      <ellipse cx="30" cy="18" rx="6" ry="11" fill="none" stroke="#ffffff" stroke-width="1.8" opacity="0.8"/>
+    </svg>`;
+  }
+
+  proj.innerHTML = svgHtml;
   vfxLayer.appendChild(proj);
   if (typeof proj.animate === 'function') {
     const anim = proj.animate(
       [
-        { transform: 'translate(-50%, -50%) scale(0.75)', opacity: 0.95 },
-        { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(${isHeavy ? 1.35 : 1.1})`, opacity: 1 }
+        { transform: 'translate(-50%, -50%) scale(0.8)', opacity: 0.95 },
+        { transform: `translate(${dx}px, ${dy}px) translate(-50%, -50%) scale(${isHeavy ? 1.25 : 1.05})`, opacity: 1 }
       ],
       { duration: travelMs, easing: 'cubic-bezier(0.22, 0.8, 0.36, 1)', fill: 'forwards' }
     );
@@ -336,7 +369,7 @@ export function spawnLaserBeam(vfxLayer, from, to, color = '#facc15', isHeavy = 
     vfxLayer,
     `vfx-laser-beam ${isHeavy ? 'is-heavy' : ''}`,
     `<span class="vfx-beam-core" style="background:#ffffff;box-shadow:0 0 12px ${esc(color)}, 0 0 26px ${esc(color)};"></span>`,
-    `left:${from.x}px;top:${from.y}px;width:${Math.round(len)}px;transform-origin:0 50%;transform:rotate(${deg}deg);--beam-color:${esc(color)};`,
+    `left:${from.x}px;top:${from.y}px;width:${Math.round(len)}px;--beam-angle:${deg}deg;--beam-color:${esc(color)};`,
     isHeavy ? 360 : 250
   );
 }

@@ -283,10 +283,17 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
     hair_0: 1,
     hair_1: 1,
     hair_2: 1,
+    hair_3: 1,
+    hair_4: 1,
+    hair_5: 1,
+    hair_6: 1,
     hair_7: 9,
+    hair_8: 1,
     hair_9: 9,
     hair_10: 9,
-    hair_12: 9
+    hair_11: 1,
+    hair_12: 9,
+    hair_13: 1
   };
   const effectiveHairCol = (hair && hair.col >= 0)
     ? (hasHat && UNDER_HAT_COL[hair.id] !== undefined ? UNDER_HAT_COL[hair.id] : hair.col)
@@ -310,7 +317,7 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
     blitCell(rawBuf, 'frontArms', bi, 0, 0, 0, skinMap);
   }
   blitCell(rawBuf, 'hands', bi, 0, 0, 0, skinMap);
-  if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, hdx, hdy, secMap);
+  if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, bi, 0, 0, secMap);
   if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, bi, 0, 0, null);
   if (wpn && wpn.col >= 0) {
     const isBoot = wpn.id === 'wpn_cozinheiro_1';
@@ -439,7 +446,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
   } else if (kind === 'accessory') {
     const acc = byId(ACCESSORIES_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, 0, 0, secMap);
+    if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 1, 0, 0, secMap);
     cx = 63; cy = 60; size = 24;
   } else if (kind === 'top') {
     const top = byId(TOPS_CATALOG, itemId);
