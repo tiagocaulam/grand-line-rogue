@@ -1266,19 +1266,20 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
             if pt in eye_and_brow_clear_128:
                 f_pts.pop(pt)
 
-        # Cover 100% of top-3 crown rows on ALL 3 1:1 bodies (all full-scalp styles except mohawk col=5)
+        # Cover 100% of top crown rows + 1px above scalp outline on ALL 3 1:1 bodies
         head_tops_128 = {"slim": 55, "medium": 55, "heavy": 53}
         if col != 5:
             for bk in BODY_KEYS:
                 bpx = body_imgs[bk].load()
                 hdx, hdy = head_offsets[bk]
                 top_y = head_tops_128[bk]
-                for by in range(top_y, top_y + 3):
+                for by in range(top_y - 1, top_y + 3):
                     for bx in range(50, 74):
-                        if bpx[bx, by][3] >= 128:
+                        has_head = bpx[bx, by][3] >= 128 or (by == top_y - 1 and bpx[bx, by + 1][3] >= 128)
+                        if has_head:
                             mx, my = bx - hdx, by - hdy
                             if (mx, my) not in eye_and_brow_clear_128 and (mx, my) not in f_pts:
-                                tone = p0 if (62 <= mx <= 66 and my <= 57) else (p1 if 59 <= mx <= 68 else (p2 if mx > 56 else p3))
+                                tone = p0 if (62 <= mx <= 66 and my <= 57) else (p1 if 59 <= mx <= 69 else (p2 if mx > 56 else p3))
                                 f_pts[(mx, my)] = tone
 
         # Keep single largest 8-connected component (front | back) so downscaling leaves zero stray specks
@@ -1327,6 +1328,8 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
         # Write 3 body rows (front = baked head+face + fitted hair + fitted beard, back = back hair)
         for bi, bk in enumerate(BODY_KEYS):
             hdx, hdy = head_offsets[bk]
+            if bk == "heavy":
+                hdx = 0
             hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
             bpx = body_imgs[bk].load()
             front_row_y = (bi * 2) * CELL
@@ -1524,6 +1527,40 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                 # Only overwrite body outline/interior where hair/beard exists (diff or above hy0+3 or chin)
                 if bpx[x, y][3] < 128 or y <= hy0 + 4 or y >= chin_y - 4 or x <= hx0 + 3 or x >= hx1 - 2:
                     dp[11 * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
+
+    # Cols 0 (Espetado) & 1 (Raspado): Nano Banana 3-body sheets
+    for col_nb, fname_nb in ((0, "custom_hair_spiky_v12.png"), (1, "custom_hair_buzz_v12.png")):
+        nb_src = Image.open(SRC_DIR / fname_nb).convert("RGBA")
+        for bi, bk in enumerate(BODY_KEYS):
+            hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
+            bpx = body_imgs[bk].load()
+            front_row_y = (bi * 2) * CELL
+            back_row_y = (bi * 2 + 1) * CELL
+            for y in range(CELL):
+                for x in range(CELL):
+                    dp[col_nb * CELL + x, front_row_y + y] = (0, 0, 0, 0)
+                    dp[col_nb * CELL + x, back_row_y + y] = (0, 0, 0, 0)
+            for by in range(hy0, chin_y + 1):
+                for bx in range(hx0, hx1 + 1):
+                    if bpx[bx, by][3] >= 128:
+                        dp[col_nb * CELL + bx, front_row_y + by] = bpx[bx, by]
+            hs128 = transform_v12_slice_to_128(nb_src, bi)
+            hspx = hs128.load()
+            dx_nb = -1 if (col_nb == 1 and bi < 2) else 0
+            for y in range(max(0, hy0 - 10), chin_y + 2):
+                for x in range(max(0, hx0 - 8), min(CELL, hx1 + 8)):
+                    sx = x - dx_nb
+                    if not (0 <= sx < CELL):
+                        continue
+                    r, g, b, a = hspx[sx, y]
+                    if a < 128:
+                        continue
+                    is_skin = (r > g + 18 and r > b + 28 and r > 110)
+                    is_white = (r > 200 and g > 200 and b > 200)
+                    if is_skin or is_white:
+                        continue
+                    if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 4:
+                        dp[col_nb * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
 
     print("OK: all 14 unified hair+beard+baked-face styles (3 bodies) passed assertions")
     return sheet
