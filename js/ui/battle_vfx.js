@@ -502,22 +502,80 @@ export function spawnElectricArc(vfxLayer, from, to, isHeavy = false) {
   }, 75);
 }
 
-export function spawnMeleeTrail(vfxLayer, from, to, color = '#ffffff', isHeavy = false) {
+export function spawnMeleeTrail(vfxLayer, from, to, color = '#ffffff', isHeavy = false, dmgKind = 'impact', hitIndex = 0) {
   if (!vfxLayer || !from || !to) return;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  const dist = Math.max(30, Math.hypot(dx, dy));
+  const dist = Math.max(44, Math.hypot(dx, dy));
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  spawnTempEl(
-    vfxLayer,
-    'vfx-melee-trail',
-    `<svg viewBox="0 0 ${Math.round(dist)} 36" width="${Math.round(dist)}" height="36" aria-hidden="true">
-      <path d="M4 18 Q ${Math.round(dist * 0.5)} ${isHeavy ? 4 : 10} ${Math.round(dist - 4)} 18" stroke="${esc(color)}" stroke-width="${isHeavy ? 5 : 3}" stroke-linecap="round" fill="none" opacity="0.85"/>
-      <path d="M8 22 Q ${Math.round(dist * 0.55)} 16 ${Math.round(dist - 2)} 18" stroke="#ffffff" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.7"/>
-    </svg>`,
-    `left:${from.x}px;top:${from.y}px;transform-origin:0 18px;transform:translateY(-18px) rotate(${angle}deg);`,
-    220
-  );
+  const curveSign = hitIndex % 2 === 0 ? -1 : 1;
+  const spreadY = hitIndex === 0 ? 0 : curveSign * 9;
+  const dur = isHeavy ? 270 : 220;
+
+  const el = document.createElement('div');
+  el.className = `vfx-melee-trail ${isHeavy ? 'is-heavy' : ''}`;
+  el.style.cssText = `left:${from.x}px;top:${from.y + spreadY}px;transform-origin:0 36px;`;
+
+  if (dmgKind === 'slash') {
+    const ctrlY = 36 + curveSign * 26;
+    el.innerHTML = `
+      <svg viewBox="0 0 ${Math.round(dist + 20)} 72" width="${Math.round(dist + 20)}" height="72" style="overflow:visible;" aria-hidden="true">
+        <path d="M 8 36 Q ${Math.round(dist * 0.55)} ${ctrlY} ${Math.round(dist)} 36 Q ${Math.round(dist * 0.55)} ${ctrlY + curveSign * 10} 8 36 Z"
+          fill="${esc(color)}" opacity="0.55"/>
+        <path d="M 14 36 Q ${Math.round(dist * 0.58)} ${ctrlY - curveSign * 2} ${Math.round(dist + 4)} 36"
+          stroke="#ffffff" stroke-width="${isHeavy ? 5 : 3.5}" stroke-linecap="round" fill="none"/>
+      </svg>
+    `;
+  } else {
+    const skin = dmgKind === 'haki' ? '#f43f5e' : '#f0b284';
+    const shade = dmgKind === 'haki' ? '#9f1239' : '#d9895b';
+    const outline = dmgKind === 'haki' ? '#111827' : '#7c2d12';
+    const smearColor = dmgKind === 'haki' ? '#fb7185' : color;
+    const armEnd = Math.max(24, Math.round(dist - 12));
+    const ctrlY = 36 + curveSign * 10;
+    const gradId = `smear_${Math.random().toString(36).slice(2, 8)}`;
+
+    el.innerHTML = `
+      <svg viewBox="0 0 ${Math.round(dist + 28)} 72" width="${Math.round(dist + 28)}" height="72" style="overflow:visible;" aria-hidden="true">
+        <defs>
+          <linearGradient id="${gradId}" x1="0%" y1="50%" x2="100%" y2="50%">
+            <stop offset="0%" stop-color="${esc(smearColor)}" stop-opacity="0"/>
+            <stop offset="55%" stop-color="${esc(smearColor)}" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.88"/>
+          </linearGradient>
+        </defs>
+        <!-- Motion-blur smear cone ("borradona") -->
+        <polygon points="4,30 ${armEnd},14 ${armEnd + 8},36 ${armEnd},58 4,42" fill="url(#${gradId})" opacity="0.85"/>
+        <line x1="12" y1="22" x2="${armEnd - 4}" y2="22" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+        <line x1="18" y1="50" x2="${armEnd - 4}" y2="50" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+        <!-- Punching arm -->
+        <path d="M 4 36 Q ${Math.round(armEnd * 0.5)} ${ctrlY} ${armEnd} 36"
+          stroke="${outline}" stroke-width="${isHeavy ? 18 : 14}" stroke-linecap="round" fill="none" opacity="0.85"/>
+        <path d="M 4 36 Q ${Math.round(armEnd * 0.5)} ${ctrlY} ${armEnd} 36"
+          stroke="${skin}" stroke-width="${isHeavy ? 13 : 10}" stroke-linecap="round" fill="none"/>
+        <path d="M ${Math.round(armEnd * 0.25)} ${36 + curveSign * 3} Q ${Math.round(armEnd * 0.6)} ${ctrlY + curveSign * 2} ${armEnd - 4} 38"
+          stroke="${shade}" stroke-width="3.5" stroke-linecap="round" fill="none" opacity="0.75"/>
+        <!-- Clenched fist -->
+        <circle cx="${armEnd + 4}" cy="36" r="${isHeavy ? 15 : 12}" fill="${skin}" stroke="${outline}" stroke-width="2.5"/>
+        <circle cx="${armEnd + 7}" cy="33" r="${isHeavy ? 6 : 4.5}" fill="#ffffff" opacity="0.55"/>
+      </svg>
+    `;
+  }
+
+  vfxLayer.appendChild(el);
+  if (typeof el.animate === 'function') {
+    const anim = el.animate(
+      [
+        { transform: `translateY(-36px) rotate(${angle}deg) scaleX(0.24) scaleY(0.85)`, opacity: 0.9 },
+        { transform: `translateY(-36px) rotate(${angle}deg) scaleX(1.06) scaleY(1.08)`, opacity: 1, offset: 0.48 },
+        { transform: `translateY(-36px) rotate(${angle}deg) scaleX(0.88) scaleY(0.95)`, opacity: 0 }
+      ],
+      { duration: dur, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' }
+    );
+    anim.onfinish = () => el.remove();
+  } else {
+    setTimeout(() => el.remove(), dur);
+  }
 }
 
 export function spawnConquerorHakiWave(vfxLayer, stageEl, from, actorName = '', canceled = false) {
@@ -686,11 +744,11 @@ export function playAttackVfx(ctx, payload) {
       if (from) {
         setTimeout(() => {
           if (vfxLayer.isConnected) {
-            spawnMeleeTrail(vfxLayer, from, center, accent, isSpecialMove || isFruitSpecial);
+            spawnMeleeTrail(vfxLayer, from, center, accent, isSpecialMove || isFruitSpecial, dmgKind, idxOnTarget);
           }
         }, stagger);
       }
-      spawnBurst(center, stagger + (from ? 55 : 0));
+      spawnBurst(center, stagger + (from ? 85 : 0));
     }
   });
 
