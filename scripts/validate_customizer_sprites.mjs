@@ -11,9 +11,10 @@ const CUSTOMIZER_DIR = path.join(ROOT, 'assets', 'customizer');
 
 const EXPECTED_SHEETS = {
   'sheet_bodies.png': [3, 1, 3],
+  'sheet_front_arms.png': [3, 1, 3],
   'sheet_eyes.png': [8, 1, 8],
   'sheet_beards.png': [10, 1, 10],
-  'sheet_hairs.png': [14, 2, 24],
+  'sheet_hairs.png': [14, 6, 72],
   'sheet_hats.png': [14, 1, 14],
   'sheet_accessories.png': [12, 1, 12],
   'sheet_tops.png': [12, 3, 36],
@@ -160,27 +161,31 @@ if (!fs.existsSync(anchorsPath)) {
 // Faces are baked directly into sheet_bodies.png (custom_bodies_v12)
 console.log('OK: baked MUGEN faces in sheet_bodies.png (sheet_eyes.png overlay disabled)');
 
-// Verify sheet_hairs.png: 2 rows (0=front, 1=back) x 14 cols
+// Verify sheet_hairs.png: 6 rows (3 bodies x front/back) x 14 cols
 if (decoded['sheet_bodies.png'] && decoded['sheet_hairs.png'] && anchors) {
   const hairs = decoded['sheet_hairs.png'];
   let hairErrors = 0;
-  for (let col = 0; col < 14; col += 1) {
-    let count = 0;
-    for (let y = 0; y < CELL; y += 1) {
-      for (let x = 0; x < CELL; x += 1) {
-        const fa = hairs.data[(y * hairs.width + (col * CELL + x)) * 4 + 3];
-        const ba = hairs.data[((CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
-        if (fa >= 128 || ba >= 128) count += 1;
+  for (let bi = 0; bi < 3; bi += 1) {
+    const frontRow = bi * 2;
+    const backRow = bi * 2 + 1;
+    for (let col = 0; col < 14; col += 1) {
+      let count = 0;
+      for (let y = 0; y < CELL; y += 1) {
+        for (let x = 0; x < CELL; x += 1) {
+          const fa = hairs.data[((frontRow * CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
+          const ba = hairs.data[((backRow * CELL + y) * hairs.width + (col * CELL + x)) * 4 + 3];
+          if (fa >= 128 || ba >= 128) count += 1;
+        }
       }
-    }
-    if (count === 0) {
-      console.error(`FAIL: hair_${col} is empty`);
-      hairErrors += 1;
-      errors += 1;
+      if (count === 0) {
+        console.error(`FAIL: hair_${col} body=${bi} is empty`);
+        hairErrors += 1;
+        errors += 1;
+      }
     }
   }
   if (hairErrors === 0) {
-    console.log('OK: all 14 hairs (front+back) validated');
+    console.log('OK: all 14 unified hair+beard+face styles x 3 bodies validated');
   }
 }
 

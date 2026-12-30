@@ -5,6 +5,7 @@ export const CUSTOMIZER_CELL_SIZE = 128;
 
 export const CUSTOMIZER_SHEETS = {
   bodies: 'assets/customizer/sheet_bodies.png',
+  frontArms: 'assets/customizer/sheet_front_arms.png',
   eyes: 'assets/customizer/sheet_eyes.png',
   beards: 'assets/customizer/sheet_beards.png',
   hairs: 'assets/customizer/sheet_hairs.png',
@@ -104,17 +105,17 @@ export const HAIRS_CATALOG = [
   { id: 'hair_0', col: 0, label: 'Espetado' },
   { id: 'hair_1', col: 1, label: 'Raspado' },
   { id: 'hair_2', col: 2, label: 'Bagunçado' },
-  { id: 'hair_3', col: 3, label: 'Franja Lateral' },
-  { id: 'hair_4', col: 4, label: 'Topete' },
-  { id: 'hair_5', col: 5, label: 'Moicano' },
-  { id: 'hair_6', col: 6, label: 'Dreadlocks', hasBack: true },
+  { id: 'hair_3', col: 3, label: 'Franja + Por Fazer' },
+  { id: 'hair_4', col: 4, label: 'Topete + Cavanhaque' },
+  { id: 'hair_5', col: 5, label: 'Moicano + Bigodão' },
+  { id: 'hair_6', col: 6, label: 'Dreads + Barba Pirata', hasBack: true },
   { id: 'hair_7', col: 7, label: 'Black Power' },
-  { id: 'hair_8', col: 8, label: 'Médio em Camadas' },
+  { id: 'hair_8', col: 8, label: 'Lateral + Bigode Fino' },
   { id: 'hair_9', col: 9, label: 'Longo Solto', hasBack: true },
-  { id: 'hair_10', col: 10, label: 'Rabo de Cavalo', hasBack: true },
-  { id: 'hair_11', col: 11, label: 'Coque Samurai' },
+  { id: 'hair_10', col: 10, label: 'Rabo + Costeletas', hasBack: true },
+  { id: 'hair_11', col: 11, label: 'Coque + Barba Real' },
   { id: 'hair_12', col: 12, label: 'Longo Ondulado', hasBack: true },
-  { id: 'hair_13', col: 13, label: 'Tranças Duplas', hasBack: true }
+  { id: 'hair_13', col: 13, label: 'Tranças + Trançada', hasBack: true }
 ];
 
 export const BEARDS_CATALOG = [

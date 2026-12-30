@@ -443,6 +443,45 @@ def build_bodies_and_segment():
     return sheet_bodies, body_imgs, body_anchors, body_parts, body_tone_maps
 
 
+def build_front_arms_sheet(body_imgs):
+    """Extracts each body's raised frontal arm + fist + crisp INK border into a 3x1 128x128 sheet."""
+    sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
+    seeds = {
+        "slim":   [(44, 52), (49, 44), (54, 44)],
+        "medium": [(42, 52), (47, 44), (55, 46)],
+        "heavy":  [(35, 52), (43, 44), (53, 48)],
+    }
+    for bi, key in enumerate(BODY_KEYS):
+        im = body_imgs[key]
+        px = im.load()
+        arm_pts = set()
+        q = deque()
+        for sx, sy in seeds[key]:
+            if px[sx, sy][3] > 0 and px[sx, sy] != INK:
+                arm_pts.add((sx, sy))
+                q.append((sx, sy))
+        lower_x_max = 45 if key == "heavy" else 50
+        while q:
+            cx, cy = q.popleft()
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nx, ny = cx + dx, cy + dy
+                x_lim = 60 if ny <= 50 else lower_x_max
+                if 28 <= nx <= x_lim and 34 <= ny <= 59 and (nx, ny) not in arm_pts:
+                    if px[nx, ny][3] > 0 and px[nx, ny] != INK:
+                        arm_pts.add((nx, ny))
+                        q.append((nx, ny))
+        ink_border = set()
+        for x, y in arm_pts:
+            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < CELL and 0 <= ny < CELL and px[nx, ny] == INK:
+                    ink_border.add((nx, ny))
+        for x, y in (arm_pts | ink_border):
+            sheet.putpixel((bi * CELL + x, y), px[x, y])
+    print("Saved in-memory front_arms layer (3x1 128x128)")
+    return sheet
+
+
 def segment_mugen_body(canvas, key, cfg, dark_set):
     """Read-only anatomical mask extraction using real armpit gaps & shorts mass in 128x128."""
     px = canvas.load()
@@ -935,12 +974,12 @@ def build_accessories_sheet():
 
 
 # ---------------------------------------------------------------------------
-# 3. Hairs (14x2) — Connected MUGEN hairs fitted across all 3 skulls
+# 3. Unified Hairs + Beards + Baked Faces (14x6: 3 bodies x front/back)
 # ---------------------------------------------------------------------------
-def build_hairs_sheet(body_imgs, head_offsets):
+def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
     src = Image.open(SRC_DIR / "mugen_hairs_ef8b4eb.png").convert("RGBA")
     sp = src.load()
-    sheet = Image.new("RGBA", (CELL * 14, CELL * 2), (0, 0, 0, 0))
+    sheet = Image.new("RGBA", (CELL * 14, CELL * 6), (0, 0, 0, 0))
     dp = sheet.load()
 
     # Exact eye + brow clear zone in medium 80x80 (near=39..40, far=43..44, brows=23, eyes=24..25)
@@ -1271,12 +1310,83 @@ def build_hairs_sheet(body_imgs, head_offsets):
         if bad_overlap:
             raise AssertionError(f"hair_{col} front pixels overlap 128x128 eye_and_brow_clear: {sorted(bad_overlap)}")
 
-        for (x, y), c in f_pts.items():
-            dp[col * CELL + x, y] = c
-        for (x, y), c in b_pts.items():
-            dp[col * CELL + x, CELL + y] = c
+        # Write 3 body rows (front = baked head+face + fitted hair + fitted beard, back = back hair)
+        for bi, bk in enumerate(BODY_KEYS):
+            hdx, hdy = head_offsets[bk]
+            hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
+            bpx = body_imgs[bk].load()
+            front_row_y = (bi * 2) * CELL
+            back_row_y = (bi * 2 + 1) * CELL
 
-    print("OK: all 14 128x128 hairs passed connectivity, 3-row crown coverage, and eye/brow clear assertions")
+            # 1) Ready baked head+face from body_imgs[bk]
+            for by in range(hy0, chin_y + 1):
+                for bx in range(hx0, hx1 + 1):
+                    if bpx[bx, by][3] >= 128:
+                        dp[col * CELL + bx, front_row_y + by] = bpx[bx, by]
+
+            # 2) Back hair shifted onto this body's skull
+            for (x, y), c in b_pts.items():
+                tx, ty = x + hdx, y + hdy
+                if 0 <= tx < CELL and 0 <= ty < CELL:
+                    dp[col * CELL + tx, back_row_y + ty] = c
+
+            # 3) Front hair shifted onto this body's skull
+            for (x, y), c in f_pts.items():
+                tx, ty = x + hdx, y + hdy
+                if 0 <= tx < CELL and 0 <= ty < CELL:
+                    dp[col * CELL + tx, front_row_y + ty] = c
+
+            # 4) Pre-fitted beard/mustache anchored directly to this body's exact jaw/chin (PRIMARY_RAMP)
+            mcx = 67 if bk != "heavy" else 68
+            my = chin_y - 3  # mouth line (y=29 for slim/med, y=27 for heavy)
+            def bpx_put(bx, by, tone=1):
+                if 0 <= bx < CELL and 0 <= by < CELL:
+                    dp[col * CELL + bx, front_row_y + by] = rgba(PRIMARY_RAMP[tone])
+
+            if col == 3:  # Franja + Barba Por Fazer (stubble)
+                for dx in range(-4, 5):
+                    bpx_put(mcx + dx, my + 2 + (dx % 2), 2 if dx >= 0 else 3)
+            elif col == 4:  # Topete + Cavanhaque
+                for dy in range(1, 5):
+                    span = 2 if dy <= 2 else (1 if dy == 3 else 0)
+                    for dx in range(-span, span + 2):
+                        bpx_put(mcx + dx, my + dy, 0 if (dy == 1 and dx >= 1) else (1 if dx >= 0 else 2))
+            elif col == 5:  # Moicano + Bigode Curvado
+                for dx in range(-4, 5):
+                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                for dx, dy in [(-5, -2), (-6, -3), (5, -2), (6, -3)]:
+                    bpx_put(mcx + dx, my + dy, 1)
+            elif col == 6:  # Ondulado + Barba Pirata
+                for dx in range(-3, 5):
+                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                for dy in range(1, 5):
+                    span = 4 if dy <= 2 else (3 if dy == 3 else 2)
+                    for dx in range(-span, span + 1):
+                        bpx_put(mcx + dx, my + dy, 0 if (dy == 1 and dx >= 1) else (1 if dx >= -1 else 2))
+            elif col == 8:  # Lateral + Bigode Fino
+                for dx in range(-3, 4):
+                    bpx_put(mcx + dx, my - 1, 1 if dx >= 0 else 2)
+            elif col == 10:  # Rabo de Cavalo + Costeletas
+                for by_s in range(my - 4, my + 2):
+                    bpx_put(hx0 + 2, by_s, 2)
+                    bpx_put(hx0 + 3, by_s, 1)
+            elif col == 11:  # Coque Samurai + Barba Real
+                for dx in range(-3, 5):
+                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                for dy in range(1, 6):
+                    hw = 4 if dy <= 2 else (3 if dy <= 4 else 1)
+                    for dx in range(-hw, hw + 1):
+                        bpx_put(mcx + dx, my + dy, 0 if (dy <= 2 and dx >= 1) else (1 if dy <= 3 else 2))
+            elif col == 13:  # Dreads + Trançada Dupla
+                for dx in range(-3, 5):
+                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                for dy in range(1, 6):
+                    bpx_put(mcx - 2, my + dy, 1 if dy % 2 == 0 else 2)
+                    bpx_put(mcx - 1, my + dy, 2 if dy % 2 == 0 else 3)
+                    bpx_put(mcx + 2, my + dy, 0 if dy % 2 == 1 else 1)
+                    bpx_put(mcx + 3, my + dy, 2 if dy % 2 == 0 else 3)
+
+    print("OK: all 14 unified hair+beard+baked-face styles (3 bodies) passed assertions")
     return sheet
 
 
@@ -2261,22 +2371,24 @@ def build_contact_sheets(sheets, meta):
         c = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
         cmap = {**make_ramp_map(PRIMARY_RAMP, pri_r), **make_ramp_map(SECONDARY_RAMP, sec_r)}
         bmap = {**make_ramp_map(PRIMARY_RAMP, bot_r), **make_ramp_map(SECONDARY_RAMP, sec_r)}
+        smap = make_ramp_map(SKIN_RAMP, skin_r)
+        hmap = {**smap, **make_ramp_map(PRIMARY_RAMP, hair_r)}
         if coat >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["coats_back"], coat, bi), 0, 0, cmap)
         if hair >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, 1), hx, hy, make_ramp_map(PRIMARY_RAMP, hair_r))
-        apply_layer_with_swap(c, crop_cell(sheets["bodies"], bi, 0), 0, 0, make_ramp_map(SKIN_RAMP, skin_r))
+            apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, bi * 2 + 1), 0, 0, hmap)
+        apply_layer_with_swap(c, crop_cell(sheets["bodies"], bi, 0), 0, 0, smap)
         if bot >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["bottoms"], bot, bi), 0, 0, bmap)
         if top >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["tops"], top, bi), 0, 0, cmap)
-        if beard >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["beards"], beard, 0), hx, hy, make_ramp_map(PRIMARY_RAMP, hair_r))
         if hair >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, 0), hx, hy, make_ramp_map(PRIMARY_RAMP, hair_r),
+            apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, bi * 2), 0, 0, hmap,
                                   clip_top_y=(clip_y_hat if hat >= 0 else None))
         if coat >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["coats"], coat, bi), 0, 0, cmap)
+        if top in (-1, 0, 1, 3, 4, 7, 9):
+            apply_layer_with_swap(c, crop_cell(sheets["front_arms"], bi, 0), 0, 0, smap)
         if acc >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["accessories"], acc, 0), hx, hy, make_ramp_map(SECONDARY_RAMP, sec_r))
         if hat >= 0:
@@ -2425,10 +2537,11 @@ def main():
     face_safe = compute_face_safe_mask(body_imgs, head_offsets)
     print(f"face_safe_mask: {len(face_safe)} interior pixels shared across slim/medium/heavy")
 
+    sheet_front_arms = build_front_arms_sheet(body_imgs)
     sheet_eyes = build_eyes_sheet(face_safe)
     sheet_beards = build_beards_sheet()
     sheet_acc = build_accessories_sheet()
-    sheet_hairs = build_hairs_sheet(body_imgs, head_offsets)
+    sheet_hairs = build_hairs_sheet(body_imgs, head_offsets, body_anchors)
     sheet_hats = build_hats_sheet()
     sheet_tops = build_tops_sheet(body_anchors, body_parts, body_tone_maps)
     sheet_bottoms = build_bottoms_sheet(body_anchors, body_parts, body_tone_maps)
@@ -2437,6 +2550,7 @@ def main():
 
     sheets = {
         "bodies": sheet_bodies,
+        "front_arms": sheet_front_arms,
         "eyes": sheet_eyes,
         "beards": sheet_beards,
         "hairs": sheet_hairs,

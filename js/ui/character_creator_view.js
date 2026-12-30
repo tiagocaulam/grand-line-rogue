@@ -226,21 +226,8 @@ export function renderCharacterCreatorView(container, draft, actions) {
     `;
   } else if (tab === 'hair') {
     tabContentHtml = `
-      <div class="creator-subtabs" role="tablist">
-        <button type="button" class="creator-subtab ${hairSubTab === 'hair' ? 'is-active' : ''}" data-hair-subtab="hair">Cabelo</button>
-        <button type="button" class="creator-subtab ${hairSubTab === 'beard' ? 'is-active' : ''}" data-hair-subtab="beard">Barba & Bigode</button>
-      </div>
-      ${hairSubTab === 'hair' ? `
-        ${renderVisualTileGrid('', HAIRS_CATALOG, 'hair', app.hairId, 'app-hair', app, { cols: 5, emptyLabel: 'Careca' })}
-        ${renderSwatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'app-haircolor')}
-      ` : `
-        ${renderVisualTileGrid('', BEARDS_CATALOG, 'beard', app.beardId, 'app-beard', app, { cols: 5, emptyLabel: 'Limpo' })}
-        <label class="creator-checkbox">
-          <input type="checkbox" data-app-beardmatch ${app.beardMatchHair ? 'checked' : ''} />
-          <span>Mesma cor do cabelo</span>
-        </label>
-        ${app.beardMatchHair ? '' : renderSwatchRow('Cor da Barba', HAIR_PALETTES, app.beardColorId, 'app-beardcolor')}
-      `}
+      ${renderVisualTileGrid('Cabelo & Barba', HAIRS_CATALOG, 'hair', app.hairId, 'app-hair', app, { cols: 5, emptyLabel: 'Careca' })}
+      ${renderSwatchRow('Cor do Cabelo', HAIR_PALETTES, app.hairColorId, 'app-haircolor')}
     `;
   } else if (tab === 'clothes') {
     let clothBody = '';
