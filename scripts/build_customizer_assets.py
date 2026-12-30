@@ -1555,8 +1555,13 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                 if bpx[x, y][3] < 128 or y <= hy0 + 4 or y >= chin_y - 4 or x <= hx0 + 3 or x >= hx1 - 2:
                     dp[11 * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
 
-    # Cols 0 (Espetado) & 1 (Raspado): Nano Banana 3-body sheets
-    for col_nb, fname_nb in ((0, "custom_hair_spiky_v12.png"), (1, "custom_hair_buzz_v12.png")):
+    # Cols 0 (Espetado), 1 (Raspado), 2 (Bagunçado), 10 (Rabo + Costeletas): Nano Banana 3-body sheets
+    for col_nb, fname_nb in (
+        (0, "custom_hair_spiky_v12.png"),
+        (1, "custom_hair_buzz_v12.png"),
+        (2, "custom_hair_messy_v12.png"),
+        (10, "custom_hair_ponytail_v12.png"),
+    ):
         nb_src = Image.open(SRC_DIR / fname_nb).convert("RGBA")
         for bi, bk in enumerate(BODY_KEYS):
             hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
@@ -1574,8 +1579,10 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
             hs128 = transform_v12_slice_to_128(nb_src, bi)
             hspx = hs128.load()
             dx_nb = -1 if (col_nb == 1 and bi < 2) else 0
-            for y in range(max(0, hy0 - 10), chin_y + 2):
-                for x in range(max(0, hx0 - 8), min(CELL, hx1 + 8)):
+            y_end = chin_y + 18 if col_nb == 10 else chin_y + 3
+            x_start = max(0, hx0 - 16 if col_nb == 10 else hx0 - 8)
+            for y in range(max(0, hy0 - 10), min(CELL, y_end)):
+                for x in range(x_start, min(CELL, hx1 + 8)):
                     sx = x - dx_nb
                     if not (0 <= sx < CELL):
                         continue
@@ -1586,127 +1593,107 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                     is_white = (r > 200 and g > 200 and b > 200)
                     if is_skin or is_white:
                         continue
-                    if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 4:
+                    # Ponytail flowing behind neck/shoulder goes to back_row_y so it layers behind torso
+                    if col_nb == 10 and (x <= hx0 - 2 or (y >= chin_y - 1 and x <= hx0 + 3)):
+                        dp[col_nb * CELL + x, back_row_y + y] = map_hair_col(r, g, b)
+                    elif bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 4:
                         dp[col_nb * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
 
-    # Col 2 (Bagunçado): Crisp 1:1 3-body tousled messy pirate hair (rich crown, jagged bangs, messy back locks)
+    # Cols 8 (Lateral + Bigode Fino), 9 (Longo Solto), 12 (Longo Ondulado):
+    # Built on the Nano Banana messy/ponytail 3-body crown base with natural tapered silhouettes
+    nb_messy_src = Image.open(SRC_DIR / "custom_hair_messy_v12.png").convert("RGBA")
+    nb_pony_src = Image.open(SRC_DIR / "custom_hair_ponytail_v12.png").convert("RGBA")
+
     for bi, bk in enumerate(BODY_KEYS):
         hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
         bpx = body_imgs[bk].load()
         front_row_y = (bi * 2) * CELL
         back_row_y = (bi * 2 + 1) * CELL
-        for y in range(CELL):
-            for x in range(CELL):
-                dp[2 * CELL + x, front_row_y + y] = (0, 0, 0, 0)
-                dp[2 * CELL + x, back_row_y + y] = (0, 0, 0, 0)
-        for by in range(hy0, chin_y + 1):
-            for bx in range(hx0, hx1 + 1):
-                if bpx[bx, by][3] >= 128:
-                    dp[2 * CELL + bx, front_row_y + by] = bpx[bx, by]
+        hm128 = transform_v12_slice_to_128(nb_messy_src, bi).load()
+        hp128 = transform_v12_slice_to_128(nb_pony_src, bi).load()
 
-        ox = 1 if bk == "heavy" else 0
-        oy = -2 if bk == "heavy" else 0
-        # Tousled crown + forehead bangs (relative to medium: x=55..70, y=51..64)
-        front_spans = [
-            (51, 61, 65, 2), (52, 58, 67, 1), (53, 56, 69, 1),
-            (54, 55, 70, 0), (55, 55, 70, 0), (56, 56, 70, 1),
-            (57, 56, 69, 1), (58, 56, 61, 2),
-        ]
-        for yy, x0, x1, base_t in front_spans:
-            for xx in range(x0, x1 + 1):
-                tx, ty = xx + ox, yy + oy
-                if 0 <= tx < CELL and 0 <= ty < CELL:
-                    t = 0 if (yy in (53, 54, 55) and 62 <= xx <= 67) else (3 if (xx == x0 or xx == x1 or yy == 51) else base_t)
-                    dp[2 * CELL + tx, front_row_y + ty] = rgba(PRIMARY_RAMP[t])
-        # Messy tufts & bangs framing forehead/temples (never covering eyes/brows)
-        messy_pts = [
-            (59, 50, 2), (63, 50, 1), (64, 50, 2), (68, 51, 1), (69, 51, 2),
-            (54, 54, 2), (54, 55, 3), (53, 56, 2), (54, 57, 3), (55, 58, 2),
-            (70, 56, 2), (71, 55, 2), (70, 57, 2),
-            # Jagged bangs dipping slightly onto upper forehead & ear-side locks
-            (62, 58, 1), (63, 58, 0), (66, 58, 1), (67, 58, 1), (69, 58, 2),
-            (63, 59, 2), (67, 59, 2),
-            (57, 59, 2), (58, 59, 1), (57, 60, 2), (58, 60, 1),
-            (57, 61, 3), (58, 61, 2), (58, 62, 2), (59, 62, 1), (59, 63, 2),
-        ]
-        for xx, yy, t in messy_pts:
-            tx, ty = xx + ox, yy + oy
-            if 0 <= tx < CELL and 0 <= ty < CELL:
-                dp[2 * CELL + tx, front_row_y + ty] = rgba(PRIMARY_RAMP[t])
-        # Messy tousled locks at back of head/neck
-        back_spans = [
-            (55, 53, 56), (56, 52, 56), (57, 51, 56), (58, 52, 57),
-            (59, 51, 57), (60, 52, 57), (61, 53, 57), (62, 52, 58),
-            (63, 53, 58), (64, 54, 58), (65, 55, 58), (66, 56, 58),
-        ]
-        for yy, x0, x1 in back_spans:
-            for xx in range(x0, x1 + 1):
-                tx, ty = xx + ox, yy + oy
-                if 0 <= tx < CELL and 0 <= ty < CELL:
-                    t = 3 if (xx == x0 or yy >= 65) else (1 if xx >= x1 - 1 and yy < 62 else 2)
-                    dp[2 * CELL + tx, back_row_y + ty] = rgba(PRIMARY_RAMP[t])
+        for col_u in (8, 9, 12):
+            for y in range(CELL):
+                for x in range(CELL):
+                    dp[col_u * CELL + x, front_row_y + y] = (0, 0, 0, 0)
+                    dp[col_u * CELL + x, back_row_y + y] = (0, 0, 0, 0)
+            for by in range(hy0, chin_y + 1):
+                for bx in range(hx0, hx1 + 1):
+                    if bpx[bx, by][3] >= 128:
+                        dp[col_u * CELL + bx, front_row_y + by] = bpx[bx, by]
 
-    # Col 10 (Rabo + Costeletas): Pulled-back Nano Banana samurai hairline + crisp sideburns + flowing ponytail
-    for bi, bk in enumerate(BODY_KEYS):
-        hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
-        bpx = body_imgs[bk].load()
-        front_row_y = (bi * 2) * CELL
-        back_row_y = (bi * 2 + 1) * CELL
-        for y in range(CELL):
-            for x in range(CELL):
-                dp[10 * CELL + x, front_row_y + y] = (0, 0, 0, 0)
-                dp[10 * CELL + x, back_row_y + y] = (0, 0, 0, 0)
-        for by in range(hy0, chin_y + 1):
-            for bx in range(hx0, hx1 + 1):
-                if bpx[bx, by][3] >= 128:
-                    dp[10 * CELL + bx, front_row_y + by] = bpx[bx, by]
-
-        # 1) Copy pulled-back front hairline & loose bangs from custom_hair_samurai_v12 (skipping top bun & beard)
-        hs128 = transform_v12_slice_to_128(hair_samurai_src, bi)
-        hspx = hs128.load()
-        for y in range(hy0 - 2, chin_y - 2):
-            for x in range(max(0, hx0 - 4), min(CELL, hx1 + 5)):
-                r, g, b, a = hspx[x, y]
+        # --- Col 8: Lateral + Bigode Fino (sleek swept-back crown from ponytail without tail + crisp mustache) ---
+        for y in range(max(0, hy0 - 6), chin_y):
+            for x in range(max(0, hx0 - 2), min(CELL, hx1 + 4)):
+                r, g, b, a = hp128[x, y]
                 if a < 128:
                     continue
                 is_skin = (r > g + 18 and r > b + 28 and r > 110)
                 is_white = (r > 200 and g > 200 and b > 200)
                 if is_skin or is_white:
                     continue
-                if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 3 or x >= hx1 - 2:
-                    dp[10 * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
+                if x <= hx0 - 1 and y >= hy0 + 5:
+                    continue
+                if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 3:
+                    dp[8 * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
+        # Crisp thin mustache on upper lip (slim/med: y=63 x=65..69; heavy: y=62 x=67..71)
+        mx0 = 65 if bk != "heavy" else 67
+        my0 = 63 if bk != "heavy" else 62
+        for mx, my, t in (
+            (mx0, my0, 3), (mx0 + 1, my0, 2), (mx0 + 2, my0, 1),
+            (mx0 + 3, my0, 2), (mx0 + 4, my0, 3),
+        ):
+            dp[8 * CELL + mx, front_row_y + my] = rgba(PRIMARY_RAMP[t])
 
-        # 2) Crisp Costeletas (sideburns) tapering along jaw in front of ear
-        sb_x = 58 if bk != "heavy" else 59
-        sb_y0 = 61 if bk != "heavy" else 60
-        for dy in range(5):
-            dp[10 * CELL + sb_x, front_row_y + sb_y0 + dy] = rgba(PRIMARY_RAMP[2 if dy < 3 else 3])
-            if dy < 4:
-                dp[10 * CELL + sb_x + 1, front_row_y + sb_y0 + dy] = rgba(PRIMARY_RAMP[1 if dy < 2 else 2])
+        # --- Col 9 (Longo Solto) & Col 12 (Longo Ondulado) ---
+        for col_long, is_wavy in ((9, False), (12, True)):
+            base_px = hm128
+            for y in range(max(0, hy0 - 8), chin_y + 1):
+                for x in range(max(0, hx0 - 4), min(CELL, hx1 + 5)):
+                    r, g, b, a = base_px[x, y]
+                    if a < 128:
+                        continue
+                    is_skin = (r > g + 18 and r > b + 28 and r > 110)
+                    is_white = (r > 200 and g > 200 and b > 200)
+                    if is_skin or is_white:
+                        continue
+                    if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 3:
+                        dp[col_long * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
 
-        # 3) Dynamic flowing high ponytail (Rabo de Cavalo) sweeping back-left & down past shoulder
-        ox = 0 if bk != "heavy" else 0
-        oy = -2 if bk == "heavy" else 0
-        ponytail_spans = [
-            (54, 54, 57), (55, 52, 57), (56, 51, 56), (57, 50, 55),
-            (58, 50, 54), (59, 49, 54), (60, 49, 53), (61, 49, 53),
-            (62, 50, 54), (63, 50, 54), (64, 50, 54), (65, 51, 54),
-            (66, 51, 54), (67, 51, 53), (68, 52, 54), (69, 52, 53),
-            (70, 52, 53), (71, 53, 53),
-        ]
-        for yy, x0, x1 in ponytail_spans:
-            for xx in range(x0, x1 + 1):
-                tx, ty = xx + ox, yy + oy
-                if 0 <= tx < CELL and 0 <= ty < CELL:
-                    if yy in (55, 56) and xx >= x1 - 1:
-                        t = 3  # ponytail tie band
-                    elif xx == x0 or yy >= 69:
+            # Natural tapered/wavy flowing back locks behind neck & upper back (back_row_y)
+            y_start = hy0 + 3
+            y_end = 82 if not is_wavy else 84
+            for y in range(y_start, y_end):
+                dy = y - y_start
+                prog = dy / max(1, (y_end - y_start))
+                if not is_wavy:
+                    # Smoothly curves outward behind neck then tapers to feathered points
+                    flare = int(4 * (1 - abs(prog - 0.45) * 1.8))
+                    x_left = hx0 - 2 - max(0, flare)
+                    x_right = hx0 + 2 - int(prog * 3)
+                else:
+                    # Flowing S-wave locks
+                    import math
+                    wave = int(round(math.sin(dy * 0.42) * 2.2))
+                    x_left = (hx0 - 4) + wave + (2 if prog > 0.78 else 0)
+                    x_right = (hx0 + 2) + (wave // 2) - int(prog * 2)
+                if y >= y_end - 3:
+                    x_left += (y - (y_end - 3))
+                for x in range(x_left, x_right + 1):
+                    if not (0 <= x < CELL):
+                        continue
+                    # Feathered strand gap at bottom tips
+                    if y >= y_end - 3 and (x + y) % 3 == 0:
+                        continue
+                    if x == x_left or y >= y_end - 2:
+                        t = 3
+                    elif x <= x_left + 1:
                         t = 2
-                    elif xx == x1 and yy <= 64:
+                    elif x >= x_right - 1 and y < chin_y + 6:
                         t = 0
                     else:
-                        t = 1
-                    dp[10 * CELL + tx, back_row_y + ty] = rgba(PRIMARY_RAMP[t])
+                        t = 1 if (x + y) % 4 != 0 else 2
+                    dp[col_long * CELL + x, back_row_y + y] = rgba(PRIMARY_RAMP[t])
 
     print("OK: all 14 unified hair+beard+baked-face styles (3 bodies) passed assertions")
     return sheet

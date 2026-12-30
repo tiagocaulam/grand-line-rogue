@@ -16,7 +16,7 @@ const EXPECTED_SHEETS = {
   'sheet_hands.png': [3, 1, 3],
   'sheet_eyes.png': [8, 1, 8],
   'sheet_beards.png': [10, 1, 10],
-  'sheet_hairs.png': [14, 6, 72],
+  'sheet_hairs.png': [14, 6, 69],
   'sheet_hats.png': [14, 3, 42],
   'sheet_accessories.png': [12, 3, 36],
   'sheet_tops.png': [12, 3, 36],
