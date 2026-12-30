@@ -1418,11 +1418,6 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
         luma = (r + g + b) / 3.0
         return rgba(PRIMARY_RAMP[0] if luma > 135 else (PRIMARY_RAMP[1] if luma > 95 else (PRIMARY_RAMP[2] if luma > 60 else PRIMARY_RAMP[3])))
 
-    # Use heavy's clean pirate beard (slice 2) as master template so all 3 bodies get a clean, non-artifacted beard
-    bf_master_128 = transform_v12_slice_to_128(beard_full_src, 2)
-    bf_master_bb = bf_master_128.getbbox()
-    bf_master_crop = bf_master_128.crop(bf_master_bb) if bf_master_bb else None
-
     for bi, bk in enumerate(BODY_KEYS):
         hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
         bpx = body_imgs[bk].load()
@@ -1452,13 +1447,20 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                     else:
                         dp[col_target * CELL + x, front_row_y + y] = col_out
 
-        # Col 6: fit clean pirate beard onto each body's exact jaw/mouth/chin
-        if bf_master_crop:
-            if bk == "heavy":
-                bw_t, bh_t, bx0, by0 = 17, 14, 59, 62
+        # Col 6: Use each body's own custom_beard_full_v12 slice, anchored by its MUSTACHE (y_local=5) to upper lip!
+        bf_w_all, bf_h_all = beard_full_src.size
+        bf_sw = bf_w_all // 3
+        bf_slice = beard_full_src.crop((bi * bf_sw, 0, (bi + 1) * bf_sw, bf_h_all))
+        bf_bb = bf_slice.getbbox()
+        if bf_bb:
+            bf_crop = bf_slice.crop(bf_bb)
+            if bk == "slim":
+                bw_t, bh_t, bx0, by0 = 13, 14, 58, 59   # mustache y_local=5 -> y=64, mouth=65
+            elif bk == "medium":
+                bw_t, bh_t, bx0, by0 = 14, 15, 57, 59   # mustache y_local=5 -> y=64, mouth=65
             else:
-                bw_t, bh_t, bx0, by0 = 14, 12, 57, 63
-            bf_scaled = bf_master_crop.resize((bw_t, bh_t), Image.NEAREST)
+                bw_t, bh_t, bx0, by0 = 16, 16, 59, 58   # mustache y_local=5 -> y=63, mouth=64
+            bf_scaled = bf_crop.resize((bw_t, bh_t), Image.NEAREST)
             bspx = bf_scaled.load()
             for y in range(bh_t):
                 for x in range(bw_t):
