@@ -443,42 +443,38 @@ def build_bodies_and_segment():
     return sheet_bodies, body_imgs, body_anchors, body_parts, body_tone_maps
 
 
+def transform_v12_slice_to_128(im_72, bi):
+    """Transforms a 128x72 3-body variation sheet slice (bi=0,1,2) into pixel-locked 128x128."""
+    slices = [(0, 42, 16), (42, 84, 16), (84, 128, 14)]
+    sx0, sx1, ox = slices[bi]
+    sub = im_72.crop((sx0, 0, sx1, 72))
+    box = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
+    box.paste(sub, (ox, 0), sub)
+    up = scale2x(box)
+    d115 = downscale_exact_palette(up, 115, 115, threshold=0.45)
+    canvas = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
+    canvas.paste(d115, (6, 4), d115)
+    return canvas
+
+
 def build_front_arms_sheet(body_imgs):
-    """Extracts each body's raised frontal arm + fist + crisp INK border into a 3x1 128x128 sheet."""
+    """Extracts each body's raised frontal arm + fist from custom_arms_v12.png into a 3x1 128x128 sheet."""
     sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
-    seeds = {
-        "slim":   [(44, 52), (49, 44), (54, 44)],
-        "medium": [(42, 52), (47, 44), (55, 46)],
-        "heavy":  [(35, 52), (43, 44), (53, 48)],
-    }
-    for bi, key in enumerate(BODY_KEYS):
-        im = body_imgs[key]
-        px = im.load()
-        arm_pts = set()
-        q = deque()
-        for sx, sy in seeds[key]:
-            if px[sx, sy][3] > 0 and px[sx, sy] != INK:
-                arm_pts.add((sx, sy))
-                q.append((sx, sy))
-        lower_x_max = 45 if key == "heavy" else 50
-        while q:
-            cx, cy = q.popleft()
-            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                nx, ny = cx + dx, cy + dy
-                x_lim = 60 if ny <= 50 else lower_x_max
-                if 28 <= nx <= x_lim and 34 <= ny <= 59 and (nx, ny) not in arm_pts:
-                    if px[nx, ny][3] > 0 and px[nx, ny] != INK:
-                        arm_pts.add((nx, ny))
-                        q.append((nx, ny))
-        ink_border = set()
-        for x, y in arm_pts:
-            for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
-                nx, ny = x + dx, y + dy
-                if 0 <= nx < CELL and 0 <= ny < CELL and px[nx, ny] == INK:
-                    ink_border.add((nx, ny))
-        for x, y in (arm_pts | ink_border):
-            sheet.putpixel((bi * CELL + x, y), px[x, y])
-    print("Saved in-memory front_arms layer (3x1 128x128)")
+    arms_src = Image.open(SRC_DIR / "custom_arms_v12.png").convert("RGBA")
+    for bi in range(3):
+        c128 = transform_v12_slice_to_128(arms_src, bi)
+        px = c128.load()
+        for y in range(CELL):
+            for x in range(64):  # Frontal arm sits on x < 64; far fist is on x > 74
+                r, g, b, a = px[x, y]
+                if a < 128:
+                    continue
+                if max(r, g, b) < 42:
+                    col = INK
+                else:
+                    col = rgba(_snap_body_color((r, g, b), set(SKIN_RAMP)))
+                sheet.putpixel((bi * CELL + x, y), col)
+    print("Saved in-memory front_arms layer from custom_arms_v12.png (3x1 128x128)")
     return sheet
 
 
@@ -1386,6 +1382,87 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                     bpx_put(mcx + 2, my + dy, 0 if dy % 2 == 1 else 1)
                     bpx_put(mcx + 3, my + dy, 2 if dy % 2 == 0 else 3)
 
+    # Stamp user-provided custom_hair_wild_v12 (cols 6,7), custom_beard_full_v12 (col 6), custom_beard_stub_v12 (col 3)
+    hair_wild_src = Image.open(SRC_DIR / "custom_hair_wild_v12.png").convert("RGBA")
+    beard_full_src = Image.open(SRC_DIR / "custom_beard_full_v12.png").convert("RGBA")
+    beard_stub_src = Image.open(SRC_DIR / "custom_beard_stub_v12.png").convert("RGBA")
+
+    def map_hair_col(r, g, b):
+        if max(r, g, b) < 34:
+            return rgba(PRIMARY_RAMP[3])
+        luma = (r + g + b) / 3.0
+        return rgba(PRIMARY_RAMP[0] if luma > 135 else (PRIMARY_RAMP[1] if luma > 95 else (PRIMARY_RAMP[2] if luma > 60 else PRIMARY_RAMP[3])))
+
+    for bi, bk in enumerate(BODY_KEYS):
+        hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
+        bpx = body_imgs[bk].load()
+        front_row_y = (bi * 2) * CELL
+        back_row_y = (bi * 2 + 1) * CELL
+
+        hw128 = transform_v12_slice_to_128(hair_wild_src, bi)
+        hwpx = hw128.load()
+        for col_target in (6, 7):
+            # Clear previous hair/beard in this cell, restore baked head+face, then stamp custom_hair_wild_v12
+            for y in range(CELL):
+                for x in range(CELL):
+                    dp[col_target * CELL + x, front_row_y + y] = (0, 0, 0, 0)
+                    dp[col_target * CELL + x, back_row_y + y] = (0, 0, 0, 0)
+            for by in range(hy0, chin_y + 1):
+                for bx in range(hx0, hx1 + 1):
+                    if bpx[bx, by][3] >= 128:
+                        dp[col_target * CELL + bx, front_row_y + by] = bpx[bx, by]
+            for y in range(CELL):
+                for x in range(CELL):
+                    r, g, b, a = hwpx[x, y]
+                    if a < 128:
+                        continue
+                    col_out = map_hair_col(r, g, b)
+                    if y > chin_y - 2 and x < hx0 + 4:
+                        dp[col_target * CELL + x, back_row_y + y] = col_out
+                    else:
+                        dp[col_target * CELL + x, front_row_y + y] = col_out
+
+        # Col 6: scale custom_beard_full_v12 cleanly onto jaw/chin
+        bf128 = transform_v12_slice_to_128(beard_full_src, bi)
+        bf_bb = bf128.getbbox()
+        if bf_bb:
+            bf_crop = bf128.crop(bf_bb)
+            bw_t = max(12, (hx1 - hx0 + 1) + 2)
+            bh_t = 14
+            bf_scaled = bf_crop.resize((bw_t, bh_t), Image.NEAREST)
+            bspx = bf_scaled.load()
+            bx0 = ((hx0 + hx1) // 2) - bw_t // 2 + 1
+            by0 = chin_y - 4
+            for y in range(bh_t):
+                for x in range(bw_t):
+                    r, g, b, a = bspx[x, y]
+                    if a < 128:
+                        continue
+                    tx, ty = bx0 + x, by0 + y
+                    if 0 <= tx < CELL and 0 <= ty < CELL:
+                        dp[6 * CELL + tx, front_row_y + ty] = map_hair_col(r, g, b)
+
+        # Col 3: shift custom_beard_stub_v12 cleanly onto jaw/chin (below eye line)
+        bs128 = transform_v12_slice_to_128(beard_stub_src, bi)
+        bs_bb = bs128.getbbox()
+        if bs_bb:
+            bspx = bs128.load()
+            for by in range(chin_y - 4, min(CELL, chin_y + 6)):
+                for bx in range(hx0 - 2, hx1 + 3):
+                    if bpx[bx, by][3] >= 128 and by <= chin_y:
+                        dp[3 * CELL + bx, front_row_y + by] = bpx[bx, by]
+                    elif by > chin_y:
+                        dp[3 * CELL + bx, front_row_y + by] = (0, 0, 0, 0)
+            dy_stub = (chin_y + 4) - bs_bb[3]
+            for y in range(bs_bb[1], bs_bb[3]):
+                for x in range(bs_bb[0], bs_bb[2]):
+                    r, g, b, a = bspx[x, y]
+                    if a < 128:
+                        continue
+                    ty = y + dy_stub
+                    if ty >= chin_y - 5 and 0 <= ty < CELL:
+                        dp[3 * CELL + x, front_row_y + ty] = map_hair_col(r, g, b)
+
     print("OK: all 14 unified hair+beard+baked-face styles (3 bodies) passed assertions")
     return sheet
 
@@ -1732,18 +1809,8 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                         col = INK if y == y_bot - 2 else shade_ramp_3d(SECONDARY_RAMP, tm, x, y, nx, ny, 0.08)
                     set_t(ti, x, y, col)
 
-                elif ti == 8:  # Terno Formal c/ Gravata
-                    if abs(x - rcx) <= 1 and y <= y_top + 9:
-                        col = RED_MID if x == rcx else WHITE_HI
-                    else:
-                        col = shade_fixed_3d(DARK_HI, DARK_MID, DARK_SH, INK, tm, x, y, nx, ny, 0.02)
-                    if x == rcx and y == y_top + 10:
-                        col = GOLD_HI
-                    elif abs(x - rcx) == 2 and y in (y_top + 3, y_top + 4, y_top + 5):
-                        col = DARK_SH
-                    elif is_hem:
-                        col = INK
-                    set_t(ti, x, y, col)
+                elif ti == 8:  # Terno Formal c/ Gravata (preenchido abaixo via custom_suit_v12.png)
+                    pass
 
                 elif ti == 9:  # Peitoral de Aço
                     col = shade_fixed_3d(STEEL_HI, STEEL_MID, STEEL_SH, STEEL_DP, tm, x, y, nx, ny, 0.06)
@@ -1776,7 +1843,7 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                     set_t(ti, x, y, col)
 
             # Natural continuous sleeves scaled proportionally to body height (zero vertical chest cuts!)
-            sleeve_base = {0: 0, 1: 5, 2: 5, 3: 5, 4: 0, 5: 5, 6: 13, 7: 8, 8: 13, 9: 4, 10: 12, 11: 6}[ti]
+            sleeve_base = {0: 0, 1: 5, 2: 5, 3: 5, 4: 0, 5: 5, 6: 13, 7: 8, 8: 0, 9: 4, 10: 12, 11: 6}[ti]
             if ti == 1:
                 sleeve_len = {"slim": 7, "medium": 8, "heavy": 10}[key]
             elif sleeve_base == 0:
@@ -1796,8 +1863,6 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                             col = shade_ramp_3d(PRIMARY_RAMP, tm, x, y, nx, ny, 0.0) if (ry // 2) % 2 == 0 else shade_ramp_3d(SECONDARY_RAMP, tm, x, y, nx, ny, 0.04)
                         elif ti in (5, 6, 10):
                             col = shade_fixed_3d(WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP, tm, x, y, nx, ny, 0.02)
-                        elif ti == 8:
-                            col = shade_fixed_3d(DARK_HI, DARK_MID, DARK_SH, INK, tm, x, y, nx, ny, 0.0)
                         elif ti == 9:
                             col = shade_fixed_3d(STEEL_HI, STEEL_MID, STEEL_SH, STEEL_DP, tm, x, y, nx, ny, 0.04)
                         else:
@@ -1805,6 +1870,26 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                         if y == y_top + sleeve_len:
                             col = GOLD_MID if ti == 6 else rgba(PRIMARY_RAMP[3]) if ti in (1, 2, 3, 7, 11) else INK
                         set_t(ti, x, y, col)
+
+    # Stamp custom_suit_v12.png upper body into top_8 (Terno Formal)
+    suit_src = Image.open(SRC_DIR / "custom_suit_v12.png").convert("RGBA")
+    for bi, key in enumerate(BODY_KEYS):
+        wy = body_anchors[key]["waistY"]
+        s128 = transform_v12_slice_to_128(suit_src, bi)
+        spx = s128.load()
+        for y in range(wy + 3):
+            for x in range(CELL):
+                r, g, b, a = spx[x, y]
+                if a < 128:
+                    continue
+                if max(r, g, b) < 34:
+                    col = INK
+                elif r > 170 and g > 170 and b > 170:
+                    col = WHITE_HI if r > 215 else WHITE_MID
+                else:
+                    luma = (r + g + b) / 3.0
+                    col = DARK_HI if luma > 76 else (DARK_MID if luma > 52 else DARK_SH)
+                px[8 * CELL + x, bi * CELL + y] = col
 
     return sheet
 
@@ -1903,13 +1988,8 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
                     else:
                         set_b(pi, x, y, shade_fixed_3d(DARK_HI, DARK_MID, DARK_SH, INK, tm, x, y, nx, ny))
 
-                elif pi == 5:  # Calça Social Preta
-                    if is_belt:
-                        set_b(pi, x, y, GOLD_HI if x == wcx else DARK_SH)
-                    elif is_crotch:
-                        set_b(pi, x, y, INK)
-                    else:
-                        set_b(pi, x, y, shade_fixed_3d(DARK_HI, DARK_MID, DARK_SH, INK, tm, x, y, nx, ny))
+                elif pi == 5:  # Calça Social Preta (preenchida abaixo via custom_suit_v12.png)
+                    pass
 
                 elif pi == 6:  # Hakama de Wano
                     if y <= wy + 3:
@@ -1929,6 +2009,25 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
                         set_b(pi, x, y, GOLD_HI if nx >= 0.5 else GOLD_MID)
                     else:
                         set_b(pi, x, y, shade_fixed_3d(STEEL_HI, STEEL_MID, STEEL_SH, STEEL_DP, tm, x, y, nx, ny, 0.05))
+
+    # Stamp custom_suit_v12.png trousers into bottom_5 (Calça Social Preta)
+    suit_src = Image.open(SRC_DIR / "custom_suit_v12.png").convert("RGBA")
+    for bi, key in enumerate(BODY_KEYS):
+        wy = body_anchors[key]["waistY"]
+        s128 = transform_v12_slice_to_128(suit_src, bi)
+        spx = s128.load()
+        for y in range(wy + 2, CELL):
+            for x in range(CELL):
+                r, g, b, a = spx[x, y]
+                if a < 128:
+                    continue
+                if max(r, g, b) < 34:
+                    col = INK
+                else:
+                    luma = (r + g + b) / 3.0
+                    col = DARK_HI if luma > 76 else (DARK_MID if luma > 52 else DARK_SH)
+                px[5 * CELL + x, bi * CELL + y] = col
+
     return sheet
 
 
@@ -2068,23 +2167,27 @@ def build_coats_sheets(body_anchors, body_parts):
                             col = GOLD_SH
                         sf(ci, x, y, col)
 
-            elif ci == 3:  # Capa de Capitão Pirata
-                draw_cape_back(
-                    ci, sy - 1, sbot + 7,
-                    lambda x, y, lx, rx, t: rgba(PRIMARY_RAMP[3]) if (x < lx + 2 or (x - lx) % 5 == 0) else shade_pri_2d((x - lx) / max(1, rx - lx), t, -0.08),
-                    hem_col=GOLD_MID,
-                )
-                for x in range(sh_lx - 1, sh_rx + 2):
-                    if x in (sh_lx - 1, sh_rx + 1):
-                        sf(ci, x, sy, GOLD_HI)
-                    else:
-                        sf(ci, x, sy - 1, shade_pri_2d((x - sh_lx) / max(1, sh_rx - sh_lx), 0.0))
-                        sf(ci, x, sy, GOLD_HI if abs(x - wcx) <= 1 else shade_pri_2d((x - sh_lx) / max(1, sh_rx - sh_lx), 0.1))
-                sf(ci, wcx, sy + 1, GOLD_HI); sf(ci, wcx - 1, sy + 1, INK)
-                for y in range(sy + 1, sy + 6):
-                    alx, _ = u_span(y)
-                    sf(ci, alx - 1, y, rgba(PRIMARY_RAMP[2]))
-                    sf(ci, alx, y, rgba(PRIMARY_RAMP[1]) if y < sy + 5 else INK)
+            elif ci == 3:  # Capa de Capitão Pirata (custom_coat_v12.png)
+                coat_src = Image.open(SRC_DIR / "custom_coat_v12.png").convert("RGBA")
+                c128 = transform_v12_slice_to_128(coat_src, bi)
+                cpx = c128.load()
+                for y in range(CELL):
+                    for x in range(CELL):
+                        r, g, b, a = cpx[x, y]
+                        if a < 128:
+                            continue
+                        if max(r, g, b) < 34:
+                            col = INK
+                        elif r > 175 and g > 115 and b < 90:
+                            col = GOLD_HI if r > 220 else GOLD_MID
+                        elif r > 110 and g > 70 and b < 60:
+                            col = GOLD_SH
+                        elif r > 120 and g < 65 and b < 65:
+                            col = RED_HI if r > 175 else (RED_MID if r > 140 else RED_SH)
+                        else:
+                            luma = (r + g + b) / 3.0
+                            col = rgba(PRIMARY_RAMP[0] if luma > 88 else (PRIMARY_RAMP[1] if luma > 60 else (PRIMARY_RAMP[2] if luma > 42 else PRIMARY_RAMP[3])))
+                        sf(ci, x, y, col)
 
             elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (iconic Admiral coat + 正義 emblem!)
                 draw_cape_back(
@@ -2387,7 +2490,7 @@ def build_contact_sheets(sheets, meta):
                                   clip_top_y=(clip_y_hat if hat >= 0 else None))
         if coat >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["coats"], coat, bi), 0, 0, cmap)
-        if top in (-1, 0, 1, 3, 4, 7, 9):
+        if top in (-1, 0, 1, 3, 4, 7, 9) and coat != 3:
             apply_layer_with_swap(c, crop_cell(sheets["front_arms"], bi, 0), 0, 0, smap)
         if acc >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["accessories"], acc, 0), hx, hy, make_ramp_map(SECONDARY_RAMP, sec_r))

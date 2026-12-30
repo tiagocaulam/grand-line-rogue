@@ -289,7 +289,7 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
     blitCell(rawBuf, 'hairs', hair.col, bi * 2, 0, 0, hairMap, clipTop);
   }
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, bi, 0, 0, clothMap);
-  if (!top || top.col < 0 || [0, 1, 3, 4, 7, 9].includes(top.col)) {
+  if ((!top || top.col < 0 || [0, 1, 3, 4, 7, 9].includes(top.col)) && (!coat || coat.col !== 3)) {
     blitCell(rawBuf, 'frontArms', bi, 0, 0, 0, skinMap);
   }
   if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, hdx, hdy, secMap);

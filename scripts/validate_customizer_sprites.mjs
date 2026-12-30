@@ -20,7 +20,7 @@ const EXPECTED_SHEETS = {
   'sheet_tops.png': [12, 3, 36],
   'sheet_bottoms.png': [8, 3, 24],
   'sheet_coats.png': [8, 3, 24],
-  'sheet_coats_back.png': [8, 3, 18],
+  'sheet_coats_back.png': [8, 3, 15],
   'sheet_weapons.png': [6, 3, 18]
 };
 
