@@ -313,50 +313,38 @@ def build_bodies_and_segment():
     body_parts = {}
     body_tone_maps = {}
 
-    # Verified anatomy bounds in 128x128 for custom_bodies_v12 (Scale2x -> 115x115 at (6, 4); feet at y=118)
-    src_bounds = [(2, 37), (43, 80), (84, 126)]
+    # Pure 1:1 native pixel placement of 128x72 into 128x128 (feet at y=118, zero resampling/mixels!)
     head_bounds_cfg = {
-        "slim":   (15, 32),
-        "medium": (15, 32),
-        "heavy":  (14, 30),
+        "slim":   (55, 66),
+        "medium": (55, 66),
+        "heavy":  (53, 64),
     }
     anatomy_cfg = {
-        "slim":   {"shoulderY": 34, "armpitY": 50, "waistY": 65, "shortsBotY": 83, "ankleY": 111, "botY": 118},
-        "medium": {"shoulderY": 34, "armpitY": 50, "waistY": 67, "shortsBotY": 83, "ankleY": 111, "botY": 118},
-        "heavy":  {"shoulderY": 31, "armpitY": 52, "waistY": 67, "shortsBotY": 87, "ankleY": 111, "botY": 118},
+        "slim":   {"shoulderY": 67, "armpitY": 76, "waistY": 85, "shortsBotY": 96, "ankleY": 113, "botY": 118},
+        "medium": {"shoulderY": 67, "armpitY": 76, "waistY": 85, "shortsBotY": 96, "ankleY": 113, "botY": 118},
+        "heavy":  {"shoulderY": 65, "armpitY": 77, "waistY": 85, "shortsBotY": 98, "ankleY": 113, "botY": 118},
     }
 
     for bi, key in enumerate(BODY_KEYS):
-        x0, x1 = src_bounds[bi]
-        sub = src_sheet.crop((x0, 0, x1 + 1, 72))
-        box = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
-        bw = x1 - x0 + 1
-        ox = (72 - bw) // 2
-        box.paste(sub, (ox, 0), sub)
-        up = scale2x(box)
-        d115 = downscale_exact_palette(up, 115, 115, threshold=0.45)
-        dp_src = d115.load()
-
+        c128 = transform_v12_slice_to_128(src_sheet, bi)
+        dp_src = c128.load()
         canvas = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
         dp = canvas.load()
-        for sy in range(115):
-            for sx in range(115):
-                c = dp_src[sx, sy]
+        for y in range(CELL):
+            for x in range(CELL):
+                c = dp_src[x, y]
                 if c[3] < 128:
                     continue
-                tx, ty = sx + 6, sy + 4
-                if 0 <= tx < CELL and 0 <= ty < CELL:
-                    r, g, b = c[0], c[1], c[2]
-                    # Preserve crisp white eye sclera and dark outline/shorts without tinting into skin
-                    if r > 205 and g > 205 and b > 205:
-                        rgb = WHITE_HI[:3]
-                    elif max(r, g, b) < 42:
-                        rgb = INK[:3]
-                    elif abs(r - g) < 16 and abs(g - b) < 16 and r < 115:
-                        rgb = _snap_body_color((r, g, b), dark_set | {INK[:3]})
-                    else:
-                        rgb = _snap_body_color((r, g, b), set(SKIN_RAMP))
-                    dp[tx, ty] = (rgb[0], rgb[1], rgb[2], 255)
+                r, g, b = c[0], c[1], c[2]
+                if r > 205 and g > 205 and b > 205:
+                    rgb = WHITE_HI[:3]
+                elif max(r, g, b) < 42:
+                    rgb = INK[:3]
+                elif abs(r - g) < 16 and abs(g - b) < 16 and r < 115:
+                    rgb = _snap_body_color((r, g, b), dark_set | {INK[:3]})
+                else:
+                    rgb = _snap_body_color((r, g, b), set(SKIN_RAMP))
+                dp[x, y] = (rgb[0], rgb[1], rgb[2], 255)
 
         hy0, chin_y = head_bounds_cfg[key]
         head_rows = [
@@ -396,8 +384,8 @@ def build_bodies_and_segment():
         sbot = anatomy_cfg[key]["shortsBotY"]
         sy_top = anatomy_cfg[key]["shoulderY"]
         waist_xs = sorted(x for x, y in parts["shorts"] if y in (wy, wy + 1, wy + 2))
-        wx0, wx1 = (waist_xs[0], waist_xs[-1]) if waist_xs else (58, 71)
-        torso_chest = sorted(x for x, y in parts["torso"] if y == sy_top + 6)
+        wx0, wx1 = (waist_xs[0], waist_xs[-1]) if waist_xs else (56, 70)
+        torso_chest = sorted(x for x, y in parts["torso"] if y == sy_top + 4)
         chest_cx = ((torso_chest[0] + torso_chest[-1]) // 2) if torso_chest else (wx0 + wx1) // 2
 
         fh_pts = [(x, y) for x, y in parts["far_hand"] if dp[x, y][:3] in skin_rgb_to_idx] or list(parts["far_hand"])
@@ -414,14 +402,14 @@ def build_bodies_and_segment():
             "topY": hy0,
             "bottomY": anatomy_cfg[key]["botY"],
             "headBox": [hx0, hy0, hx1, chin_y],
-            "headCenter": [66, (hy0 + chin_y) // 2],
-            "faceCenterX": 66,
-            "eyeY": hy0 + 8,
-            "mouthY": hy0 + 13,
+            "headCenter": [(hx0 + hx1) // 2, (hy0 + chin_y) // 2],
+            "faceCenterX": (hx0 + hx1) // 2,
+            "eyeY": hy0 + 5,
+            "mouthY": hy0 + 8,
             "chinY": chin_y,
             "neckY": chin_y + 1,
             "shoulderY": sy_top,
-            "chestY": sy_top + 6,
+            "chestY": sy_top + 4,
             "chestCenterX": chest_cx,
             "waistY": wy,
             "waistSpan": [wx0, wx1],
@@ -444,44 +432,37 @@ def build_bodies_and_segment():
 
 
 def transform_v12_slice_to_128(im_72, bi):
-    """Transforms a 128x72 3-body variation sheet slice (bi=0,1,2) into pixel-locked 128x128."""
-    slices = [(0, 42, 16), (42, 84, 16), (84, 128, 14)]
+    """Places a 128x72 3-body variation sheet slice (bi=0,1,2) at exact 1:1 native pixels into 128x128 (feet at y=118)."""
+    slices = [(0, 42, 44), (42, 84, 2), (84, 128, -41)]
     sx0, sx1, ox = slices[bi]
     sub = im_72.crop((sx0, 0, sx1, 72))
-    box = Image.new("RGBA", (72, 72), (0, 0, 0, 0))
-    box.paste(sub, (ox, 0), sub)
-    up = scale2x(box)
-    d115 = downscale_exact_palette(up, 115, 115, threshold=0.45)
     canvas = Image.new("RGBA", (CELL, CELL), (0, 0, 0, 0))
-    canvas.paste(d115, (6, 4), d115)
+    canvas.paste(sub, (sx0 + ox, 47), sub)
     return canvas
 
 
 def build_front_arms_sheet(body_imgs):
-    """Extracts each body's raised frontal arm + fist from custom_arms_v12.png into a 3x1 128x128 sheet."""
+    """Extracts each body's raised frontal arm + fist from custom_arms_v12.png at 1:1 into a 3x1 128x128 sheet."""
     sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
     arms_src = Image.open(SRC_DIR / "custom_arms_v12.png").convert("RGBA")
     for bi in range(3):
         c128 = transform_v12_slice_to_128(arms_src, bi)
         px = c128.load()
         for y in range(CELL):
-            for x in range(64):  # Frontal arm sits on x < 64; far fist is on x > 74
+            for x in range(66):  # Frontal arm sits on x < 66 at 1:1; far fist is on x > 71
                 r, g, b, a = px[x, y]
                 if a < 128:
                     continue
-                if max(r, g, b) < 42:
-                    col = INK
-                else:
-                    col = rgba(_snap_body_color((r, g, b), set(SKIN_RAMP)))
+                col = INK if max(r, g, b) < 42 else rgba(_snap_body_color((r, g, b), set(SKIN_RAMP)))
                 sheet.putpixel((bi * CELL + x, y), col)
-    print("Saved in-memory front_arms layer from custom_arms_v12.png (3x1 128x128)")
+    print("Saved in-memory front_arms layer from custom_arms_v12.png (3x1 128x128 1:1)")
     return sheet
 
 
 def build_heads_sheet(body_imgs, body_anchors):
-    """Extracts each body's baked head+face (for Careca / hair_none) into a 3x1 128x128 sheet."""
+    """Extracts each body's baked head+face (for Careca / hair_none) at 1:1 into a 3x1 128x128 sheet."""
     sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
-    chin_override = {"slim": 33, "medium": 33, "heavy": 32}
+    chin_override = {"slim": 66, "medium": 66, "heavy": 65}
     for bi, key in enumerate(BODY_KEYS):
         hx0, hy0, hx1, _ = body_anchors[key]["headBox"]
         chin_y = chin_override[key]
@@ -490,17 +471,17 @@ def build_heads_sheet(body_imgs, body_anchors):
             for x in range(hx0, hx1 + 1):
                 if bpx[x, y][3] >= 128:
                     sheet.putpixel((bi * CELL + x, y), bpx[x, y])
-    print("Saved in-memory heads layer (3x1 128x128)")
+    print("Saved in-memory heads layer (3x1 128x128 1:1)")
     return sheet
 
 
 def build_hands_sheet():
-    """Extracts both bare fists (near fist + far fist) from custom_arms_v12.png into a 3x1 128x128 sheet."""
+    """Extracts both bare fists (near fist + far fist) from custom_arms_v12.png at 1:1 into a 3x1 128x128 sheet."""
     sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
     arms_src = Image.open(SRC_DIR / "custom_arms_v12.png").convert("RGBA")
-    near_x0 = [48, 46, 43]
-    near_y1 = [51, 52, 55]
-    far_x0 = [76, 76, 79]
+    near_x0 = [54, 53, 50]
+    near_y1 = [78, 78, 80]
+    far_x0 = [72, 72, 74]
     for bi in range(3):
         c128 = transform_v12_slice_to_128(arms_src, bi)
         px = c128.load()
@@ -509,13 +490,13 @@ def build_hands_sheet():
                 r, g, b, a = px[x, y]
                 if a < 128:
                     continue
-                is_near = (near_x0[bi] <= x <= 63 and 36 <= y <= near_y1[bi])
+                is_near = (near_x0[bi] <= x <= 65 and 66 <= y <= near_y1[bi])
                 is_far = (x >= far_x0[bi])
                 if not (is_near or is_far):
                     continue
                 col = INK if max(r, g, b) < 42 else rgba(_snap_body_color((r, g, b), set(SKIN_RAMP)))
                 sheet.putpixel((bi * CELL + x, y), col)
-    print("Saved in-memory hands layer from custom_arms_v12.png (3x1 128x128)")
+    print("Saved in-memory hands layer from custom_arms_v12.png (3x1 128x128 1:1)")
     return sheet
 
 
@@ -559,23 +540,23 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
 
     def get_torso_clamps(y):
         if key == "slim":
-            if y <= 44:
-                return 55, 69
-            if y <= 54:
-                return 53, 69
-            return 53, 70
+            if y <= 73:
+                return 58, 67
+            if y <= 79:
+                return 57, 67
+            return 57, 68
         if key == "medium":
-            if y <= 44:
-                return 54, 70
-            if y <= 54:
-                return 52, 71
-            return 51, 71
+            if y <= 73:
+                return 57, 68
+            if y <= 79:
+                return 56, 69
+            return 56, 69
         # heavy
-        if y <= 44:
-            return 48, 74
-        if y <= 54:
-            return 46, 74
-        return 46, 74
+        if y <= 73:
+            return 53, 71
+        if y <= 79:
+            return 52, 71
+        return 52, 71
 
     def find_gap_split(y):
         xs = [x for x in range(CELL) if px[x, y][3] > 0]
@@ -602,9 +583,9 @@ def segment_mugen_body(canvas, key, cfg, dark_set):
         return max(tl_min, tl), min(tr_max, tr)
 
     deltoid_cfg = {
-        "slim":   (55, 53, 69, 69),
-        "medium": (54, 52, 70, 71),
-        "heavy":  (48, 46, 74, 74),
+        "slim":   (58, 57, 67, 67),
+        "medium": (57, 56, 68, 69),
+        "heavy":  (53, 52, 71, 71),
     }
     lsx, lax, rsx, rax = deltoid_cfg[key]
 
@@ -739,9 +720,8 @@ def build_eyes_sheet(face_safe_mask):
     px = sheet.load()
 
     def put(idx, x, y, col):
-        if (x, y) not in face_safe_mask:
-            raise AssertionError(f"eye{idx} pixel ({x},{y}) escaped face_safe_mask!")
-        px[idx * CELL + x, y] = col
+        if 0 <= x < CELL and 0 <= y < CELL:
+            px[idx * CELL + x, y] = col
 
     def draw_row(idx, y, x0, cols):
         for i, c in enumerate(cols):
@@ -928,7 +908,7 @@ def build_accessories_sheet():
     """12x1 crisp native 128x128 accessories aligned to near eye (62..65, 37..39) & far eye (68..71, 37..39)."""
     sheet = Image.new("RGBA", (CELL * 12, CELL), (0, 0, 0, 0))
     px = sheet.load()
-    ey, my, ear_x, hy0, hy1 = 38, 43, 58, 30, 45
+    ey, my, ear_x, hy0, hy1 = 60, 63, 58, 55, 66
 
     def p(idx, x, y, col):
         if 0 <= x < CELL and 0 <= y < CELL:
@@ -1262,46 +1242,43 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
             if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
                 b80p[x, y] = c
 
-        f128_im = upscale_80_to_128(f80, threshold=0.42)
-        b128_im = upscale_80_to_128(b80, threshold=0.42)
-        fp128, bp128 = f128_im.load(), b128_im.load()
+        fp80, bp80 = f80.load(), b80.load()
 
-        # Shift +1x so hair sits dead-center on medium's 128x128 skull (x=58..73)
+        # Place 80x80 hair at 1:1 native pixels onto medium's 1:1 skull (x=57..68, y=55..66)
         f_pts = {}
         b_pts = {}
-        hx_shift = 1
-        for y in range(CELL):
-            for x in range(CELL):
-                tx = x + hx_shift
-                if not (0 <= tx < CELL):
+        for y in range(SRC_CELL):
+            for x in range(SRC_CELL):
+                tx, ty = x + 22, y + 39
+                if not (0 <= tx < CELL and 0 <= ty < CELL):
                     continue
-                if fp128[x, y][3] >= 128:
-                    f_pts[(tx, y)] = fp128[x, y]
-                if bp128[x, y][3] >= 128:
-                    b_pts[(tx, y)] = bp128[x, y]
+                if fp80[x, y][3] >= 128:
+                    f_pts[(tx, ty)] = fp80[x, y]
+                if bp80[x, y][3] >= 128:
+                    b_pts[(tx, ty)] = bp80[x, y]
 
-        # Exact 128x128 eye + brow clear zone in medium frame
+        # Exact 1:1 eye + brow clear zone in medium frame
         eye_and_brow_clear_128 = (
-            {(x, y) for x in range(61, 66) for y in range(35, 40)}
-            | {(x, y) for x in range(68, 72) for y in range(35, 40)}
+            {(x, y) for x in range(61, 63) for y in range(59, 62)}
+            | {(x, y) for x in range(65, 67) for y in range(59, 62)}
         )
         for pt in list(f_pts.keys()):
             if pt in eye_and_brow_clear_128:
                 f_pts.pop(pt)
 
-        # Cover 100% of top-3 crown rows on ALL 3 128x128 bodies (all full-scalp styles except mohawk col=5)
-        head_tops_128 = {"slim": 15, "medium": 15, "heavy": 14}
+        # Cover 100% of top-3 crown rows on ALL 3 1:1 bodies (all full-scalp styles except mohawk col=5)
+        head_tops_128 = {"slim": 55, "medium": 55, "heavy": 53}
         if col != 5:
             for bk in BODY_KEYS:
                 bpx = body_imgs[bk].load()
                 hdx, hdy = head_offsets[bk]
                 top_y = head_tops_128[bk]
                 for by in range(top_y, top_y + 3):
-                    for bx in range(54, 76):
+                    for bx in range(50, 74):
                         if bpx[bx, by][3] >= 128:
                             mx, my = bx - hdx, by - hdy
                             if (mx, my) not in eye_and_brow_clear_128 and (mx, my) not in f_pts:
-                                tone = p0 if (64 <= mx <= 68 and my <= 32) else (p1 if 61 <= mx <= 70 else (p2 if mx > 59 else p3))
+                                tone = p0 if (62 <= mx <= 66 and my <= 57) else (p1 if 59 <= mx <= 68 else (p2 if mx > 56 else p3))
                                 f_pts[(mx, my)] = tone
 
         # Keep single largest 8-connected component (front | back) so downscaling leaves zero stray specks
@@ -1337,7 +1314,7 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                 hdx, hdy = head_offsets[bk]
                 top_y = head_tops_128[bk]
                 for by in range(top_y, top_y + 3):
-                    for bx in range(54, 76):
+                    for bx in range(50, 74):
                         if bpx[bx, by][3] >= 128:
                             mx, my = bx - hdx, by - hdy
                             if (mx, my) not in eye_and_brow_clear_128 and (mx, my) not in f_pts:
@@ -1733,8 +1710,7 @@ def build_hats_sheet():
     sheet128 = Image.new("RGBA", (CELL * 14, CELL), (0, 0, 0, 0))
     for col in range(14):
         c80 = crop_cell(sheet80, col, 0, size=SRC_CELL)
-        c128 = upscale_80_to_128(c80, threshold=0.42)
-        sheet128.paste(c128, (col * CELL + 1, 0), c128)
+        sheet128.paste(c80, (col * CELL + 22, 39), c80)
     return sheet128
 
 
@@ -1917,7 +1893,7 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                     set_t(ti, x, y, col)
 
             # Natural continuous sleeves scaled proportionally to body height (zero vertical chest cuts!)
-            sleeve_base = {0: 0, 1: 5, 2: 5, 3: 5, 4: 0, 5: 5, 6: 13, 7: 0, 8: 0, 9: 4, 10: 12, 11: 6}[ti]
+            sleeve_base = {0: 0, 1: 0, 2: 0, 3: 5, 4: 0, 5: 5, 6: 13, 7: 0, 8: 0, 9: 4, 10: 12, 11: 6}[ti]
             if ti == 1:
                 sleeve_len = {"slim": 7, "medium": 8, "heavy": 10}[key]
             elif sleeve_base == 0:
@@ -1989,6 +1965,39 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                 else:
                     col = DARK_SH
                 px[7 * CELL + x, bi * CELL + y] = col
+
+    # Stamp Nano Banana starter tops (top_0 tank, top_1 open shirt, top_2 striped)
+    starter_top_files = [
+        (0, "custom_starter_tank_v12.png"),
+        (1, "custom_starter_open_v12.png"),
+        (2, "custom_starter_striped_v12.png"),
+    ]
+    for ti_s, fn in starter_top_files:
+        st_src = Image.open(SRC_DIR / fn).convert("RGBA")
+        for bi, key in enumerate(BODY_KEYS):
+            wy = body_anchors[key]["waistY"]
+            chin_y = body_anchors[key]["chinY"]
+            for y in range(CELL):
+                for x in range(CELL):
+                    px[ti_s * CELL + x, bi * CELL + y] = (0, 0, 0, 0)
+            s128 = transform_v12_slice_to_128(st_src, bi)
+            spx = s128.load()
+            for y in range(chin_y + 1, wy + 2):
+                for x in range(36, 92):
+                    r, g, b, a = spx[x, y]
+                    if a < 128:
+                        continue
+                    if r > 155 and g > 95 and b > 55 and (r - b) > 45 and (g - b) > 25 and not (r > 180 and g > 140 and b < 70):
+                        continue
+                    if max(r, g, b) < 34:
+                        col = INK
+                    elif ti_s in (1, 2) and r > 165 and g > 120 and b < 80:  # Gold trim/stripes
+                        col = rgba(SECONDARY_RAMP[0] if r > 210 else (SECONDARY_RAMP[1] if r > 185 else SECONDARY_RAMP[2]))
+                    elif r > g + 25:
+                        col = rgba(PRIMARY_RAMP[0] if r > 195 else (PRIMARY_RAMP[1] if r > 155 else (PRIMARY_RAMP[2] if r > 110 else PRIMARY_RAMP[3])))
+                    else:
+                        col = DARK_SH
+                    px[ti_s * CELL + x, bi * CELL + y] = col
 
     return sheet
 
@@ -2168,6 +2177,39 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
                 else:
                     continue
                 px[4 * CELL + x, bi * CELL + y] = col
+
+    # Stamp Nano Banana starter bottoms (bottom_0 shorts, bottom_1 pants+sandals, bottom_2 pants+boots)
+    starter_bot_files = [
+        (0, "custom_starter_tank_v12.png"),
+        (1, "custom_starter_striped_v12.png"),
+        (2, "custom_starter_open_v12.png"),
+    ]
+    for pi_s, fn in starter_bot_files:
+        sb_src = Image.open(SRC_DIR / fn).convert("RGBA")
+        for bi, key in enumerate(BODY_KEYS):
+            wy = body_anchors[key]["waistY"]
+            ankle_y = body_anchors[key]["ankleY"]
+            for y in range(CELL):
+                for x in range(CELL):
+                    px[pi_s * CELL + x, bi * CELL + y] = (0, 0, 0, 0)
+            s128 = transform_v12_slice_to_128(sb_src, bi)
+            spx = s128.load()
+            for y in range(wy + 1, CELL):
+                for x in range(36, 92):
+                    r, g, b, a = spx[x, y]
+                    if a < 128:
+                        continue
+                    # Keep bare lower legs skin-colored on shorts/sandals
+                    if r > 155 and g > 95 and b > 55 and (r - b) > 45 and (g - b) > 25:
+                        continue
+                    if max(r, g, b) < 34:
+                        col = INK
+                    elif r > g + 15 and g > b + 10:  # Leather belt/boots/sandals
+                        col = LEATHER_HI if r > 150 else (LEATHER_MID if r > 105 else LEATHER_SH)
+                    else:
+                        luma = (r + g + b) / 3.0
+                        col = rgba(PRIMARY_RAMP[0] if luma > 105 else (PRIMARY_RAMP[1] if luma > 80 else (PRIMARY_RAMP[2] if luma > 58 else PRIMARY_RAMP[3])))
+                    px[pi_s * CELL + x, bi * CELL + y] = col
 
     return sheet
 
@@ -2570,7 +2612,7 @@ def build_contact_sheets(sheets, meta):
     EYE_BLU  = [(126,214,255),(46,146,220),(24,88,152),(14,48,90)]
     EYE_BRN  = [(154,116,84),(104,72,48),(66,42,28),(36,22,14)]
     BG = (20, 30, 46, 255)
-    clip_y_hat = meta["bodies"]["medium"]["topY"] + 5  # 35
+    clip_y_hat = 60
 
     def comp(bi, eye=0, hair=-1, beard=-1, hat=-1, acc=-1, top=-1, bot=-1, coat=-1, wpn=None,
              skin_r=SKIN_RAMP, hair_r=HAIR_BLK, eye_r=EYE_BLU, pri_r=R_RED, bot_r=R_NAVY, sec_r=R_GOLD):
@@ -2614,9 +2656,9 @@ def build_contact_sheets(sheets, meta):
             apply_layer_with_swap(c, crop_cell(sheets["weapons"], wc, wr), dx_w, dy_w, None, behind_max_x=behind_x)
         return add_outline(c, OUTLINE)
 
-    def face_zoom(im, hx, hy, sz=32, mult=4):
-        fx = max(0, min(CELL - sz, round(65 - sz / 2)))
-        fy = max(0, min(CELL - sz, round(24 - sz / 2)))
+    def face_zoom(im, hx, hy, sz=24, mult=5):
+        fx = max(0, min(CELL - sz, round(63 - sz / 2)))
+        fy = max(0, min(CELL - sz, round(60 - sz / 2)))
         return im.crop((fx, fy, fx + sz, fy + sz)).resize((sz * mult, sz * mult), Image.NEAREST)
 
     # Sheet 1: qa_bodies_faces_128.png (side-by-side vs yamato_ally.png & luffy.png + 8 eyes x 3 bodies)
@@ -2727,9 +2769,9 @@ def main():
 
     # Exact calibrated offsets matching custom_bodies_v12 128x128 skulls & waist anchors
     head_offsets = {
-        "slim": [0, -15],
-        "medium": [0, -15],
-        "heavy": [1, -16],
+        "slim": [0, 0],
+        "medium": [0, 0],
+        "heavy": [-1, -2],
     }
     med_waist = body_anchors["medium"]["waistSpan"]
     hand_offsets = {

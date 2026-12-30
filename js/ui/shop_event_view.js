@@ -402,13 +402,12 @@ export function renderShopView(container, run, node, state, actions) {
       const eq = EQUIPMENTS[eqId];
       if (!eq) return '';
       const price = getSellPrice('equipment', eqId);
-      const lvl = getEquipUpgradeLevel(run, eqId);
       return `
         <article class="sell-item-card pixel-panel">
           <div class="sell-item-left">
             ${itemIconHtml('equipment', eqId, 28)}
             <div>
-              <strong>${esc(eq.name)} ${lvl > 0 ? `<span class="equip-plus-tag">+${lvl}</span>` : ''}</strong>
+              <strong>${esc(eq.name)}</strong>
               <span>Equipamento (${esc(eq.rarity)})</span>
             </div>
           </div>
@@ -725,8 +724,7 @@ export function renderShopView(container, run, node, state, actions) {
   }
 
   let bodyHtml = '';
-  if (tab === 'dojo') bodyHtml = renderDojoTab();
-  else if (tab === 'arsenal') bodyHtml = renderArsenalTab();
+  if (tab === 'arsenal') bodyHtml = renderArsenalTab();
   else if (tab === 'blackmarket') bodyHtml = renderBlackMarketTab();
   else if (tab === 'sell') bodyHtml = renderSellTab();
   else if (tab === 'wardrobe' && isChronicle) bodyHtml = renderWardrobeTab();
@@ -742,8 +740,7 @@ export function renderShopView(container, run, node, state, actions) {
       </header>
 
       <div class="subtab-bar">
-        <button type="button" class="subtab-btn ${tab === 'tavern' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna</button>
-        <button type="button" class="subtab-btn ${tab === 'dojo' ? 'is-active' : ''}" data-shop-tab="dojo">🥋 Dojo</button>
+        <button type="button" class="subtab-btn ${tab === 'tavern' || tab === 'dojo' ? 'is-active' : ''}" data-shop-tab="tavern">Taverna</button>
         ${isChronicle ? `<button type="button" class="subtab-btn ${tab === 'wardrobe' ? 'is-active' : ''}" data-shop-tab="wardrobe">🧵 Alfaiate</button>` : ''}
         <button type="button" class="subtab-btn ${tab === 'arsenal' ? 'is-active' : ''}" data-shop-tab="arsenal">Arsenal</button>
         <button type="button" class="subtab-btn ${tab === 'blackmarket' ? 'is-active' : ''}" data-shop-tab="blackmarket">Frutas</button>
