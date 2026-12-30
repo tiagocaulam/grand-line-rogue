@@ -303,7 +303,7 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
     const behindMaxX = (!isBoot && !isFistWrap && typeof body.weaponBehindMaxX === 'number')
       ? body.weaponBehindMaxX
       : -1;
-    blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, isBoot ? 0 : wdx, isBoot ? 0 : wdy, null, -1, behindMaxX);
+    blitCell(rawBuf, 'weapons', wpn.col, (wpn.row || 0) * 3 + bi, 0, 0, null, -1, behindMaxX);
   }
 
   const outlined = applyOuterOutline(rawBuf);
@@ -443,7 +443,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
     cx = 63; cy = 84; size = 44;
   } else if (kind === 'weapon') {
     const wpn = byId(WEAPONS_CATALOG, itemId);
-    if (wpn && wpn.col >= 0) blitCell(rawBuf, 'weapons', wpn.col, wpn.row || 0, 0, 0, null);
+    if (wpn && wpn.col >= 0) blitCell(rawBuf, 'weapons', wpn.col, (wpn.row || 0) * 3 + 1, 0, 0, null);
     tightFit = true;
   } else {
     return null;

@@ -23,7 +23,7 @@ const EXPECTED_SHEETS = {
   'sheet_bottoms.png': [8, 3, 24],
   'sheet_coats.png': [8, 3, 24],
   'sheet_coats_back.png': [8, 3, 12],
-  'sheet_weapons.png': [6, 3, 18]
+  'sheet_weapons.png': [6, 9, 54]
 };
 
 function decodePngRgba(filePath) {

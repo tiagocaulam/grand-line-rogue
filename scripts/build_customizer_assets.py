@@ -2268,11 +2268,107 @@ def build_coats_sheets(body_anchors, body_parts):
 # ---------------------------------------------------------------------------
 # 7. Weapons (6x3) — Col 0 on real 92a1533 fist; Cols 1..5 from mugen_weapons_ef8b4eb
 # ---------------------------------------------------------------------------
-def build_weapons_sheet(body_imgs, body_anchors, body_parts):
-    """All 18 class elements / weapons from Nano Banana 1:1 native 128x128 sheet (custom_weapons_v12.png)."""
+def build_weapons_sheet(body_imgs, body_anchors, body_parts, sheet_hands=None):
+    """All 18 class elements / weapons x 3 bodies (6 cols x 9 rows, row = tier * 3 + bi)."""
     wpn_src = SRC_DIR / "custom_weapons_v12.png"
-    sheet = Image.open(wpn_src).convert("RGBA")
-    assert sheet.size == (CELL * 6, CELL * 3), f"Expected {(CELL * 6, CELL * 3)}, got {sheet.size}"
+    src18 = Image.open(wpn_src).convert("RGBA")
+    assert src18.size == (CELL * 6, CELL * 3), f"Expected {(CELL * 6, CELL * 3)}, got {src18.size}"
+
+    if sheet_hands is None:
+        sheet_hands = build_hands_sheet()
+
+    sheet = Image.new("RGBA", (CELL * 6, CELL * 9), (0, 0, 0, 0))
+    sp = sheet.load()
+
+    def put(col, row, x, y, color):
+        if 0 <= x < CELL and 0 <= y < CELL:
+            sp[col * CELL + x, row * CELL + y] = color
+
+    # Col 0 (Lutador): Sculpted directly onto each body's real hands & wrists (nearHand + farHand)
+    haki_hi, haki_mid, haki_dk, haki_rim = (152, 92, 194, 255), (88, 44, 128, 255), (42, 18, 68, 255), (218, 56, 86, 255)
+    for bi in range(3):
+        hcell = crop_cell(sheet_hands, bi, 0)
+        hpx = hcell.load()
+        hand_pts = [(x, y) for y in range(CELL) for x in range(CELL) if hpx[x, y][3] >= 128]
+        near_pts = [(x, y) for x, y in hand_pts if x < 70]
+        far_pts = [(x, y) for x, y in hand_pts if x >= 70]
+
+        for group in (near_pts, far_pts):
+            if not group:
+                continue
+            gx0 = min(x for x, _ in group)
+            gx1 = max(x for x, _ in group)
+            gy0 = min(y for _, y in group)
+            gy1 = max(y for _, y in group)
+
+            # Tier 0 (row = 0 * 3 + bi): Ataduras de Luta (faixas brancas enroladas nas mãos + pontas soltas)
+            for x, y in group:
+                # Keep top-front knuckle tip slightly visible or wrap full fist cleanly with diagonal stripes
+                if (x + y) % 3 == 0:
+                    col = WHITE_HI if x > (gx0 + gx1) // 2 else WHITE_MID
+                elif (x + y) % 3 == 1:
+                    col = WHITE_MID if y < (gy0 + gy1) // 2 else WHITE_SH
+                else:
+                    col = WHITE_SH
+                put(0, 0 * 3 + bi, x, y, col)
+            # Trailing cloth tails off the wrist/bottom of each fist
+            if group is near_pts:
+                for dx, dy, c in [(-1, 1, WHITE_MID), (-2, 2, WHITE_SH), (-2, 3, WHITE_MID), (0, 1, WHITE_SH), (0, 2, WHITE_MID)]:
+                    put(0, 0 * 3 + bi, gx0 + 1 + dx, gy1 + dy, c)
+            else:
+                for dx, dy, c in [(1, 1, WHITE_MID), (2, 2, WHITE_SH), (1, 2, WHITE_MID)]:
+                    put(0, 0 * 3 + bi, gx1 - 1 + dx, gy1 + dy, c)
+
+            # Tier 1 (row = 1 * 3 + bi): Soco-Inglês de Ferro (anéis de ferro nos nós dos dedos)
+            for x, y in group:
+                is_front = (x >= gx1 - 2) if group is near_pts else (x >= gx1 - 2 or y <= gy0 + 1)
+                if is_front:
+                    col = STEEL_HI if (y % 2 == 0) else STEEL_MID
+                elif x >= gx0 + 2:
+                    col = DARK_MID if y <= (gy0 + gy1) // 2 else DARK_SH
+                else:
+                    continue
+                put(0, 1 * 3 + bi, x, y, col)
+            # Extra 1px outer knuckle spikes/rings on front edge
+            for y in range(gy0 + 1, gy1):
+                if (y - gy0) % 2 == 0:
+                    put(0, 1 * 3 + bi, gx1 + 1, y, STEEL_HI)
+
+            # Tier 2 (row = 2 * 3 + bi): Manoplas de Haki (luvas blindadas roxo-rubras sobre punhos e pulsos)
+            for x, y in group:
+                if y >= gy1 - 1 or x <= gx0 + 1:
+                    col = haki_rim if x == gx0 + 1 else haki_dk
+                elif x >= gx1 - 2 and y <= (gy0 + gy1) // 2:
+                    col = haki_hi
+                elif (x + y) % 2 == 0:
+                    col = haki_mid
+                else:
+                    col = haki_dk
+                put(0, 2 * 3 + bi, x, y, col)
+            for y in range(gy0 + 1, gy1):
+                put(0, 2 * 3 + bi, gx1 + 1, y, haki_rim if y % 2 == 0 else haki_hi)
+
+    # Cols 1..5: Per-body aligned placements from Nano Banana custom_weapons_v12.png
+    # Relative to medium (bi=1): slim shifts (+1, 0), heavy shifts (-2, 0) on waist/hip or (-2, -1) on back, (+2, 0) on frontFoot
+    for col in range(1, 6):
+        for tier in range(3):
+            cell_im = crop_cell(src18, col, tier)
+            is_boot = (col == 5 and tier == 1)
+            is_back = (col == 1 and tier == 2) or (col == 2 and tier in (1, 2)) or (col == 3 and tier == 2) or (col == 4 and tier == 2)
+            for bi in range(3):
+                if bi == 0:
+                    dx, dy = (1, 0)
+                elif bi == 1:
+                    dx, dy = (0, 0)
+                else:
+                    if is_boot:
+                        dx, dy = (2, 0)
+                    elif is_back:
+                        dx, dy = (-2, -1)
+                    else:
+                        dx, dy = (-2, 0)
+                sheet.paste(cell_im, (col * CELL + dx, (tier * 3 + bi) * CELL + dy), cell_im)
+
     return sheet
 
 
@@ -2330,9 +2426,8 @@ def build_contact_sheets(sheets, meta):
             wc, wr = wpn
             is_boot = wc == 5 and wr == 1
             is_fist = wc == 0
-            dx_w, dy_w = (0, 0) if is_boot else (wx, wy)
             behind_x = None if (is_boot or is_fist) else meta["weaponBehindMaxXByBody"][key]
-            apply_layer_with_swap(c, crop_cell(sheets["weapons"], wc, wr), dx_w, dy_w, None, behind_max_x=behind_x)
+            apply_layer_with_swap(c, crop_cell(sheets["weapons"], wc, wr * 3 + bi), 0, 0, None, behind_max_x=behind_x)
         return add_outline(c, OUTLINE)
 
     def face_zoom(im, hx, hy, sz=24, mult=5):
@@ -2419,25 +2514,34 @@ def build_contact_sheets(sheets, meta):
         d2.text((x0 + 8, y0 + 116), f"h{hi*2+1}/b{hi}/a{hi}", fill=(200, 235, 255, 255))
     s2.save(QA_DIR / "qa_bodies_outfits_128.png")
 
-    # Sheet 3: qa_weapons_all_bodies_128.png (all 18 weapons across slim/medium/heavy + all 14 hairs)
-    s3 = Image.new("RGBA", (9 * 132, 5 * 140), BG)
+    # Sheet 3: qa_weapons_all_bodies_128.png (all 9 Lutador hand variants + 15 other weapons across slim/medium/heavy)
+    s3 = Image.new("RGBA", (9 * 132, 4 * 140), BG)
     d3 = ImageDraw.Draw(s3)
+    for tier in range(3):
+        for bi in range(3):
+            slot = tier * 3 + bi
+            im = comp(bi, eye=0, hair=2, top=1, bot=2, wpn=(0, tier))
+            c = im.crop((16, 16, 118, 124)).resize((118, 125), Image.NEAREST)
+            x0, y0 = slot * 132 + 6, 4
+            s3.alpha_composite(c, (x0, y0))
+            d3.text((x0 + 6, y0 + 124), f"w(0,{tier}) {BODY_KEYS[bi][0]}", fill=(255, 226, 128, 255))
+    idx = 0
     for row in range(3):
-        for col in range(6):
-            slot = row * 6 + col
-            bi = col % 3
+        for col in range(1, 6):
+            bi = (col + row) % 3
             im = comp(bi, eye=0, hair=2, top=1, bot=2, wpn=(col, row))
             c = im.crop((16, 16, 118, 124)).resize((118, 125), Image.NEAREST)
-            x0, y0 = (slot % 9) * 132 + 6, (slot // 9) * 140 + 4
+            x0, y0 = (idx % 9) * 132 + 6, (1 + idx // 9) * 140 + 4
             s3.alpha_composite(c, (x0, y0))
-            d3.text((x0 + 6, y0 + 124), f"w({col},{row}) {BODY_KEYS[bi][0]}", fill=(255, 226, 128, 255))
-    for hi in range(14):
-        bi = hi % 3
-        hx, hy = meta["headOffsetByBody"][BODY_KEYS[bi]]
-        im = comp(bi, eye=0, hair=hi, top=1, bot=2, hair_r=(HAIR_GLD if hi % 4 == 0 else HAIR_BLK))
-        x0, y0 = (hi % 9) * 132 + 4, (2 + hi // 9) * 140 + 4
-        s3.alpha_composite(face_zoom(im, hx, hy, sz=40, mult=3), (x0, y0))
-        d3.text((x0 + 10, y0 + 122), f"hair{hi} {BODY_KEYS[bi][0]}", fill=(160, 255, 200, 255))
+            d3.text((x0 + 6, y0 + 124), f"w({col},{row}) {BODY_KEYS[bi][0]}", fill=(160, 255, 200, 255))
+            idx += 1
+    for bi in range(3):
+        im = comp(bi, eye=0, hair=2, top=1, bot=2, wpn=(5, 1))
+        c = im.crop((16, 16, 118, 124)).resize((118, 125), Image.NEAREST)
+        x0, y0 = (idx % 9) * 132 + 6, (1 + idx // 9) * 140 + 4
+        s3.alpha_composite(c, (x0, y0))
+        d3.text((x0 + 6, y0 + 124), f"boot {BODY_KEYS[bi][0]}", fill=(255, 180, 140, 255))
+        idx += 1
     s3.save(QA_DIR / "qa_weapons_all_bodies_128.png")
 
     # Sheet 4: qa_hats_128.png (all 14 hats across slim/medium/heavy)
@@ -2493,7 +2597,7 @@ def main():
     sheet_tops = build_tops_sheet(body_anchors, body_parts, body_tone_maps)
     sheet_bottoms = build_bottoms_sheet(body_anchors, body_parts, body_tone_maps)
     sheet_coats, sheet_coats_back = build_coats_sheets(body_anchors, body_parts)
-    sheet_weapons = build_weapons_sheet(body_imgs, body_anchors, body_parts)
+    sheet_weapons = build_weapons_sheet(body_imgs, body_anchors, body_parts, sheet_hands)
 
     sheets = {
         "bodies": sheet_bodies,

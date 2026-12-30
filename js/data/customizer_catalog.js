@@ -107,7 +107,6 @@ export const HAIRS_CATALOG = [
   { id: 'hair_0', col: 0, label: 'Espetado' },
   { id: 'hair_1', col: 1, label: 'Raspado' },
   { id: 'hair_2', col: 2, label: 'Bagunçado' },
-  { id: 'hair_5', col: 5, label: 'Moicano + Bigodão' },
   { id: 'hair_6', col: 6, label: 'Dreads + Barba Pirata', hasBack: true },
   { id: 'hair_7', col: 7, label: 'Black Power' },
   { id: 'hair_8', col: 8, label: 'Lateral + Bigode Fino' },
