@@ -1689,11 +1689,76 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
 # 4. Hats (14x1) — Sculpted in 3/4-right perspective & upscaled via Scale2x -> 128x128
 # ---------------------------------------------------------------------------
 def build_hats_sheet():
-    """All 14 hats from Nano Banana 1:1 native 128x128 sheet (custom_hats_v12.png)."""
+    """All 14 hats x 3 bodies (14 cols x 3 rows) from Nano Banana 1:1 sheet, seated by center-front brim onto each skull."""
     hat_src = SRC_DIR / "custom_hats_v12.png"
-    sheet128 = Image.open(hat_src).convert("RGBA")
-    assert sheet128.size == (CELL * 14, CELL), f"Expected {(CELL * 14, CELL)}, got {sheet128.size}"
-    return sheet128
+    src14 = Image.open(hat_src).convert("RGBA")
+    assert src14.size == (CELL * 14, CELL), f"Expected {(CELL * 14, CELL)}, got {src14.size}"
+
+    sheet = Image.new("RGBA", (CELL * 14, CELL * 3), (0, 0, 0, 0))
+    # Per-body skull centers & forehead brim lines: slim/med (cx=64, y=59), heavy (cx=66, y=57)
+    body_skull = [(64, 59), (64, 59), (66, 57)]
+    # Fine per-hat (dx, dy) tweak for wide/visor hats
+    hat_tweaks = {
+        0: (0, 1),    # Bandana
+        1: (1, 0),    # Boné Simples (visor right)
+        2: (0, 0),    # Gorro
+        3: (0, 0),    # Boina
+        4: (0, 1),    # Lenço Listrado
+        5: (0, 1),    # Chapéu de Palha
+        6: (0, 1),    # Tricórnio
+        7: (0, 0),    # Bicórnio
+        8: (0, 1),    # Cowboy
+        9: (0, 0),    # Cartola
+        10: (1, 0),   # Boné Marinha
+        11: (1, 0),   # Quepe Oficial
+        12: (0, 1),   # Chapéu de Pele
+        13: (0, 1),   # Kabuto
+    }
+
+    for col in range(14):
+        raw = crop_cell(src14, col, 0).copy()
+        # Remove tiny disconnected < 4px dust specks
+        rpx = raw.load()
+        seen = set()
+        for sy in range(CELL):
+            for sx in range(CELL):
+                if rpx[sx, sy][3] < 128 or (sx, sy) in seen:
+                    continue
+                q = deque([(sx, sy)])
+                seen.add((sx, sy))
+                comp = []
+                while q:
+                    cx0, cy0 = q.popleft()
+                    comp.append((cx0, cy0))
+                    for ddx in (-1, 0, 1):
+                        for ddy in (-1, 0, 1):
+                            nx, ny = cx0 + ddx, cy0 + ddy
+                            if 0 <= nx < CELL and 0 <= ny < CELL and (nx, ny) not in seen and rpx[nx, ny][3] >= 128:
+                                seen.add((nx, ny))
+                                q.append((nx, ny))
+                if len(comp) < 4:
+                    for cx0, cy0 in comp:
+                        rpx[cx0, cy0] = (0, 0, 0, 0)
+
+        bb = raw.getbbox()
+        if not bb:
+            continue
+        crop = raw.crop(bb)
+        cw, ch = crop.size
+        cpx = crop.load()
+        # Measure center-front brim bottom (middle 40%..60% of width)
+        mid_ys = [
+            y for y in range(ch)
+            for x in range(max(0, int(cw * 0.38)), min(cw, int(cw * 0.62) + 1))
+            if cpx[x, y][3] >= 128
+        ]
+        center_bot_y = max(mid_ys) if mid_ys else (ch - 1)
+        tx_off, ty_off = hat_tweaks.get(col, (0, 0))
+        for bi, (target_cx, target_y) in enumerate(body_skull):
+            px_x = target_cx + tx_off - cw // 2
+            px_y = target_y + ty_off - center_bot_y
+            sheet.paste(crop, (col * CELL + px_x, bi * CELL + px_y), crop)
+    return sheet
 
 
 # ---------------------------------------------------------------------------
@@ -2585,7 +2650,7 @@ def build_contact_sheets(sheets, meta):
         if acc >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["accessories"], acc, 0), hx, hy, make_ramp_map(SECONDARY_RAMP, sec_r))
         if hat >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["hats"], hat, 0), hx, hy, None)
+            apply_layer_with_swap(c, crop_cell(sheets["hats"], hat, bi), 0, 0, None)
         if wpn is not None:
             wc, wr = wpn
             is_boot = wc == 5 and wr == 1

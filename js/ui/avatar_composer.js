@@ -311,7 +311,7 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
   }
   blitCell(rawBuf, 'hands', bi, 0, 0, 0, skinMap);
   if (acc && acc.col >= 0) blitCell(rawBuf, 'accessories', acc.col, 0, hdx, hdy, secMap);
-  if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, hdx, hdy, null);
+  if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, bi, 0, 0, null);
   if (wpn && wpn.col >= 0) {
     const isBoot = wpn.id === 'wpn_cozinheiro_1';
     const isFistWrap = wpn.col === 0;
@@ -433,7 +433,7 @@ export function composePartThumbSync(kind, itemId, appearance = {}) {
   } else if (kind === 'hat') {
     const hat = byId(HATS_CATALOG, itemId);
     blitCell(rawBuf, 'bodies', 1, 0, 0, 0, skinMap);
-    if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 0, 0, 0, null);
+    if (hat && hat.col >= 0) blitCell(rawBuf, 'hats', hat.col, 1, 0, 0, null);
     cx = 63; cy = 56; size = 32;
   } else if (kind === 'accessory') {
     const acc = byId(ACCESSORIES_CATALOG, itemId);
