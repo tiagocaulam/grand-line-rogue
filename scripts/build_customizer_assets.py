@@ -1350,9 +1350,10 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                 if 0 <= tx < CELL and 0 <= ty < CELL:
                     dp[col * CELL + tx, front_row_y + ty] = c
 
-            # 4) Pre-fitted beard/mustache anchored directly to this body's exact jaw/chin (PRIMARY_RAMP)
-            mcx = 67 if bk != "heavy" else 68
-            my = chin_y - 3  # mouth line (y=29 for slim/med, y=27 for heavy)
+            # 4) Pre-fitted beard/mustache anchored directly to this body's exact mouth/jaw/chin (PRIMARY_RAMP)
+            # Exact face map: slim/med nose=63, upper-lip(mustache)=64, mouth=65, chin=66; heavy nose=62, mustache=63, mouth=64, chin=66
+            mcx = 66 if bk != "heavy" else 68
+            my = 64 if bk != "heavy" else 63
             def bpx_put(bx, by, tone=1):
                 if 0 <= bx < CELL and 0 <= by < CELL:
                     dp[col * CELL + bx, front_row_y + by] = rgba(PRIMARY_RAMP[tone])
@@ -1367,33 +1368,39 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                         bpx_put(mcx + dx, my + dy, 0 if (dy == 1 and dx >= 1) else (1 if dx >= 0 else 2))
             elif col == 5:  # Moicano + Bigode Curvado
                 for dx in range(-4, 5):
-                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
-                for dx, dy in [(-5, -2), (-6, -3), (5, -2), (6, -3)]:
+                    bpx_put(mcx + dx, my, 0 if 0 <= dx <= 2 else 1)
+                for dx, dy in [(-5, -1), (-6, -2), (5, -1), (6, -2)]:
                     bpx_put(mcx + dx, my + dy, 1)
             elif col == 6:  # Ondulado + Barba Pirata
                 for dx in range(-3, 5):
-                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                    bpx_put(mcx + dx, my, 0 if 0 <= dx <= 2 else 1)
                 for dy in range(1, 5):
                     span = 4 if dy <= 2 else (3 if dy == 3 else 2)
                     for dx in range(-span, span + 1):
                         bpx_put(mcx + dx, my + dy, 0 if (dy == 1 and dx >= 1) else (1 if dx >= -1 else 2))
-            elif col == 8:  # Lateral + Bigode Fino
+            elif col == 8:  # Lateral + Bigode Fino (clear stray brow/eye pixels, then draw crisp mustache on upper lip)
+                for cy_clr in range(58, 64):
+                    for cx_clr in range(hx0 + 5, hx1 + 5):
+                        if 0 <= cx_clr < CELL:
+                            dp[col * CELL + cx_clr, front_row_y + cy_clr] = bpx[cx_clr, cy_clr]
                 for dx in range(-3, 4):
-                    bpx_put(mcx + dx, my - 1, 1 if dx >= 0 else 2)
+                    bpx_put(mcx + dx, my, 1 if dx >= 0 else 2)
+                bpx_put(mcx - 3, my + 1, 2)
+                bpx_put(mcx + 3, my + 1, 1)
             elif col == 10:  # Rabo de Cavalo + Costeletas
                 for by_s in range(my - 4, my + 2):
                     bpx_put(hx0 + 2, by_s, 2)
                     bpx_put(hx0 + 3, by_s, 1)
             elif col == 11:  # Coque Samurai + Barba Real
                 for dx in range(-3, 5):
-                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                    bpx_put(mcx + dx, my, 0 if 0 <= dx <= 2 else 1)
                 for dy in range(1, 6):
                     hw = 4 if dy <= 2 else (3 if dy <= 4 else 1)
                     for dx in range(-hw, hw + 1):
                         bpx_put(mcx + dx, my + dy, 0 if (dy <= 2 and dx >= 1) else (1 if dy <= 3 else 2))
             elif col == 13:  # Dreads + Trançada Dupla
                 for dx in range(-3, 5):
-                    bpx_put(mcx + dx, my - 1, 0 if 0 <= dx <= 2 else 1)
+                    bpx_put(mcx + dx, my, 0 if 0 <= dx <= 2 else 1)
                 for dy in range(1, 6):
                     bpx_put(mcx - 2, my + dy, 1 if dy % 2 == 0 else 2)
                     bpx_put(mcx - 1, my + dy, 2 if dy % 2 == 0 else 3)
@@ -1410,6 +1417,11 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
             return rgba(PRIMARY_RAMP[3])
         luma = (r + g + b) / 3.0
         return rgba(PRIMARY_RAMP[0] if luma > 135 else (PRIMARY_RAMP[1] if luma > 95 else (PRIMARY_RAMP[2] if luma > 60 else PRIMARY_RAMP[3])))
+
+    # Use heavy's clean pirate beard (slice 2) as master template so all 3 bodies get a clean, non-artifacted beard
+    bf_master_128 = transform_v12_slice_to_128(beard_full_src, 2)
+    bf_master_bb = bf_master_128.getbbox()
+    bf_master_crop = bf_master_128.crop(bf_master_bb) if bf_master_bb else None
 
     for bi, bk in enumerate(BODY_KEYS):
         hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
@@ -1440,17 +1452,14 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                     else:
                         dp[col_target * CELL + x, front_row_y + y] = col_out
 
-        # Col 6: scale custom_beard_full_v12 cleanly onto jaw/chin
-        bf128 = transform_v12_slice_to_128(beard_full_src, bi)
-        bf_bb = bf128.getbbox()
-        if bf_bb:
-            bf_crop = bf128.crop(bf_bb)
-            bw_t = max(12, (hx1 - hx0 + 1) + 2)
-            bh_t = 14
-            bf_scaled = bf_crop.resize((bw_t, bh_t), Image.NEAREST)
+        # Col 6: fit clean pirate beard onto each body's exact jaw/mouth/chin
+        if bf_master_crop:
+            if bk == "heavy":
+                bw_t, bh_t, bx0, by0 = 17, 14, 59, 62
+            else:
+                bw_t, bh_t, bx0, by0 = 14, 12, 57, 63
+            bf_scaled = bf_master_crop.resize((bw_t, bh_t), Image.NEAREST)
             bspx = bf_scaled.load()
-            bx0 = ((hx0 + hx1) // 2) - bw_t // 2 + 1
-            by0 = chin_y - 4
             for y in range(bh_t):
                 for x in range(bw_t):
                     r, g, b, a = bspx[x, y]
