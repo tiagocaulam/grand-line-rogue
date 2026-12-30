@@ -62,6 +62,17 @@ import {
   repairShipHull,
   upgradeShip,
   customizeShip,
+  getShipFleetCapacity,
+  recruitFleetUnit,
+  upgradeFleetUnit,
+  dismissFleetUnit,
+  getFleetHordeCount,
+  getFleetHordeLabel,
+  upgradeFleetHorde,
+  rollRogueBuffChoices,
+  grantRogueBuff,
+  resetRogueBuffs,
+  computeRogueBuffBonuses,
   replaceCrewMember,
   rollMayhemStarters,
   getMemberActiveSpecial,
@@ -199,7 +210,7 @@ function testDataIntegrity() {
   assert.equal(STORY_CREW_IDS.length, 26, 'STORY_CREW_IDS deve conter exatamente 26 personagens');
   assert.equal(MAYHEM_CREW_IDS.length, 50, 'MAYHEM_CREW_IDS deve conter exatamente 50 personagens');
   assert.equal(Object.keys(CREW_POOL).length, 76, 'CREW_POOL deve conter 76 personagens');
-  assert.equal(SHIP_TIERS.length, 8, 'SHIP_TIERS deve conter 8 tiers (Canoa -> Nau Lendaria)');
+  assert.equal(SHIP_TIERS.length, 9, 'SHIP_TIERS deve conter 9 tiers (Canoa -> Grande Frota do Rei)');
   assert.equal(Object.keys(SHIP_STATIONS).length, 6, 'SHIP_STATIONS deve conter 6 estacoes');
   assert.equal(Object.keys(FIGUREHEADS).length, 8, 'FIGUREHEADS deve conter 8 carrancas');
   for (const sid of STARTER_IDS) {
@@ -2457,7 +2468,7 @@ function testV10Features() {
       assert.ok(imuBattle.allies.every((a) => a.hp === a.maxHp && a.row === 'front'), 'Todos aliados entram na frente com HP cheio');
       const imu = imuBattle.enemies[0];
       assert.equal(imu.isImu, true);
-      assert.equal(imu.maxHp, 99999999);
+      assert.equal(imu.maxHp, 20000000);
 
       // Alcance melee, ataque do herói antes do AoE de Imu, imunidade a stun/sleep e cap de DoT <= 2500
       const heroUnit = imuBattle.allies[0];
@@ -2486,6 +2497,60 @@ function testV10Features() {
       const storyAttempt = { ...imuRun, runId: 'story_allowed', mode: 'story', imuRecord: { damageDealt: 12345, turnsSurvived: 5 } };
       recordRunToImuRank(storyAttempt);
       assert.ok(loadImuRank().some((e) => e.runId === 'story_allowed' && e.mode === 'story'), 'Rank do Imu deve aceitar todos os modos de jogo');
+
+      // 8) Grande Frota do Rei (Tier 8: 15 vagas + 4 frotas de capangas) e Imu rebalanceado
+      const fleetRun = createNewRun('luffy', makeRng(31099));
+      fleetRun.berries = 200000;
+      for (let t = 0; t < 8; t += 1) {
+        const up = upgradeShip(fleetRun);
+        assert.ok(up.ok, `Upgrade navio tier ${t + 1} deve funcionar`);
+      }
+      assert.equal(fleetRun.ship.tier, 8);
+      assert.equal(getShipFleetCapacity(fleetRun), 4, 'Grande Frota do Rei deve suportar 4 esquadrões de capangas');
+      const r1 = recruitFleetUnit(fleetRun, 'fleet_swordsman');
+      const r2 = recruitFleetUnit(fleetRun, 'fleet_medic');
+      assert.ok(r1.ok && r2.ok && fleetRun.fleet.length === 2);
+      const u1 = upgradeFleetUnit(fleetRun, r1.unit.uid);
+      assert.ok(u1.ok && u1.unit.rank === 2);
+      const raidWithFleet = createImuRaidBattleState(fleetRun, { rng: makeRng(31100) });
+      assert.equal(raidWithFleet.allies.length, fleetRun.crew.length + fleetRun.bench.length + 2, 'Capangas da frota devem entrar na Raid contra Imu');
+      assert.equal(raidWithFleet.enemies[0].maxHp, 20000000, 'HP do Imu deve estar rebalanceado para 135.000');
+      assert.equal(raidWithFleet.enemies[0].atk, 270, 'ATQ base do Imu deve estar rebalanceado para 270');
+      assert.ok(dismissFleetUnit(fleetRun, r2.unit.uid).ok && fleetRun.fleet.length === 1);
+
+      // 9) Horda da Frota (+100..+500) e Imu atacando a vanguarda primeiro
+      fleetRun.berries = 1500000;
+      for (let h = 1; h <= 5; h += 1) {
+        const upH = upgradeFleetHorde(fleetRun);
+        assert.ok(upH.ok && upH.count === h * 100, `Horda deve subir para ${h * 100}`);
+      }
+      assert.equal(getFleetHordeCount(fleetRun), 500);
+      assert.equal(getFleetHordeLabel(fleetRun), 'Capangas');
+      const marineRun = createNewRun('custom_hero', makeRng(31105), {
+        mode: 'chronicle',
+        protagonist: { name: 'Almirante', classId: 'lutador', faction: 'marine', type: 'STR' }
+      });
+      assert.equal(getFleetHordeLabel(marineRun), 'Marinheiros');
+
+      const hordeRaid = createImuRaidBattleState(fleetRun, { rng: makeRng(31106) });
+      assert.equal(hordeRaid.fleetHorde.count, 500);
+      const imuHordeUnit = hordeRaid.enemies[0];
+      hordeRaid.turnQueue = [imuHordeUnit.uid];
+      stepBattle(hordeRaid);
+      assert.ok(hordeRaid.fleetHorde.count < 500 && hordeRaid.fleetHorde.count > 0, 'Imu deve matar dezenas de capangas da vanguarda primeiro');
+      assert.ok(hordeRaid.allies.every((a) => a.hp === a.maxHp), 'Enquanto houver vanguarda, bando principal não sofre dano');
+
+      // 10) Sistema Roguelike pós-Imu (3 opções aleatórias, acúmulo entre runs)
+      resetRogueBuffs();
+      const choices = rollRogueBuffChoices(makeRng(31107), 3);
+      assert.equal(choices.length, 3, 'Derrota para Imu deve sortear 3 bênçãos');
+      assert.equal(new Set(choices.map((c) => c.id)).size, 3, 'As 3 bênçãos devem ser distintas');
+      assert.ok(grantRogueBuff('rogue_imu_slayer').ok);
+      assert.ok(grantRogueBuff('rogue_horde_discount').ok);
+      const rb = computeRogueBuffBonuses(fleetRun);
+      assert.ok(rb.imuDmgMult > 1.5, 'Flagelo do Trono Vazio deve ampliar dano ao Imu');
+      assert.ok(rb.hordeDiscountMult < 0.85, 'Pacto dos Estaleiros deve dar desconto na horda');
+      resetRogueBuffs();
     });
   } finally {
     clearCustomHeroTemplate();

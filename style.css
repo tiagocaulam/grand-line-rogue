@@ -1676,8 +1676,7 @@ button {
   max-width: calc(var(--arena-base-h) * var(--unit-scale, 1) * 1.48);
   object-fit: contain;
   pointer-events: none;
-  image-rendering: crisp-edges;
-  image-rendering: pixelated;
+  image-rendering: auto;
   filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.5));
 }
 
@@ -6134,7 +6133,6 @@ button {
    v6: Visual Livre One Piece, Pixel Art Nitida, Grid Aberto 2+3 e Mobile Zero-Quebra
    ========================================================= */
 
-.arena-unit-sprite,
 .recruit-hero-sprite,
 .group-stage-sprite,
 .crew-tile-avatar,
@@ -12015,4 +12013,311 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   0% { opacity: 0.95; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)) translateX(4px) scale(0.5); }
   65% { opacity: 0.8; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)) translateX(var(--dist, 34px)) scale(1.25); }
   100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--ang, 0deg)) translateX(calc(var(--dist, 34px) + 12px)) scale(1.55); }
+}
+
+/* ---- One Piece Secret Ending (Defeating Imu) ---- */
+.one-piece-ending-screen {
+  position: relative;
+  min-height: 78vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px 16px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 25%, rgba(250, 204, 21, 0.16), rgba(15, 23, 42, 0.96) 68%);
+}
+.op-fireworks-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.op-firework {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--fw-color, #facc15);
+  box-shadow:
+    0 0 12px var(--fw-color, #facc15),
+    -28px -18px 0 -2px var(--fw-color, #facc15),
+    28px -18px 0 -2px #ffffff,
+    -32px 14px 0 -2px #ffffff,
+    32px 14px 0 -2px var(--fw-color, #facc15),
+    0 -34px 0 -2px var(--fw-color, #facc15),
+    0 32px 0 -2px #ffffff,
+    -18px -30px 0 -3px #fde047,
+    18px 28px 0 -3px #fde047;
+  animation: opFireworkBurst 2.2s ease-out infinite;
+  animation-delay: var(--fw-delay, 0s);
+}
+@keyframes opFireworkBurst {
+  0% { opacity: 0; transform: scale(0.15) rotate(0deg); }
+  20% { opacity: 1; transform: scale(0.95) rotate(12deg); }
+  65% { opacity: 0.9; transform: scale(1.45) rotate(28deg); }
+  100% { opacity: 0; transform: scale(1.75) rotate(40deg); }
+}
+.op-ending-card {
+  position: relative;
+  z-index: 2;
+  max-width: 860px;
+  width: 100%;
+  padding: 28px 24px;
+  text-align: center;
+  border-color: #facc15;
+  box-shadow: 0 0 42px rgba(250, 204, 21, 0.28);
+}
+.op-congrats-kicker {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  color: #fde047;
+  margin-bottom: 8px;
+}
+.op-title-huge {
+  font-size: clamp(24px, 4.2vw, 42px);
+  font-weight: 900;
+  line-height: 1.12;
+  margin: 0 0 8px;
+  color: #fef08a;
+  text-shadow: 0 3px 0 #78350f, 0 0 24px rgba(250, 204, 21, 0.7);
+}
+.op-subtitle {
+  margin: 0 0 18px;
+  color: #e2e8f0;
+  font-size: 14px;
+}
+.op-celebrate-crew {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 18px 10px 10px;
+  margin-bottom: 18px;
+  background: rgba(15, 23, 42, 0.55);
+  border-radius: 10px;
+  border: 1px solid rgba(250, 204, 21, 0.25);
+}
+.op-celebrate-unit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  animation: onePieceJump 0.72s ease-in-out infinite;
+  animation-delay: var(--jump-delay, 0s);
+}
+.op-celebrate-sprite {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+.op-celebrate-name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fde68a;
+}
+@keyframes onePieceJump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-16px) scale(1.06); }
+  70% { transform: translateY(-4px) scale(0.98); }
+}
+.op-chest-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.op-chest-svg {
+  filter: drop-shadow(0 0 14px rgba(250, 204, 21, 0.5));
+  transition: transform 0.25s ease;
+}
+.op-chest-svg.is-open {
+  filter: drop-shadow(0 0 26px rgba(253, 224, 71, 0.85));
+  transform: scale(1.06);
+}
+.op-open-chest-btn {
+  font-size: 15px;
+  padding: 12px 24px;
+}
+.op-revelation {
+  max-width: 660px;
+  padding: 18px 20px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 2px solid #facc15;
+  box-shadow: 0 0 24px rgba(250, 204, 21, 0.25);
+  animation: vfxBurstPop 0.35s ease-out;
+}
+.op-revelation.is-hidden,
+.op-chest-actions.is-hidden {
+  display: none;
+}
+.op-revelation-quote {
+  font-size: 16px;
+  line-height: 1.55;
+  color: #fef08a;
+  margin-bottom: 10px;
+}
+.op-revelation-heart {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #f8fafc;
+}
+
+/* ---- Grande Frota de Capangas (Estaleiro) ---- */
+.shipyard-fleet-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+}
+.shipyard-fleet-box.is-locked {
+  border-color: rgba(148, 163, 184, 0.22);
+  opacity: 0.85;
+}
+.shipyard-fleet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.shipyard-fleet-desc {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+.fleet-unit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.fleet-unit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+.fleet-unit-info {
+  display: flex;
+  flex-direction: column;
+  font-size: 12px;
+}
+.fleet-unit-meta {
+  font-size: 11px;
+  color: #94a3b8;
+}
+.fleet-unit-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fleet-empty {
+  font-size: 12px;
+  color: #94a3b8;
+  padding: 4px 0;
+}
+.fleet-hire-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 6px;
+}
+.fleet-hire-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+  cursor: pointer;
+  font-size: 12px;
+}
+.fleet-hire-btn:hover:not(:disabled) {
+  border-color: #facc15;
+  background: rgba(51, 65, 85, 0.95);
+}
+.fleet-hire-btn.is-disabled,
+.fleet-hire-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.fleet-hire-cost {
+  font-size: 11px;
+  color: #facc15;
+  font-weight: 700;
+}
+
+/* ---- Bênçãos Roguelike pós-Imu ---- */
+.rogue-choice-box {
+  margin: 12px 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+}
+.rogue-choice-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #fde047;
+  margin-bottom: 10px;
+  letter-spacing: 0.4px;
+}
+.rogue-choice-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 8px;
+}
+.rogue-choice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  background: rgba(30, 41, 59, 0.92);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+.rogue-choice-card:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #facc15;
+}
+.rogue-choice-card.is-picked {
+  border-color: #4ade80;
+  background: rgba(20, 83, 45, 0.55);
+}
+.rogue-choice-cat {
+  font-size: 11px;
+  color: #fbbf24;
+  font-weight: 700;
+}
+.rogue-choice-name {
+  font-size: 13px;
+  color: #fff;
+}
+.rogue-choice-desc {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+.rogue-choice-status {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #4ade80;
 }

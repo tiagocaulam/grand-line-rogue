@@ -2,7 +2,7 @@ import { ISLAND_LIST } from '../data/islands.js';
 import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
 import { CONSUMABLES } from '../data/items.js';
 import { FRUITS } from '../data/fruits.js';
-import { computeCrewSynergies } from '../core/state.js';
+import { computeCrewSynergies, grantRogueBuff } from '../core/state.js';
 import {
   stepBattle,
   finalizeBattleToRun,
@@ -428,6 +428,7 @@ export function renderBattleView(container, run, node, battle, actions) {
             <div class="imu-boss-hud-top">
               <strong class="imu-boss-name">👑 IMU — SOBERANO DO MUNDO</strong>
               <div class="imu-boss-metrics">
+                ${battle.fleetHorde?.maxCount > 0 ? `<span class="imu-metric-pill" data-role="imu-horde">⚓ ${battle.fleetHorde.count}/${battle.fleetHorde.maxCount} ${esc(battle.fleetHorde.label)}</span>` : ''}
                 <span class="imu-metric-pill is-dmg" data-role="imu-dmg">Dano: 0</span>
                 <span class="imu-metric-pill" data-role="imu-turn">Turno ${battle.turnCount || 1}</span>
                 <span class="imu-metric-pill is-rage" data-role="imu-rage">Ira 0x</span>
@@ -496,6 +497,7 @@ export function renderBattleView(container, run, node, battle, actions) {
   const imuDmgText = container.querySelector('[data-role="imu-dmg"]');
   const imuTurnText = container.querySelector('[data-role="imu-turn"]');
   const imuRageText = container.querySelector('[data-role="imu-rage"]');
+  const imuHordeText = container.querySelector('[data-role="imu-horde"]');
 
   container.querySelectorAll('.arena-unit').forEach((unitEl) => {
     const uid = unitEl.dataset.uid;
@@ -562,6 +564,16 @@ export function renderBattleView(container, run, node, battle, actions) {
       if (imuDmgText) imuDmgText.textContent = `Dano: ${formatNumber(Math.round(battle.imuDamageDealt || battle.totalAllyDamage || 0))}`;
       if (imuTurnText) imuTurnText.textContent = `Turno ${battle.turnCount || 1}`;
       if (imuRageText) imuRageText.textContent = `Ira ${imu.imuRageStacks || 0}x`;
+      if (imuHordeText && battle.fleetHorde) {
+        const h = battle.fleetHorde;
+        const debuffTag = [
+          h.stunnedCount > 0 ? `😨 ${h.stunnedCount}` : '',
+          h.damageDebuffPct > 0 ? `-${Math.round(h.damageDebuffPct * 100)}% ATQ` : ''
+        ].filter(Boolean).join(' · ');
+        imuHordeText.textContent = h.count > 0
+          ? `⚓ ${h.count}/${h.maxCount} ${h.label}${debuffTag ? ` (${debuffTag})` : ''}`
+          : `💀 0/${h.maxCount} ${h.label}`;
+      }
     }
 
     for (const u of allUnits) {
@@ -1325,6 +1337,22 @@ export function renderBattleView(container, run, node, battle, actions) {
       if (actions.onVictorySync) actions.onVictorySync(node, result);
       const rec = result?.imuRecord || run.imuRecord || { damageDealt: 0, turnsSurvived: battle.turnCount || 1, imuHpPctLeft: 100 };
       const mvp = [...(battle.allies || [])].sort((a, b) => (b.damageDealt || 0) - (a.damageDealt || 0))[0] || null;
+      const rogueChoices = (!rec.defeatedImu && Array.isArray(result?.pendingRogueChoices)) ? result.pendingRogueChoices : [];
+      const rogueChoiceHtml = rogueChoices.length > 0 ? `
+        <div class="rogue-choice-box" data-role="rogue-choice-box">
+          <div class="rogue-choice-title">✨ DERROTA PARA IMU — ESCOLHA 1 BÊNÇÃO PERMANENTE PARA A PRÓXIMA RUN</div>
+          <div class="rogue-choice-grid">
+            ${rogueChoices.map((b) => `
+              <button type="button" class="rogue-choice-card" data-pick-rogue="${esc(b.id)}">
+                <span class="rogue-choice-cat">${esc(b.icon)} ${esc(b.category)}</span>
+                <strong class="rogue-choice-name">${esc(b.name)}</strong>
+                <span class="rogue-choice-desc">${esc(b.description)}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="rogue-choice-status" data-role="rogue-choice-status"></div>
+        </div>
+      ` : '';
       resultSlot.innerHTML = `
         <div class="battle-result-panel pixel-panel is-victory is-imu-result">
           <div class="imu-result-kicker">👑 FIM DA RAID CONTRA O TRONO VAZIO</div>
@@ -1349,12 +1377,31 @@ export function renderBattleView(container, run, node, battle, actions) {
               </div>
             ` : ''}
           </div>
-          <p class="muted-note">Seu recorde foi gravado no Ranking de Dano ao Imu (Modo Crônica).</p>
+          ${rogueChoiceHtml}
+          <p class="muted-note">Seu recorde foi gravado no Ranking de Dano ao Imu.</p>
           <div class="result-actions">
-            <button type="button" class="btn btn-gold" data-battle-continue="1">Ver Resumo Final & Ranking</button>
+            <button type="button" class="btn btn-gold" data-battle-continue="1" ${rogueChoices.length > 0 ? 'disabled' : ''}>${rec.defeatedImu ? '🏆 Abrir o Baú do One Piece!' : 'Ver Resumo Final & Ranking'}</button>
           </div>
         </div>
       `;
+      resultSlot.querySelectorAll('[data-pick-rogue]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.pickRogue;
+          const granted = grantRogueBuff(id);
+          if (!granted.ok) return;
+          playSpecial();
+          resultSlot.querySelectorAll('[data-pick-rogue]').forEach((b) => {
+            b.disabled = true;
+            b.classList.toggle('is-picked', b === btn);
+          });
+          const statusEl = resultSlot.querySelector('[data-role="rogue-choice-status"]');
+          if (statusEl) {
+            statusEl.textContent = `✅ Bênção "${granted.buff.name}" (Nv ${granted.count}) ativa permanentemente para as próximas runs!`;
+          }
+          const contBtn = resultSlot.querySelector('[data-battle-continue="1"]');
+          if (contBtn) contBtn.disabled = false;
+        });
+      });
       resultSlot.querySelector('[data-battle-continue="1"]')?.addEventListener('click', () => {
         playClick();
         destroy();

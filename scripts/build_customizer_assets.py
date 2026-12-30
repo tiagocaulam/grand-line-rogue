@@ -1816,10 +1816,10 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
         anc = body_anchors[key]
         parts = body_parts[key]
         tm = body_tone_maps[key]
-        torso = parts["torso"]
+        torso = parts["torso"] | {(x, y) for (x, y) in parts["legs_all"] if y <= anc["waistY"] + 1}
         arms = parts["near_arm"] | parts["far_arm"]
         y_top = anc["shoulderY"]
-        y_bot = anc["waistY"] - 1
+        y_bot = anc["waistY"] + 1
         rcx = anc["chestCenterX"]
         hh = max(1, y_bot - y_top)
         t_spans = row_span_from_mask(torso)

@@ -443,6 +443,8 @@ export function getRevisitDifficultyProfile(revisitCount = 0) {
       defMult: 1,
       spdMult: 1,
       hakiBonus: 0,
+      berryMult: 1,
+      xpMult: 1,
       dangerLabel: ''
     };
   }
@@ -455,12 +457,14 @@ export function getRevisitDifficultyProfile(revisitCount = 0) {
         : 'Inferno Yonkou';
   return {
     revisitCount: n,
-    levelBonus: n * 4,
-    hpMult: Math.pow(1.75, n),
-    atkMult: Math.pow(1.55, n),
-    defMult: Math.pow(1.30, n),
-    spdMult: Math.min(2.2, Math.pow(1.12, n)),
+    levelBonus: n * 3,
+    hpMult: Math.pow(1.20, n),
+    atkMult: Math.pow(1.18, n),
+    defMult: Math.pow(1.10, n),
+    spdMult: Math.min(1.8, Math.pow(1.06, n)),
     hakiBonus: n,
+    berryMult: 1 + n * 0.45,
+    xpMult: 1 + n * 0.30,
     dangerLabel
   };
 }

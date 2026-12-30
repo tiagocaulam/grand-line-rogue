@@ -24,7 +24,7 @@ import {
 import { createFallbackAvatar } from '../data/assets.js';
 
 const CELL = CUSTOMIZER_CELL_SIZE;
-const CUSTOMIZER_ASSET_VERSION = '11';
+const CUSTOMIZER_ASSET_VERSION = '12';
 const SHEET_IMAGES = new Map();
 const SHEET_CANVAS_DATA = new Map();
 const COMPOSE_CACHE = new Map();
@@ -158,16 +158,24 @@ function blitCell(dst, sheetKey, col, row, dx = 0, dy = 0, swapMap = null, clipT
   }
 }
 
+function isDarkOutlinePixel(buf, idx) {
+  return buf[idx + 3] >= 128 && buf[idx] < 42 && buf[idx + 1] < 42 && buf[idx + 2] < 42;
+}
+
+function needsOutlineNeighbor(buf, idx) {
+  return buf[idx + 3] >= 128 && !isDarkOutlinePixel(buf, idx);
+}
+
 function applyOuterOutline(src) {
   const out = new Uint8ClampedArray(src);
   for (let y = 0; y < CELL; y += 1) {
     for (let x = 0; x < CELL; x += 1) {
       const di = (y * CELL + x) * 4;
       if (src[di + 3] >= 128) continue;
-      const up = y > 0 && src[((y - 1) * CELL + x) * 4 + 3] >= 128;
-      const dn = y < CELL - 1 && src[((y + 1) * CELL + x) * 4 + 3] >= 128;
-      const lf = x > 0 && src[(y * CELL + (x - 1)) * 4 + 3] >= 128;
-      const rt = x < CELL - 1 && src[(y * CELL + (x + 1)) * 4 + 3] >= 128;
+      const up = y > 0 && needsOutlineNeighbor(src, ((y - 1) * CELL + x) * 4);
+      const dn = y < CELL - 1 && needsOutlineNeighbor(src, ((y + 1) * CELL + x) * 4);
+      const lf = x > 0 && needsOutlineNeighbor(src, (y * CELL + (x - 1)) * 4);
+      const rt = x < CELL - 1 && needsOutlineNeighbor(src, (y * CELL + (x + 1)) * 4);
       if (up || dn || lf || rt) {
         // #101014 identico ao scripts/pixelize_smooth_sprites.ps1
         out[di] = 0x10;

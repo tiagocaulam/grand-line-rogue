@@ -951,6 +951,115 @@ function bindExportRunButton(container, run) {
   });
 }
 
+function renderOnePieceEndingView(container, run) {
+  const allCrew = [...(run.crew || []), ...(run.bench || [])];
+  const fireworksHtml = Array.from({ length: 12 }, (_, i) => {
+    const left = 8 + ((i * 19) % 84);
+    const top = 8 + ((i * 23) % 44);
+    const delay = ((i * 0.28) % 2.4).toFixed(2);
+    const colors = ['#facc15', '#fb7185', '#38bdf8', '#4ade80', '#c084fc', '#fb923c'];
+    const col = colors[i % colors.length];
+    return `<span class="op-firework" style="left:${left}%;top:${top}%;--fw-delay:${delay}s;--fw-color:${col};"></span>`;
+  }).join('');
+
+  const crewJumpHtml = allCrew.map((m, idx) => {
+    const tpl = CREW_POOL[m.charId];
+    const imgUrl = m.charId === 'custom_hero'
+      ? (run.protagonist?.avatarFull || tpl?.images?.full || tpl?.images?.thumb || '')
+      : (tpl?.images?.full || tpl?.images?.thumb || '');
+    const name = m.charId === 'custom_hero'
+      ? (run.protagonist?.name || tpl?.shortName || 'Capitão')
+      : (tpl?.shortName || m.charId);
+    const delay = (idx * 0.09).toFixed(2);
+    return `
+      <div class="op-celebrate-unit" style="--jump-delay:${delay}s;">
+        <img class="op-celebrate-sprite pixel-art" src="${esc(imgUrl)}" alt="${esc(name)}" />
+        <span class="op-celebrate-name">${esc(name)}</span>
+      </div>
+    `;
+  }).join('');
+
+  const closedChestSvg = `
+    <svg viewBox="0 0 96 80" width="128" height="108" class="op-chest-svg" aria-hidden="true">
+      <rect x="10" y="22" width="76" height="48" rx="6" fill="#78350f" stroke="#101014" stroke-width="4"/>
+      <path d="M10 34 Q48 10 86 34 L86 42 L10 42 Z" fill="#b45309" stroke="#101014" stroke-width="4"/>
+      <rect x="10" y="40" width="76" height="8" fill="#facc15" stroke="#101014" stroke-width="3"/>
+      <rect x="20" y="22" width="8" height="48" fill="#facc15" stroke="#101014" stroke-width="2.5"/>
+      <rect x="68" y="22" width="8" height="48" fill="#facc15" stroke="#101014" stroke-width="2.5"/>
+      <rect x="41" y="37" width="14" height="16" rx="3" fill="#fde047" stroke="#101014" stroke-width="3"/>
+      <circle cx="48" cy="44" r="2.5" fill="#101014"/>
+    </svg>
+  `;
+
+  const openChestSvg = `
+    <svg viewBox="0 0 96 92" width="136" height="128" class="op-chest-svg is-open" aria-hidden="true">
+      <ellipse cx="48" cy="42" rx="38" ry="22" fill="rgba(253, 224, 71, 0.45)"/>
+      <path d="M12 24 Q48 4 84 24 L80 42 L16 42 Z" fill="#b45309" stroke="#101014" stroke-width="4"/>
+      <rect x="10" y="40" width="76" height="44" rx="5" fill="#78350f" stroke="#101014" stroke-width="4"/>
+      <rect x="16" y="34" width="64" height="12" rx="4" fill="#fde047"/>
+      <circle cx="34" cy="36" r="5" fill="#fb7185" stroke="#101014" stroke-width="2"/>
+      <circle cx="48" cy="33" r="6" fill="#38bdf8" stroke="#101014" stroke-width="2"/>
+      <circle cx="62" cy="36" r="5" fill="#4ade80" stroke="#101014" stroke-width="2"/>
+      <rect x="10" y="40" width="76" height="8" fill="#facc15" stroke="#101014" stroke-width="3"/>
+      <rect x="20" y="40" width="8" height="44" fill="#facc15" stroke="#101014" stroke-width="2.5"/>
+      <rect x="68" y="40" width="8" height="44" fill="#facc15" stroke="#101014" stroke-width="2.5"/>
+    </svg>
+  `;
+
+  container.innerHTML = `
+    <div class="one-piece-ending-screen">
+      <div class="op-fireworks-layer" aria-hidden="true">${fireworksHtml}</div>
+      <div class="op-ending-card pixel-panel">
+        <div class="op-congrats-kicker">🎆 PARABÉNS! IMU FOI DERROTADO! 🎆</div>
+        <h1 class="op-title-huge">VOCÊ ENCONTROU O ONE PIECE!</h1>
+        <p class="op-subtitle">Todo o bando celebra a maior conquista da história dos mares!</p>
+
+        <div class="op-celebrate-crew">${crewJumpHtml}</div>
+
+        <div class="op-chest-stage" data-role="chest-stage">
+          <div class="op-chest-visual" data-role="chest-visual">${closedChestSvg}</div>
+          <div class="op-chest-actions" data-role="chest-actions">
+            <button type="button" class="btn btn-gold op-open-chest-btn" data-open-one-piece="1">
+              🔓 Abrir o Baú do One Piece
+            </button>
+          </div>
+          <div class="op-revelation is-hidden" data-role="chest-revelation">
+            <div class="op-revelation-quote">
+              “O verdadeiro <strong>One Piece</strong> é perceber que você gastou tempo demais nesse jogo do que deveria e está na hora de dizer adeus…”
+            </div>
+            <div class="op-revelation-heart">
+              “E perceber que o que importa é que as coisas difíceis te tornaram alguém mais forte do que você era, e nem sempre vale tanto a pena sofrer. Amém.”
+            </div>
+            <button type="button" class="btn btn-gold" data-finish-ending="1" style="margin-top:14px;">
+              Ver Resumo Final &amp; Ranking
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const openBtn = container.querySelector('[data-open-one-piece]');
+  const chestVisual = container.querySelector('[data-role="chest-visual"]');
+  const chestActions = container.querySelector('[data-role="chest-actions"]');
+  const revelation = container.querySelector('[data-role="chest-revelation"]');
+  const finishBtn = container.querySelector('[data-finish-ending]');
+
+  openBtn?.addEventListener('click', () => {
+    playSpecial();
+    if (chestVisual) chestVisual.innerHTML = openChestSvg;
+    if (chestActions) chestActions.classList.add('is-hidden');
+    if (revelation) revelation.classList.remove('is-hidden');
+  });
+
+  finishBtn?.addEventListener('click', () => {
+    playClick();
+    appState.rankBoardTab = 'imu';
+    appState.screen = 'campaign_victory';
+    render();
+  });
+}
+
 function renderCampaignVictoryView(container, run) {
   const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
   if (!isMarineChronicle) {
@@ -1726,14 +1835,12 @@ function render() {
         appState.selectedNodeId = null;
         if (wasImuRaid) {
           run.status = 'victory';
-          if (run.mode === 'chronicle') {
-            recordRunToImuRank(run);
-          }
+          recordRunToImuRank(run);
           recordRunToBountyRank(run);
           saveRun(run);
           appState.activeNodeId = null;
           appState.rankBoardTab = 'imu';
-          appState.screen = 'campaign_victory';
+          appState.screen = run.imuRecord?.defeatedImu ? 'one_piece_ending' : 'campaign_victory';
           render();
           return;
         }
@@ -1854,6 +1961,11 @@ function render() {
 
   if (appState.screen === 'island_victory') {
     renderIslandVictoryView(mainEl, run);
+    return;
+  }
+
+  if (appState.screen === 'one_piece_ending') {
+    renderOnePieceEndingView(mainEl, run);
     return;
   }
 

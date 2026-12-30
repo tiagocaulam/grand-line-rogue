@@ -3,6 +3,8 @@ import { FRUITS } from '../data/fruits.js';
 import { EQUIPMENTS, CONSUMABLES } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
 import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEADS } from '../data/ships.js';
+import { FLEET_TEMPLATES, FLEET_TEMPLATE_LIST, MAX_FLEET_RANK } from '../data/fleet.js';
+import { ROGUE_BUFFS, ROGUE_BUFF_BY_ID } from '../data/rogue_buffs.js';
 import { PROTAGONIST_CLASSES } from '../data/classes.js?v=10';
 import {
   MAX_MARINE_SHICHIBUKAI,
@@ -482,6 +484,146 @@ export function customizeShip(run, { name, figurehead } = {}) {
     run.ship.figurehead = figurehead;
   }
   return { ok: true, ship: run.ship };
+}
+
+export function getShipFleetCapacity(run) {
+  const tier = Math.max(0, Math.min(SHIP_TIERS.length - 1, Math.floor(run?.ship?.tier || 0)));
+  return SHIP_TIERS[tier]?.maxFleet || 0;
+}
+
+export function ensureFleetState(run) {
+  if (!run) return [];
+  if (!Array.isArray(run.fleet)) run.fleet = [];
+  return run.fleet;
+}
+
+export function recruitFleetUnit(run, templateId, { free = false } = {}) {
+  if (!run) return { ok: false, reason: 'Run inválida.' };
+  ensureShipState(run);
+  const fleet = ensureFleetState(run);
+  const cap = getShipFleetCapacity(run);
+  if (cap <= 0) {
+    return { ok: false, reason: 'Evolua o navio até o Galeão Real (Nível 5) para liberar frotas de capangas.' };
+  }
+  if (fleet.length >= cap) {
+    return { ok: false, reason: `Frota cheia (${fleet.length}/${cap}). Evolua o navio ou dispense um esquadrão.` };
+  }
+  const tpl = FLEET_TEMPLATES[templateId] || FLEET_TEMPLATE_LIST[0];
+  if (!tpl) return { ok: false, reason: 'Esquadrão inválido.' };
+  const cost = free ? 0 : (tpl.cost || 1200);
+  if (!free && (run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (precisa de ${cost} ฿).` };
+  }
+  if (!free) run.berries -= cost;
+  const unit = {
+    uid: nextUid('fleet'),
+    templateId: tpl.id,
+    name: tpl.name,
+    shortName: tpl.shortName,
+    role: tpl.role,
+    type: tpl.type,
+    spriteId: tpl.spriteId,
+    rank: 1
+  };
+  fleet.push(unit);
+  return { ok: true, unit, cost };
+}
+
+export function upgradeFleetUnit(run, uid) {
+  if (!run) return { ok: false, reason: 'Run inválida.' };
+  const fleet = ensureFleetState(run);
+  const unit = fleet.find((f) => f.uid === uid);
+  if (!unit) return { ok: false, reason: 'Esquadrão não encontrado.' };
+  const curRank = Math.max(1, unit.rank || 1);
+  if (curRank >= MAX_FLEET_RANK) {
+    return { ok: false, reason: 'Esquadrão já está no rank máximo!' };
+  }
+  const cost = 850 * curRank;
+  if ((run.berries || 0) < cost) {
+    return { ok: false, reason: `Berries insuficientes (precisa de ${cost} ฿).` };
+  }
+  run.berries -= cost;
+  unit.rank = curRank + 1;
+  return { ok: true, unit, cost };
+}
+
+export function dismissFleetUnit(run, uid) {
+  if (!run) return { ok: false, reason: 'Run inválida.' };
+  const fleet = ensureFleetState(run);
+  const idx = fleet.findIndex((f) => f.uid === uid);
+  if (idx < 0) return { ok: false, reason: 'Esquadrão não encontrado.' };
+  const [removed] = fleet.splice(idx, 1);
+  return { ok: true, removed };
+}
+
+export function getFleetPassiveBonuses(run) {
+  const fleet = Array.isArray(run?.fleet) ? run.fleet : [];
+  if (!fleet.length) return { count: 0, totalRank: 0, atkPct: 0, hpPct: 0 };
+  const totalRank = fleet.reduce((sum, f) => sum + Math.max(1, f.rank || 1), 0);
+  return {
+    count: fleet.length,
+    totalRank,
+    atkPct: Math.min(0.24, totalRank * 0.015),
+    hpPct: Math.min(0.24, totalRank * 0.015)
+  };
+}
+
+export function tryRecruitFleetFromBoss(run, rng = Math.random) {
+  if (!run) return null;
+  const fleet = ensureFleetState(run);
+  const cap = getShipFleetCapacity(run);
+  if (cap <= 0 || fleet.length >= cap) return null;
+  const roll = typeof rng === 'function' ? rng() : Math.random();
+  if (roll > 0.65) return null;
+  const tpl = FLEET_TEMPLATE_LIST[Math.floor((typeof rng === 'function' ? rng() : Math.random()) * FLEET_TEMPLATE_LIST.length)];
+  if (!tpl) return null;
+  const res = recruitFleetUnit(run, tpl.id, { free: true });
+  return res.ok ? res.unit : null;
+}
+
+const FLEET_HORDE_PRICES = [25000, 45000, 75000, 115000, 165000, 225000, 295000];
+
+export function getFleetHordeCount(run) {
+  return Math.max(0, Math.floor(Number(run?.fleetHordeTier || 0))) * 100;
+}
+
+export function getFleetHordeLabel(run) {
+  return run?.faction === 'marine' ? 'Marinheiros' : 'Capangas';
+}
+
+export function getNextFleetHordeUpgrade(run) {
+  const curTier = Math.max(0, Math.floor(Number(run?.fleetHordeTier || 0)));
+  const nextTier = curTier + 1;
+  const basePrice = curTier < FLEET_HORDE_PRICES.length
+    ? FLEET_HORDE_PRICES[curTier]
+    : 295000 + (nextTier - FLEET_HORDE_PRICES.length) * 80000;
+  const discountMult = computeRogueBuffBonuses(run).hordeDiscountMult || 1;
+  const price = Math.max(1000, Math.round(basePrice * discountMult));
+  return {
+    curTier,
+    nextTier,
+    curCount: curTier * 100,
+    nextCount: nextTier * 100,
+    added: 100,
+    price,
+    label: getFleetHordeLabel(run)
+  };
+}
+
+export function upgradeFleetHorde(run) {
+  if (!run) return { ok: false, reason: 'Run inválida.' };
+  ensureShipState(run);
+  const maxShipTier = SHIP_TIERS.length - 1;
+  if ((run.ship?.tier || 0) < maxShipTier) {
+    return { ok: false, reason: `Alcance primeiro o navio máximo (${SHIP_TIERS[maxShipTier].name}).` };
+  }
+  const next = getNextFleetHordeUpgrade(run);
+  if ((run.berries || 0) < next.price) {
+    return { ok: false, reason: `Berries insuficientes (precisa de ${next.price} ฿).` };
+  }
+  run.berries -= next.price;
+  run.fleetHordeTier = next.nextTier;
+  return { ok: true, tier: next.nextTier, count: next.nextCount, cost: next.price, label: next.label };
 }
 
 /**
@@ -1866,6 +2008,8 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
       currentNodeId: map.currentNodeId,
       crew: [starter],
       bench: [],
+      fleet: [],
+      fleetHordeTier: 0,
       ship: {
         tier: 0,
         name: defaultShipName,
@@ -1928,6 +2072,8 @@ export function createNewRun(starterId = 'luffy', rngOrOpts = Math.random, maybe
     currentNodeId: map.currentNodeId,
     crew: [starter],
     bench: [],
+    fleet: [],
+    fleetHordeTier: 0,
     equipLevels: {},
     protagonistWeaponLevel: 0,
     ship: {
@@ -3411,4 +3557,182 @@ export function recordRunToImuRank(run) {
     }
   }
   return top12;
+}
+
+const ROGUE_BUFFS_KEY = 'glr_rogue_buffs_v1';
+const ROGUE_PENDING_KEY = 'glr_rogue_pending_v1';
+let memoryRogueBuffs = { counts: {}, totalChoices: 0 };
+let memoryPendingRogue = [];
+
+export function loadRogueBuffs() {
+  if (typeof localStorage === 'undefined') {
+    return { counts: { ...memoryRogueBuffs.counts }, totalChoices: memoryRogueBuffs.totalChoices || 0 };
+  }
+  try {
+    const raw = localStorage.getItem(ROGUE_BUFFS_KEY);
+    if (!raw) return { counts: {}, totalChoices: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      counts: parsed?.counts && typeof parsed.counts === 'object' ? { ...parsed.counts } : {},
+      totalChoices: Math.max(0, Number(parsed?.totalChoices || 0))
+    };
+  } catch {
+    return { counts: {}, totalChoices: 0 };
+  }
+}
+
+export function saveRogueBuffs(data) {
+  const clean = {
+    counts: data?.counts && typeof data.counts === 'object' ? { ...data.counts } : {},
+    totalChoices: Math.max(0, Number(data?.totalChoices || 0))
+  };
+  memoryRogueBuffs = clean;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(ROGUE_BUFFS_KEY, JSON.stringify(clean));
+    } catch {
+      // Ignora erro de quota
+    }
+  }
+  return clean;
+}
+
+export function resetRogueBuffs() {
+  memoryRogueBuffs = { counts: {}, totalChoices: 0 };
+  memoryPendingRogue = [];
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(ROGUE_BUFFS_KEY);
+      localStorage.removeItem(ROGUE_PENDING_KEY);
+    } catch {
+      // Ignora
+    }
+  }
+}
+
+export function getPendingRogueBuffChoices() {
+  let ids = memoryPendingRogue;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(ROGUE_PENDING_KEY);
+      ids = raw ? JSON.parse(raw) : [];
+    } catch {
+      ids = [];
+    }
+  }
+  if (!Array.isArray(ids)) return [];
+  return ids.map((id) => ROGUE_BUFF_BY_ID[id]).filter(Boolean);
+}
+
+export function clearPendingRogueBuffChoices() {
+  memoryPendingRogue = [];
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.removeItem(ROGUE_PENDING_KEY);
+    } catch {
+      // Ignora
+    }
+  }
+}
+
+export function rollRogueBuffChoices(rng = Math.random, count = 3) {
+  const pool = [...ROGUE_BUFFS];
+  const picked = [];
+  const rand = typeof rng === 'function' ? rng : Math.random;
+  while (picked.length < count && pool.length > 0) {
+    const idx = Math.floor(rand() * pool.length);
+    picked.push(pool.splice(idx, 1)[0]);
+  }
+  const ids = picked.map((b) => b.id);
+  memoryPendingRogue = ids;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      localStorage.setItem(ROGUE_PENDING_KEY, JSON.stringify(ids));
+    } catch {
+      // Ignora
+    }
+  }
+  return picked;
+}
+
+export function grantRogueBuff(buffId) {
+  if (!ROGUE_BUFF_BY_ID[buffId]) return { ok: false, reason: 'Buff inválido.' };
+  const state = loadRogueBuffs();
+  state.counts[buffId] = (state.counts[buffId] || 0) + 1;
+  state.totalChoices = (state.totalChoices || 0) + 1;
+  saveRogueBuffs(state);
+  clearPendingRogueBuffChoices();
+  return { ok: true, buff: ROGUE_BUFF_BY_ID[buffId], count: state.counts[buffId], state };
+}
+
+export function getActiveRogueBuffSummaryList() {
+  const state = loadRogueBuffs();
+  return Object.entries(state.counts || {})
+    .filter(([, n]) => n > 0)
+    .map(([id, n]) => ({ ...ROGUE_BUFF_BY_ID[id], count: n }))
+    .filter((x) => x.id);
+}
+
+export function computeRogueBuffBonuses(run = null) {
+  const state = loadRogueBuffs();
+  const counts = state.counts || {};
+  const allCrew = [...(run?.crew || []), ...(run?.bench || [])];
+  const roleCounts = {};
+  for (const m of allCrew) {
+    const role = m?.role || CREW_POOL[m?.charId]?.role || '';
+    if (role) roleCounts[role] = (roleCounts[role] || 0) + 1;
+  }
+
+  const capCount = roleCounts['Capitão'] || 0;
+  const swordCount = roleCounts['Espadachim'] || 0;
+
+  let berryBonusPct = (counts.rogue_gold_rush || 0) * 0.45;
+  if (counts.rogue_3cap_gold > 0) {
+    if (capCount >= 3) berryBonusPct += counts.rogue_3cap_gold * 1.30;
+    else if (capCount >= 2) berryBonusPct += counts.rogue_3cap_gold * 0.75;
+  }
+
+  const xpBonusPct = (counts.rogue_xp_surge || 0) * 0.45;
+  const hordeDmgMult = 1 + (counts.rogue_horde_power || 0) * 0.65;
+  const hordeDiscountMult = Math.max(0.40, 1 - (counts.rogue_horde_discount || 0) * 0.20);
+  const imuDmgMult = 1 + (counts.rogue_imu_slayer || 0) * 0.55;
+  const skillPowerPct = (counts.rogue_fruit_mastery || 0) * 0.45;
+
+  const roleAtkBonus = {};
+  const roleHpBonus = {};
+  const roleCritBonus = {};
+  const roleHealBonus = {};
+  const roleSpdBonus = {};
+
+  for (const [id, n] of Object.entries(counts)) {
+    if (!n || n <= 0) continue;
+    const eff = ROGUE_BUFF_BY_ID[id]?.effect;
+    if (!eff) continue;
+    if (eff.roleDmg) for (const [r, v] of Object.entries(eff.roleDmg)) roleAtkBonus[r] = (roleAtkBonus[r] || 0) + v * n;
+    if (eff.roleHp) for (const [r, v] of Object.entries(eff.roleHp)) roleHpBonus[r] = (roleHpBonus[r] || 0) + v * n;
+    if (eff.roleCrit) for (const [r, v] of Object.entries(eff.roleCrit)) roleCritBonus[r] = (roleCritBonus[r] || 0) + v * n;
+    if (eff.roleHeal) for (const [r, v] of Object.entries(eff.roleHeal)) roleHealBonus[r] = (roleHealBonus[r] || 0) + v * n;
+    if (eff.roleSpd) for (const [r, v] of Object.entries(eff.roleSpd)) roleSpdBonus[r] = (roleSpdBonus[r] || 0) + v * n;
+  }
+
+  if ((counts.rogue_3sword_bleed || 0) > 0 && swordCount >= 3) {
+    const n = counts.rogue_3sword_bleed;
+    roleAtkBonus['Espadachim'] = (roleAtkBonus['Espadachim'] || 0) + 0.30 * n;
+    roleCritBonus['Espadachim'] = (roleCritBonus['Espadachim'] || 0) + 0.25 * n;
+  }
+
+  return {
+    totalChoices: state.totalChoices || 0,
+    berryBonusPct,
+    xpBonusPct,
+    hordeDmgMult,
+    hordeDiscountMult,
+    imuDmgMult,
+    skillPowerPct,
+    roleAtkBonus,
+    roleHpBonus,
+    roleCritBonus,
+    roleHealBonus,
+    roleSpdBonus
+  };
 }

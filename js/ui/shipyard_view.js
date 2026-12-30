@@ -1,4 +1,5 @@
 import { SHIP_TIERS, SHIP_STATIONS, FIGUREHEAD_LIST } from '../data/ships.js';
+import { FLEET_TEMPLATE_LIST, MAX_FLEET_RANK } from '../data/fleet.js';
 import {
   getShipSpec,
   getTotalCrewCount,
@@ -6,7 +7,17 @@ import {
   getShipRepairCost,
   repairShipHull,
   upgradeShip,
-  customizeShip
+  customizeShip,
+  ensureFleetState,
+  getShipFleetCapacity,
+  recruitFleetUnit,
+  upgradeFleetUnit,
+  dismissFleetUnit,
+  getFleetPassiveBonuses,
+  getFleetHordeCount,
+  getFleetHordeLabel,
+  getNextFleetHordeUpgrade,
+  upgradeFleetHorde
 } from '../core/state.js';
 import { playClick, playCoin } from '../audio/sfx.js';
 import {
@@ -116,6 +127,8 @@ export function renderShipyardPanel(run, options = {}) {
             <span class="ship-stat-chip">Nível ${curSpec.tier}/${SHIP_TIERS.length - 1}</span>
             <span class="ship-stat-chip">${esc(curSpec.name)}</span>
             <span class="ship-stat-chip">Capacidade: <strong>${totalCrew}/${curSpec.maxCrew}</strong></span>
+            ${(curSpec.maxFleet || 0) > 0 ? `<span class="ship-stat-chip">Frota: <strong>${ensureFleetState(run).length}/${curSpec.maxFleet}</strong></span>` : ''}
+            ${getFleetHordeCount(run) > 0 ? `<span class="ship-stat-chip">Horda: <strong>${getFleetHordeCount(run)} ${esc(getFleetHordeLabel(run))}</strong></span>` : ''}
           </div>
 
           <div class="ship-hp-readout-box">
@@ -192,6 +205,7 @@ export function renderShipyardPanel(run, options = {}) {
             <div class="shipyard-upgrade-diffs">
               <span class="ship-diff-chip">Capacidade: ${curSpec.maxCrew} &rarr; <b>${nextSpec.maxCrew}</b></span>
               <span class="ship-diff-chip">Casco: ${hullMax} &rarr; <b>${nextSpec.maxHullHp} HP</b></span>
+              ${(nextSpec.maxFleet || 0) > (curSpec.maxFleet || 0) ? `<span class="ship-diff-chip is-highlight">Frota: ${curSpec.maxFleet || 0} &rarr; <b>${nextSpec.maxFleet}</b></span>` : ''}
               ${unlocksProa ? `<span class="ship-diff-chip is-highlight">+Proa</span>` : ''}
             </div>
             ${newStationsHtml ? `<div class="shipyard-new-stations">${newStationsHtml}</div>` : ''}
@@ -205,11 +219,96 @@ export function renderShipyardPanel(run, options = {}) {
             Melhorar (${esc(formatBerries(nextSpec.price))})
           </button>
         </div>
-      ` : `
-        <div class="shipyard-max-banner">
-          <span>Navio Máximo: ${esc(curSpec.name)} · ${curSpec.maxCrew} vagas · ${hullMax} HP</span>
-        </div>
-      `}
+      ` : (() => {
+        const nextHorde = getNextFleetHordeUpgrade(run);
+        const canAffordHorde = (run.berries || 0) >= nextHorde.price;
+        return `
+          <div class="shipyard-max-banner">
+            <span>Navio Máximo: ${esc(curSpec.name)} · ${curSpec.maxCrew} vagas + ${curSpec.maxFleet || 0} Frotas · ${hullMax} HP</span>
+          </div>
+          <div class="shipyard-upgrade-box">
+            <div class="shipyard-upgrade-info">
+              <strong class="shipyard-upgrade-title">Reforçar Frota: +100 ${esc(nextHorde.label)}</strong>
+              <div class="shipyard-upgrade-diffs">
+                <span class="ship-diff-chip">Horda: ${nextHorde.curCount} &rarr; <b>${nextHorde.nextCount} ${esc(nextHorde.label)}</b></span>
+                <span class="ship-diff-chip is-highlight">Escudo na Raid do Imu</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn btn-sm ${canAffordHorde ? 'btn-gold' : 'btn-secondary'}"
+              data-upgrade-horde="1"
+              ${canAffordHorde ? '' : 'disabled'}
+            >
+              +100 ${esc(nextHorde.label)} (${esc(formatBerries(nextHorde.price))})
+            </button>
+          </div>
+        `;
+      })()}
+
+      ${(() => {
+        const fleet = ensureFleetState(run);
+        const fleetCap = getShipFleetCapacity(run);
+        const fleetBonus = getFleetPassiveBonuses(run);
+        if (fleetCap <= 0) {
+          return `
+            <div class="shipyard-fleet-box is-locked">
+              <div class="shipyard-fleet-head">
+                <strong>⚓ Grande Frota de Capangas</strong>
+                <span class="ship-diff-chip">Desbloqueia no Galeão Real (Nível 5)</span>
+              </div>
+              <p class="shipyard-fleet-desc">Capangas fortalecem todo o bando (+ATQ/+HP) e lutam ao seu lado na Raid contra o Imu.</p>
+            </div>
+          `;
+        }
+        const activeHtml = fleet.length
+          ? fleet.map((u) => {
+              const rank = Math.max(1, u.rank || 1);
+              const upCost = 850 * rank;
+              const canUp = rank < MAX_FLEET_RANK && (run.berries || 0) >= upCost;
+              return `
+                <div class="fleet-unit-row">
+                  <div class="fleet-unit-info">
+                    <strong>${esc(u.name)}</strong>
+                    <span class="fleet-unit-meta">Rank ★${rank}/${MAX_FLEET_RANK} · ${esc(u.role)} (${esc(u.type)})</span>
+                  </div>
+                  <div class="fleet-unit-actions">
+                    ${rank < MAX_FLEET_RANK ? `
+                      <button type="button" class="btn btn-xs ${canUp ? 'btn-gold' : 'btn-secondary'}" data-upgrade-fleet="${esc(u.uid)}" ${canUp ? '' : 'disabled'}>
+                        ★+1 (${esc(formatBerries(upCost))})
+                      </button>
+                    ` : `<span class="ship-diff-chip is-highlight">MAX</span>`}
+                    <button type="button" class="btn btn-xs btn-secondary" data-dismiss-fleet="${esc(u.uid)}" title="Dispensar esquadrão">✕</button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : '<div class="fleet-empty">Nenhum esquadrão recrutado ainda. Contrate abaixo ou vença chefes de ilha!</div>';
+
+        const hireHtml = fleet.length < fleetCap
+          ? `<div class="fleet-hire-grid">${FLEET_TEMPLATE_LIST.map((tpl) => {
+              const canHire = (run.berries || 0) >= tpl.cost;
+              return `
+                <button type="button" class="fleet-hire-btn ${canHire ? '' : 'is-disabled'}" data-recruit-fleet="${esc(tpl.id)}" ${canHire ? '' : 'disabled'}>
+                  <span class="fleet-hire-name">${esc(tpl.shortName)} (${esc(tpl.role)})</span>
+                  <span class="fleet-hire-cost">${esc(formatBerries(tpl.cost))}</span>
+                </button>
+              `;
+            }).join('')}</div>`
+          : '';
+
+        return `
+          <div class="shipyard-fleet-box">
+            <div class="shipyard-fleet-head">
+              <strong>⚓ Grande Frota de Capangas (${fleet.length}/${fleetCap})</strong>
+              <span class="ship-diff-chip is-highlight">+${Math.round(fleetBonus.atkPct * 100)}% ATQ · +${Math.round(fleetBonus.hpPct * 100)}% HP</span>
+            </div>
+            <p class="shipyard-fleet-desc">Dão bônus passivo ao bando e lutam como aliados extras na Raid contra Imu.</p>
+            <div class="fleet-unit-list">${activeHtml}</div>
+            ${hireHtml}
+          </div>
+        `;
+      })()}
     </section>
   `;
 }
@@ -270,5 +369,51 @@ export function bindShipyardEvents(container, run, onUpdate) {
     } else {
       showToast(res.reason, 'error');
     }
+  });
+
+  container.querySelector('[data-upgrade-horde]')?.addEventListener('click', () => {
+    const res = upgradeFleetHorde(run);
+    if (res.ok) {
+      playCoin();
+      onUpdate(`Frota reforçada para ${res.count} ${res.label}!`, 'success');
+    } else {
+      showToast(res.reason, 'error');
+    }
+  });
+
+  container.querySelectorAll('[data-recruit-fleet]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = recruitFleetUnit(run, btn.dataset.recruitFleet);
+      if (res.ok) {
+        playCoin();
+        onUpdate(`${res.unit.name} recrutado para a Grande Frota!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-upgrade-fleet]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = upgradeFleetUnit(run, btn.dataset.upgradeFleet);
+      if (res.ok) {
+        playCoin();
+        onUpdate(`${res.unit.name} promovido para Rank ★${res.unit.rank}!`, 'success');
+      } else {
+        showToast(res.reason, 'error');
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-dismiss-fleet]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const res = dismissFleetUnit(run, btn.dataset.dismissFleet);
+      if (res.ok) {
+        playClick();
+        onUpdate(`${res.removed.name} dispensado da frota.`);
+      } else {
+        showToast(res.reason, 'error');
+      }
+    });
   });
 }

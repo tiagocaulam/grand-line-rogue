@@ -67,6 +67,7 @@ export const SHIP_TIERS = [
     maxHullHp: 60,
     price: 0,
     maxCrew: 3,
+    maxFleet: 0,
     stations: [],
     description: 'Canoa básica para até 3 piratas. Sem proa nem cabines.'
   },
@@ -79,6 +80,7 @@ export const SHIP_TIERS = [
     maxHullHp: 95,
     price: 450,
     maxCrew: 5,
+    maxFleet: 0,
     stations: ['kitchen'],
     description: '5 vagas, proa com carranca e Cozinha.'
   },
@@ -91,6 +93,7 @@ export const SHIP_TIERS = [
     maxHullHp: 140,
     price: 1800,
     maxCrew: 6,
+    maxFleet: 0,
     stations: ['kitchen', 'crow_nest'],
     description: '6 vagas, Cozinha e Canhões.'
   },
@@ -103,6 +106,7 @@ export const SHIP_TIERS = [
     maxHullHp: 190,
     price: 4200,
     maxCrew: 8,
+    maxFleet: 0,
     stations: ['kitchen', 'crow_nest', 'infirmary'],
     description: '8 vagas, Cozinha, Canhões e Enfermaria.'
   },
@@ -115,6 +119,7 @@ export const SHIP_TIERS = [
     maxHullHp: 250,
     price: 7800,
     maxCrew: 9,
+    maxFleet: 0,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm'],
     description: '9 vagas, Enfermaria e Leme.'
   },
@@ -127,8 +132,9 @@ export const SHIP_TIERS = [
     maxHullHp: 320,
     price: 13500,
     maxCrew: 11,
+    maxFleet: 1,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck'],
-    description: '11 vagas e Convés de Treino.'
+    description: '11 vagas, Convés de Treino e 1 esquadrão de Frota.'
   },
   {
     tier: 6,
@@ -139,8 +145,9 @@ export const SHIP_TIERS = [
     maxHullHp: 400,
     price: 22000,
     maxCrew: 13,
+    maxFleet: 2,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck', 'armory'],
-    description: '13 vagas e todas as 6 cabines.'
+    description: '13 vagas, todas as 6 cabines e 2 esquadrões de Frota.'
   },
   {
     tier: 7,
@@ -151,8 +158,22 @@ export const SHIP_TIERS = [
     maxHullHp: 500,
     price: 36000,
     maxCrew: 15,
+    maxFleet: 3,
     stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck', 'armory'],
-    description: '15 vagas, casco colossal e todas as 6 cabines.'
+    description: '15 vagas, casco colossal e 3 esquadrões de Frota.'
+  },
+  {
+    tier: 8,
+    id: 'grande_frota_rei',
+    name: 'Grande Frota do Rei',
+    hullTier: 5,
+    hasFigurehead: true,
+    maxHullHp: 650,
+    price: 58000,
+    maxCrew: 15,
+    maxFleet: 4,
+    stations: ['kitchen', 'crow_nest', 'infirmary', 'helm', 'dojo_deck', 'armory'],
+    description: 'Categoria suprema: 15 piratas + até 4 frotas de capangas aliados.'
   }
 ];
 

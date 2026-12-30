@@ -1,4 +1,5 @@
 import { CREW_POOL, ENEMY_POOL } from '../data/characters.js';
+import { FLEET_TEMPLATES } from '../data/fleet.js';
 import { FRUITS } from '../data/fruits.js';
 import { CONSUMABLES, EQUIPMENT_LIST, EQUIPMENTS } from '../data/items.js';
 import { ISLAND_LIST } from '../data/islands.js';
@@ -26,7 +27,13 @@ import {
   recordRunToImuRank,
   checkAutoConquerorHaki,
   STAT_POINTS_PER_LEVEL,
-  autoAllocateRoleStatPoints
+  autoAllocateRoleStatPoints,
+  getFleetPassiveBonuses,
+  tryRecruitFleetFromBoss,
+  getFleetHordeCount,
+  getFleetHordeLabel,
+  computeRogueBuffBonuses,
+  rollRogueBuffChoices
 } from '../core/state.js';
 
 const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
@@ -94,8 +101,16 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     protagonist: run?.protagonist,
     protagonistWeaponLevel: run?.protagonistWeaponLevel
   });
+  const fleetBonus = getFleetPassiveBonuses(run);
+  const rogueBonuses = computeRogueBuffBonuses(run);
+  const roleName = tpl?.role || 'Lutador';
+  const roleHpMult = 1 + (rogueBonuses.roleHpBonus[roleName] || 0);
+  const roleAtkMult = 1 + (rogueBonuses.roleAtkBonus[roleName] || 0);
+  const roleSpdMult = 1 + (rogueBonuses.roleSpdBonus[roleName] || 0);
+  const roleCritAdd = rogueBonuses.roleCritBonus[roleName] || 0;
+  const roleHealAdd = rogueBonuses.roleHealBonus[roleName] || 0;
   const fp = stats.fruit?.passive || {};
-  const maxHp = stats.maxHp;
+  const maxHp = Math.round(stats.maxHp * (1 + (fleetBonus.hpPct || 0)) * roleHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
   const basicMove = getMemberBasicMove(member);
   const tacticalMove = getMemberTacticalMove(member);
@@ -110,16 +125,16 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     shortName: tpl?.shortName || member.charId,
     side: 'ally',
     type: tpl?.type || 'STR',
-    role: tpl?.role || 'Lutador',
+    role: roleName,
     level: member.level || 1,
     hp: clamp(member.hp, 1, maxHp),
     maxHp,
     shield: startShield,
-    atk: stats.atk,
+    atk: Math.round(stats.atk * (1 + (fleetBonus.atkPct || 0)) * roleAtkMult),
     def: stats.def,
-    spd: stats.spd,
+    spd: Math.round(stats.spd * roleSpdMult),
     wil: stats.wil,
-    critChance: stats.critChance,
+    critChance: Math.min(0.85, stats.critChance + roleCritAdd),
     evasion: stats.evasion,
     will: Math.min(100, 15 + (shipBonuses?.willStart || 0)),
     fruitId: member.fruitId || null,
@@ -132,9 +147,10 @@ function buildCombatantFromAlly(member, synergies, run = null, shipBonuses = nul
     hasObservationHaki: stats.hasObservationHaki,
     seastoneAttack: stats.seastoneAttack,
     berryBonus: stats.berryBonus,
-    skillPowerBonus: stats.skillPowerBonus,
+    skillPowerBonus: (stats.skillPowerBonus || 0) + (rogueBonuses.skillPowerPct || 0),
+    imuDmgMult: rogueBonuses.imuDmgMult || 1,
     willGainBonusPct: stats.willGainBonusPct || 0,
-    healBonusPct: stats.healBonusPct || 0,
+    healBonusPct: (stats.healBonusPct || 0) + roleHealAdd,
     splashPct: stats.splashPct,
     dmgKind: stats.dmgKind,
     logiaDodge: fp.logiaDodge || 0,
@@ -216,11 +232,11 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   }
 
   if (tpl.isImu) {
-    const baseHp = tpl.baseStats?.hp || 99999999;
-    const baseAtk = tpl.baseStats?.atk || 420;
-    const baseDef = tpl.baseStats?.def || 140;
-    const baseSpd = tpl.baseStats?.spd || 95;
-    const baseWil = tpl.baseStats?.wil || 200;
+    const baseHp = tpl.baseStats?.hp || 20000000;
+    const baseAtk = tpl.baseStats?.atk || 270;
+    const baseDef = tpl.baseStats?.def || 115;
+    const baseSpd = tpl.baseStats?.spd || 90;
+    const baseWil = tpl.baseStats?.wil || 180;
     return {
       uid: nextBattleUid(`enemy_${enemyId}`),
       charId: enemyId,
@@ -614,6 +630,9 @@ function applyDamageHit(battle, actor, target, move, dmgKind, powerMult, rng, is
   if (target.damageTakenMult > 1) {
     dmg *= target.damageTakenMult;
   }
+  if (target.isImu && actor.imuDmgMult > 1) {
+    dmg *= actor.imuDmgMult;
+  }
 
   let finalDamage = Math.max(0, Math.round(dmg));
   if (finalDamage === 0 && !(dmgKind === 'electric' && target.electricResist >= 1 && !nullifyTargetFruit)) {
@@ -771,8 +790,83 @@ function promoteBacklineIfFrontFell(battle, side) {
   return true;
 }
 
+function buildCombatantFromFleetUnit(fleetUnit, avgLevel, slotIndex, synergies, shipBonuses) {
+  const tpl = FLEET_TEMPLATES[fleetUnit?.templateId] || FLEET_TEMPLATES.fleet_brawler;
+  const rank = Math.max(1, Number(fleetUnit?.rank || 1));
+  const rankMult = 1 + (rank - 1) * 0.18;
+  const lvl = Math.max(1, Math.round(avgLevel));
+  const lvGain = lvl - 1;
+  const maxHp = Math.round((tpl.baseStats.hp + tpl.growth.hp * lvGain) * rankMult * (1 + (shipBonuses?.hpPct || 0)));
+  const atk = Math.round((tpl.baseStats.atk + tpl.growth.atk * lvGain) * rankMult * (1 + (synergies?.summary?.atkPct || 0)));
+  const def = Math.round((tpl.baseStats.def + tpl.growth.def * lvGain) * rankMult);
+  const spd = Math.round((tpl.baseStats.spd + tpl.growth.spd * lvGain) * (1 + (rank - 1) * 0.05));
+  const wil = Math.round((tpl.baseStats.wil + tpl.growth.wil * lvGain) * rankMult);
+
+  return {
+    uid: fleetUnit?.uid || nextBattleUid(`fleet_${tpl.id}`),
+    charId: tpl.spriteId,
+    name: `${tpl.name} (Nv ${rank})`,
+    shortName: `${tpl.shortName} ★${rank}`,
+    side: 'ally',
+    type: tpl.type,
+    role: tpl.role,
+    level: lvl,
+    hp: maxHp,
+    maxHp,
+    shield: 0,
+    atk,
+    def,
+    spd,
+    wil,
+    critChance: tpl.role === 'Atirador' ? 0.18 : 0.12,
+    evasion: 0.05,
+    will: 25,
+    fruitId: null,
+    equipId: null,
+    isFleetUnit: true,
+    hasHaki: lvl >= 45,
+    hasArmamentHaki: lvl >= 45,
+    hasObservationHaki: lvl >= 65,
+    hasConquerorHaki: false,
+    seastoneAttack: false,
+    berryBonus: 0,
+    skillPowerBonus: 0,
+    willGainBonusPct: 0,
+    healBonusPct: tpl.role === 'Médico' ? 0.15 : 0,
+    splashPct: 0,
+    dmgKind: tpl.basicMove.dmgKind,
+    logiaDodge: 0,
+    slashResist: 0,
+    impactResist: 0,
+    electricResist: 0,
+    thornsPct: 0,
+    revivePct: 0,
+    regenPct: 0,
+    nullifyEnemyFruit: false,
+    damageTakenMult: 1.0,
+    revivedOnce: false,
+    basicMove: { ...tpl.basicMove },
+    tacticalMove: null,
+    fruitMove: null,
+    specialMove: { ...tpl.specialMove },
+    fruitSpecialMove: null,
+    basicTurnCount: 0,
+    specialCastCount: 0,
+    row: 'front',
+    slotIndex,
+    statuses: {},
+    tempAtkBonus: 0,
+    tempDefBonus: 0,
+    tempSpdBonus: 0,
+    tempEvasionBonus: 0,
+    tempBuffTurns: 0,
+    isGeneric: false,
+    battleScale: 0.92
+  };
+}
+
 /**
- * Cria o estado especial da Raid Final contra Imu usando todo o bando (titulares + convés) com HP cheio.
+ * Cria o estado especial da Raid Final contra Imu usando todo o bando (titulares + convés + frota de capangas) com HP cheio.
  */
 export function createImuRaidBattleState(run, opts = {}) {
   const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
@@ -789,9 +883,31 @@ export function createImuRaidBattleState(run, opts = {}) {
     return unit;
   });
 
+  const avgLevel = allMembers.length
+    ? allMembers.reduce((s, m) => s + (m.level || 1), 0) / allMembers.length
+    : 1;
+  const fleetList = Array.isArray(run?.fleet) ? run.fleet : [];
+  for (let fi = 0; fi < fleetList.length; fi += 1) {
+    allies.push(buildCombatantFromFleetUnit(fleetList[fi], avgLevel, allies.length, synergies, shipBonuses));
+  }
+
   const imuUnit = buildCombatantFromEnemy('imu_boss', 25, { tier: 'boss', revisitCount: 0 }, true, false, true);
   imuUnit.row = 'front';
   imuUnit.slotIndex = 0;
+
+  const hordeCount = getFleetHordeCount(run);
+  const hordeLabel = getFleetHordeLabel(run);
+  const rogueHordeMult = computeRogueBuffBonuses(run).hordeDmgMult || 1;
+  const fleetHorde = hordeCount > 0 ? {
+    count: hordeCount,
+    maxCount: hordeCount,
+    label: hordeLabel,
+    dmgPerUnit: Math.max(600, Math.round((900 + avgLevel * 28) * rogueHordeMult)),
+    stunnedCount: 0,
+    damageDebuffPct: 0,
+    debuffTurns: 0,
+    lastLoss: 0
+  } : null;
 
   const battle = {
     islandIndex: 25,
@@ -800,6 +916,7 @@ export function createImuRaidBattleState(run, opts = {}) {
     revisitCount: 0,
     imuDamageDealt: 0,
     imuActionsTaken: 0,
+    fleetHorde,
     allies,
     enemies: [imuUnit],
     synergies: synergies.summary,
@@ -2124,21 +2241,78 @@ export function stepBattle(battle, actionOverride = null) {
       );
     }
   } else if (move.target === 'all') {
-    targets = aliveFoes;
-    const hitCount = Math.max(1, Number(move?.hits || 1));
-    const aoeFactor = targets.length > 1 ? (actor.isImu ? 1.0 : 0.85) : 1.0;
-    const perHitPower = hitCount > 1 ? (powerMult * aoeFactor * 1.03) / hitCount : powerMult * aoeFactor;
-    for (const target of targets) {
-      for (let hIdx = 0; hIdx < hitCount; hIdx++) {
-        if (target.hp <= 0) break;
-        const hit = applyDamageHit(battle, actor, target, move, dmgKind, perHitPower, rng, false);
-        hits.push(hit);
+    if (actor.isImu && battle.fleetHorde && battle.fleetHorde.count > 0) {
+      const stunned = Math.min(battle.fleetHorde.count, battle.fleetHorde.stunnedCount || 0);
+      const activeCount = Math.max(0, battle.fleetHorde.count - stunned);
+      const debuffMult = Math.max(0.45, 1 - (battle.fleetHorde.damageDebuffPct || 0));
+      const hordeDmg = activeCount > 0
+        ? Math.max(1, Math.round(activeCount * (battle.fleetHorde.dmgPerUnit || 320) * debuffMult))
+        : 0;
+      if (hordeDmg > 0) {
+        actor.hp = Math.max(0, actor.hp - hordeDmg);
+        battle.imuDamageDealt = (battle.imuDamageDealt || 0) + hordeDmg;
+        battle.totalAllyDamage = (battle.totalAllyDamage || 0) + hordeDmg;
       }
+      const statusNote = [
+        stunned > 0 ? `${stunned} paralisados` : '',
+        battle.fleetHorde.damageDebuffPct > 0 ? `-${Math.round(battle.fleetHorde.damageDebuffPct * 100)}% dano` : ''
+      ].filter(Boolean).join(', ');
+      battle.log.push(
+        `⚓ Vanguarda (${activeCount}/${battle.fleetHorde.count} ${battle.fleetHorde.label} ativos${statusNote ? ` · ${statusNote}` : ''}) causou ${hordeDmg.toLocaleString('pt-BR')} de dano em Imu!`
+      );
+
+      battle.fleetHorde.stunnedCount = 0;
+      if (battle.fleetHorde.debuffTurns > 0) {
+        battle.fleetHorde.debuffTurns -= 1;
+        if (battle.fleetHorde.debuffTurns <= 0) {
+          battle.fleetHorde.damageDebuffPct = 0;
+        }
+      }
+
+      if (actor.hp > 0) {
+        const rawKills = Math.round(22 * powerMult * (1 + (battle.imuActionsTaken || 0) * 0.08));
+        const killed = Math.min(battle.fleetHorde.count, Math.max(10, rawKills));
+        battle.fleetHorde.count -= killed;
+        battle.fleetHorde.lastLoss = killed;
+        battle.log.push(`💀 ${actor.shortName} usou ${moveName} na vanguarda e dizimou ${killed} ${battle.fleetHorde.label}! (Restam ${battle.fleetHorde.count}/${battle.fleetHorde.maxCount})`);
+
+        if (battle.fleetHorde.count > 0) {
+          if (usedType === 'area' || move.statusEffect === 'slow') {
+            const newlyStunned = Math.max(1, Math.round(battle.fleetHorde.count * 0.35));
+            battle.fleetHorde.stunnedCount = newlyStunned;
+            battle.fleetHorde.damageDebuffPct = Math.max(battle.fleetHorde.damageDebuffPct || 0, 0.30);
+            battle.fleetHorde.debuffTurns = Math.max(battle.fleetHorde.debuffTurns || 0, 2);
+            battle.log.push(`😨 ${moveName} causou PAVOR! ${newlyStunned} ${battle.fleetHorde.label} ficaram paralisados e o dano da horda caiu 30%!`);
+          } else if (isSpecialMove || move.statusEffect === 'burn') {
+            battle.fleetHorde.damageDebuffPct = Math.max(battle.fleetHorde.damageDebuffPct || 0, 0.25);
+            battle.fleetHorde.debuffTurns = Math.max(battle.fleetHorde.debuffTurns || 0, 2);
+            battle.log.push(`🔥 ${moveName} abalou a moral da vanguarda (-25% dano da horda por 2 turnos)!`);
+          }
+        } else {
+          battle.fleetHorde.stunnedCount = 0;
+          battle.fleetHorde.damageDebuffPct = 0;
+          battle.fleetHorde.debuffTurns = 0;
+          battle.log.push(`⚠ Toda a vanguarda de ${battle.fleetHorde.label} caiu! Agora Imu ataca o bando principal!`);
+        }
+      }
+      targets = [];
+    } else {
+      targets = aliveFoes;
+      const hitCount = Math.max(1, Number(move?.hits || 1));
+      const aoeFactor = targets.length > 1 ? (actor.isImu ? 1.0 : 0.85) : 1.0;
+      const perHitPower = hitCount > 1 ? (powerMult * aoeFactor * 1.03) / hitCount : powerMult * aoeFactor;
+      for (const target of targets) {
+        for (let hIdx = 0; hIdx < hitCount; hIdx++) {
+          if (target.hp <= 0) break;
+          const hit = applyDamageHit(battle, actor, target, move, dmgKind, perHitPower, rng, false);
+          hits.push(hit);
+        }
+      }
+      const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
+      const critCount = hits.filter((h) => h.crit).length;
+      const critNote = critCount > 0 ? ` (${critCount} CRIT!)` : '';
+      battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total${critNote})!`);
     }
-    const totalDmg = hits.reduce((acc, h) => acc + h.damage, 0);
-    const critCount = hits.filter((h) => h.crit).length;
-    const critNote = critCount > 0 ? ` (${critCount} CRIT!)` : '';
-    battle.log.push(`${actor.shortName} usou ${moveName} em todos (${totalDmg} dano total${critNote})!`);
   } else if (move.target === 'front') {
     const frontFoes = aliveFoes.filter((u) => u.row === 'front');
     targets = frontFoes.length > 0 ? frontFoes : aliveFoes;
@@ -2233,9 +2407,9 @@ export function stepBattle(battle, actionOverride = null) {
     actor.baseAtk = baseAtk;
     actor.baseSpd = baseSpd;
     actor.imuRageStacks = stacks;
-    actor.atk = Math.round(baseAtk * (1 + stacks * 0.22));
-    actor.spd = Math.round(baseSpd * (1 + stacks * 0.08));
-    actor.will = Math.min(100, (actor.will || 0) + 35);
+    actor.atk = Math.round(baseAtk * (1 + stacks * 0.08));
+    actor.spd = Math.round(baseSpd * (1 + stacks * 0.04));
+    actor.will = Math.min(100, (actor.will || 0) + 25);
     battle.log.push(`Ira do Trono Vazio (${stacks}x): ATQ de Imu subiu para ${actor.atk}!`);
   }
 
@@ -2371,10 +2545,14 @@ export function finalizeBattleToRun(run, battle) {
       dateIso: new Date().toISOString()
     };
     recordRunToImuRank(run);
+    const pendingRogueChoices = !run.imuRecord.defeatedImu
+      ? rollRogueBuffChoices(getRng(battle), 3)
+      : [];
     const raidResult = {
       victory: true,
       isImuRaid: true,
       imuRecord: run.imuRecord,
+      pendingRogueChoices,
       berriesGained: 0,
       bountyGained: 0,
       xpGained: 0,
@@ -2437,9 +2615,11 @@ export function finalizeBattleToRun(run, battle) {
     }
   }
 
-  const xpScale = 1.12 + Math.min(0.18, (battle.islandIndex || 0) * 0.007);
+  const rogueBonuses = computeRogueBuffBonuses(run);
+  const revProfile = getRevisitDifficultyProfile(battle.revisitCount || 0);
+  const xpScale = (1.12 + Math.min(0.18, (battle.islandIndex || 0) * 0.007)) * (revProfile.xpMult || 1) * (1 + (rogueBonuses.xpBonusPct || 0));
   const rawXp = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardXp || 20), 0) * xpScale);
-  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.80);
+  const rawBerries = Math.round(battle.enemies.reduce((sum, e) => sum + (e.rewardBerries || 30), 0) * 0.80 * (revProfile.berryMult || 1));
   const bountyGained = 0;
 
   let equipBerryBonus = 0;
@@ -2448,7 +2628,7 @@ export function finalizeBattleToRun(run, battle) {
     equipBerryBonus += stats.berryBonus || 0;
   }
   const navBonus = (synergies.summary.berriesBonusPct || 0) + (shipBonuses.berriesPct || 0);
-  let berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus));
+  let berriesGained = Math.round(rawBerries * (1 + navBonus + equipBerryBonus + (rogueBonuses.berryBonusPct || 0)));
 
   let captureReport = null;
   let marinePromotion = null;
@@ -2541,6 +2721,14 @@ export function finalizeBattleToRun(run, battle) {
   }
 
   const levelUps = grantXpToCrew(run, rawXp);
+  let fleetRecruit = null;
+  if (battle.tier === 'boss') {
+    fleetRecruit = tryRecruitFleetFromBoss(run, rng);
+    if (fleetRecruit) {
+      drops.push({ kind: 'fleet', id: fleetRecruit.templateId, name: `Frota: ${fleetRecruit.name} juntou-se ao bando!` });
+      battle.log.push(`Esquadrão rendido! ${fleetRecruit.name} agora navega em sua Grande Frota!`);
+    }
+  }
 
   // Dano ao casco do navio / defesa pela tripulacao no navio / quebra de casco
   const shipReport = resolveShipDefenseAfterBattle(run, battle, rng);
