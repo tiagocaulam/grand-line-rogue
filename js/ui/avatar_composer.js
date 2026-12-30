@@ -278,18 +278,33 @@ export function composeAvatarSync(appearance = {}, opts = {}) {
 
   const rawBuf = new Uint8ClampedArray(CELL * CELL * 4);
 
+  const hasHat = Boolean(hat && hat.col >= 0 && hat.hidesTopHair);
+  const UNDER_HAT_COL = {
+    hair_0: 1,
+    hair_1: 1,
+    hair_2: 1,
+    hair_7: 9,
+    hair_9: 9,
+    hair_10: 9,
+    hair_12: 9
+  };
+  const effectiveHairCol = (hair && hair.col >= 0)
+    ? (hasHat && UNDER_HAT_COL[hair.id] !== undefined ? UNDER_HAT_COL[hair.id] : hair.col)
+    : -1;
+  const hatClipTop = hasHat ? (bi === 2 ? 56 : 58) : -1;
+
   // Z-Order 11 camadas 128x128 (rosto+cabelo+barba unificados + braço frontal acima de roupas sem manga)
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coatsBack', coat.col, bi, 0, 0, clothMap);
-  if (hair && hair.col >= 0) blitCell(rawBuf, 'hairs', hair.col, bi * 2 + 1, 0, 0, hairMap);
+  if (effectiveHairCol >= 0) blitCell(rawBuf, 'hairs', effectiveHairCol, bi * 2 + 1, 0, 0, hairMap, hatClipTop);
   blitCell(rawBuf, 'bodies', bi, 0, 0, 0, skinMap);
   if (bottom && bottom.col >= 0) blitCell(rawBuf, 'bottoms', bottom.col, bi, 0, 0, bottomMap);
   if (top && top.col >= 0) blitCell(rawBuf, 'tops', top.col, bi, 0, 0, clothMap);
   if (coat && coat.col >= 0) blitCell(rawBuf, 'coats', coat.col, bi, 0, 0, clothMap);
-  if (hair && hair.col >= 0) {
-    const clipTop = hat && hat.col >= 0 && hat.hidesTopHair ? 60 : -1;
-    blitCell(rawBuf, 'hairs', hair.col, bi * 2, 0, 0, hairMap, clipTop);
-  } else {
+  if (hasHat || effectiveHairCol < 0) {
     blitCell(rawBuf, 'heads', bi, 0, 0, 0, skinMap);
+  }
+  if (effectiveHairCol >= 0) {
+    blitCell(rawBuf, 'hairs', effectiveHairCol, bi * 2, 0, 0, hairMap, hatClipTop);
   }
   if ((!top || top.col < 0 || [0, 1, 3, 4, 7, 9].includes(top.col)) && (!coat || ![3, 4].includes(coat.col))) {
     blitCell(rawBuf, 'frontArms', bi, 0, 0, 0, skinMap);

@@ -905,86 +905,86 @@ def build_beards_sheet():
 
 
 def build_accessories_sheet():
-    """12x1 crisp native 128x128 accessories aligned to near eye (62..65, 37..39) & far eye (68..71, 37..39)."""
+    """12x1 crisp native 128x128 accessories aligned to exact 1:1 face map (near eye 64..65 y=61..62, far eye 68..69, nose y=63, mouth y=65, ear x=59)."""
     sheet = Image.new("RGBA", (CELL * 12, CELL), (0, 0, 0, 0))
     px = sheet.load()
-    ey, my, ear_x, hy0, hy1 = 60, 63, 58, 55, 66
+    ey, my, ear_x, hy0, hy1 = 61, 65, 59, 55, 66
 
     def p(idx, x, y, col):
         if 0 <= x < CELL and 0 <= y < CELL:
             px[idx * CELL + x, y] = col
 
     # 0: Cicatriz Bochecha (Luffy-style under near eye)
-    for x in range(61, 66):
-        p(0, x, ey + 3, SCAR_HI)
-    p(0, 62, ey + 4, SCAR_DK); p(0, 64, ey + 4, SCAR_DK)
-    # 1: Cicatriz Vertical no Olho (Zoro-style)
-    for dy in range(-4, 5):
-        p(1, 63, ey + dy, SCAR_HI if dy % 2 == 0 else SCAR_DK)
-    # 2: Tapa-Olho
-    for x in range(ear_x, 62):
-        p(2, x, ey - 1, INK)
-    for x in range(66, 72):
-        p(2, x, ey - 2 if x >= 68 else ey - 1, INK)
+    for x in range(62, 67):
+        p(0, x, ey + 2, SCAR_HI)
+    p(0, 63, ey + 3, SCAR_DK); p(0, 65, ey + 3, SCAR_DK)
+    # 1: Cicatriz Vertical no Olho (Zoro-style across near eye x=64)
+    for dy in range(-3, 5):
+        p(1, 64, ey + dy, SCAR_HI if dy % 2 == 0 else SCAR_DK)
+    # 2: Tapa-Olho (over near eye x=63..66, y=60..62)
+    for x in range(ear_x, 63):
+        p(2, x, ey, INK)
+    for x in range(66, 71):
+        p(2, x, ey - 1 if x >= 68 else ey, INK)
     for y in range(ey - 1, ey + 2):
-        for x in range(62, 66):
-            p(2, x, y, DARK_HI if (y == ey - 1 and x <= 63) else (DARK_MID if y == ey else DARK_SH))
-    # 3: Óculos Redondos
-    for x in (59, 60, 61, 66, 67):
+        for x in range(63, 66):
+            p(2, x, y, DARK_HI if (y == ey - 1 and x == 63) else (DARK_MID if y == ey else DARK_SH))
+    # 3: Óculos Redondos (near lens x=62..65, far lens x=67..70, y=60..62)
+    for x in (60, 61, 66):
         p(3, x, ey, GOLD_MID)
-    for lx in (62, 68):
+    for lx in (62, 67):
         for y in range(ey - 1, ey + 2):
             for x in range(lx, lx + 4):
                 if y == ey - 1 or x == lx + 3:
                     p(3, x, y, GOLD_HI if y == ey - 1 else GOLD_SH)
                 else:
                     p(3, x, y, GLASS_HI if y == ey else GLASS_MID)
-    # 4: Brinco de Argola
-    p(4, ear_x, ey + 3, GOLD_HI); p(4, ear_x - 1, ey + 4, GOLD_MID)
-    p(4, ear_x - 1, ey + 5, GOLD_MID); p(4, ear_x, ey + 6, GOLD_SH)
-    # 5: Curativo no Nariz
-    for x in range(64, 69):
+    # 4: Brinco de Argola (at ear x=59, y=63..66)
+    p(4, ear_x, ey + 2, GOLD_HI); p(4, ear_x - 1, ey + 3, GOLD_MID)
+    p(4, ear_x - 1, ey + 4, GOLD_MID); p(4, ear_x, ey + 5, GOLD_SH)
+    # 5: Curativo no Nariz (across nose bridge y=63, x=65..69)
+    for x in range(65, 70):
         p(5, x, ey + 2, WHITE_HI if x % 2 == 0 else WHITE_MID)
         p(5, x, ey + 3, WHITE_MID)
-    # 6: Óculos Escuros de Almirante
-    for x in (59, 60, 61, 66, 67):
-        p(6, x, ey - 1, INK); p(6, x, ey, INK)
-    for lx in (62, 68):
+    # 6: Óculos Escuros de Almirante (near lens x=62..65, far lens x=67..70, y=60..62)
+    for x in (60, 61, 66):
+        p(6, x, ey, INK)
+    for lx in (62, 67):
         for y in range(ey - 1, ey + 2):
             for x in range(lx, lx + 4):
                 col = STEEL_HI if (y == ey - 1 and x <= lx + 1) else (DARK_HI if y == ey - 1 else (DARK_MID if y == ey else DARK_SH))
                 p(6, x, y, col)
-    # 7: Óculos de Atirador (forehead)
-    for x in range(59, 73):
+    # 7: Óculos de Atirador (forehead y=57..59)
+    for x in range(59, 71):
         p(7, x, hy0 + 4, LEATHER_MID if x % 2 else LEATHER_SH)
-    for lx in (61, 67):
+    for lx in (61, 66):
         for y in (hy0 + 2, hy0 + 3, hy0 + 4):
             for x in range(lx, lx + 4):
                 if x in (lx, lx + 3) or y == hy0 + 2:
                     p(7, x, y, GOLD_HI if y == hy0 + 2 else GOLD_MID)
                 else:
                     p(7, x, y, GLASS_HI if y == hy0 + 3 else GLASS_MID)
-    # 8: Máscara de Bandido
-    for y in range(my - 1, hy1 + 1):
-        sl, sr = (62, 71) if y <= my else (63, 71)
+    # 8: Máscara de Bandido (lower face y=64..67, x=62..70)
+    for y in range(my - 1, hy1 + 2):
+        sl, sr = (62, 70) if y <= my else (63, 70)
         for x in range(sl, sr + 1):
-            t = 0 if (y == my - 1 and x >= 67) else (1 if x >= 65 else (2 if y < hy1 else 3))
+            t = 0 if (y == my - 1 and x >= 67) else (1 if x >= 65 else (2 if y <= hy1 else 3))
             p(8, x, y, rgba(SECONDARY_RAMP[t]))
-    # 9: Monóculo Dourado
+    # 9: Monóculo Dourado (near eye x=63..66, y=60..62)
     for y in range(ey - 1, ey + 2):
-        for x in range(62, 66):
-            if y == ey - 1 or x == 65:
+        for x in range(63, 67):
+            if y == ey - 1 or x == 66:
                 p(9, x, y, GOLD_HI)
             else:
                 p(9, x, y, GLASS_HI if y == ey else GLASS_MID)
     for dy, col in ((2, GOLD_MID), (3, GOLD_SH), (4, GOLD_MID), (5, GOLD_DP)):
-        p(9, 61, ey + dy, col)
-    # 10: Charuto Clássico
+        p(9, 62, ey + dy, col)
+    # 10: Charuto Clássico (from mouth y=65, x=67..72 + smoke)
     p(10, 67, my, LEATHER_SH); p(10, 68, my, LEATHER_MID); p(10, 69, my, LEATHER_MID)
     p(10, 70, my, LEATHER_HI); p(10, 71, my, EMBER); p(10, 72, my, EMBER)
     p(10, 73, my - 2, SMOKE_HI); p(10, 74, my - 3, SMOKE_MID); p(10, 75, my - 5, SMOKE_HI)
     p(10, 76, my - 6, SMOKE_MID)
-    # 11: Brincos Triplos (Zoro-style)
+    # 11: Brincos Triplos (Zoro-style at ear x=59, y=63..66)
     for dy, col in ((2, GOLD_HI), (3, GOLD_MID), (4, GOLD_HI), (5, GOLD_SH)):
         p(11, ear_x, ey + dy, col)
     return sheet
@@ -1561,6 +1561,125 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                         continue
                     if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 4:
                         dp[col_nb * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
+
+    # Col 2 (Bagunçado): Crisp 1:1 3-body tousled messy pirate hair (rich crown, jagged bangs, messy back locks)
+    for bi, bk in enumerate(BODY_KEYS):
+        hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
+        bpx = body_imgs[bk].load()
+        front_row_y = (bi * 2) * CELL
+        back_row_y = (bi * 2 + 1) * CELL
+        for y in range(CELL):
+            for x in range(CELL):
+                dp[2 * CELL + x, front_row_y + y] = (0, 0, 0, 0)
+                dp[2 * CELL + x, back_row_y + y] = (0, 0, 0, 0)
+        for by in range(hy0, chin_y + 1):
+            for bx in range(hx0, hx1 + 1):
+                if bpx[bx, by][3] >= 128:
+                    dp[2 * CELL + bx, front_row_y + by] = bpx[bx, by]
+
+        ox = 1 if bk == "heavy" else 0
+        oy = -2 if bk == "heavy" else 0
+        # Tousled crown + forehead bangs (relative to medium: x=55..70, y=51..64)
+        front_spans = [
+            (51, 61, 65, 2), (52, 58, 67, 1), (53, 56, 69, 1),
+            (54, 55, 70, 0), (55, 55, 70, 0), (56, 56, 70, 1),
+            (57, 56, 69, 1), (58, 56, 61, 2),
+        ]
+        for yy, x0, x1, base_t in front_spans:
+            for xx in range(x0, x1 + 1):
+                tx, ty = xx + ox, yy + oy
+                if 0 <= tx < CELL and 0 <= ty < CELL:
+                    t = 0 if (yy in (53, 54, 55) and 62 <= xx <= 67) else (3 if (xx == x0 or xx == x1 or yy == 51) else base_t)
+                    dp[2 * CELL + tx, front_row_y + ty] = rgba(PRIMARY_RAMP[t])
+        # Messy tufts & bangs framing forehead/temples (never covering eyes/brows)
+        messy_pts = [
+            (59, 50, 2), (63, 50, 1), (64, 50, 2), (68, 51, 1), (69, 51, 2),
+            (54, 54, 2), (54, 55, 3), (53, 56, 2), (54, 57, 3), (55, 58, 2),
+            (70, 56, 2), (71, 55, 2), (70, 57, 2),
+            # Jagged bangs dipping slightly onto upper forehead & ear-side locks
+            (62, 58, 1), (63, 58, 0), (66, 58, 1), (67, 58, 1), (69, 58, 2),
+            (63, 59, 2), (67, 59, 2),
+            (57, 59, 2), (58, 59, 1), (57, 60, 2), (58, 60, 1),
+            (57, 61, 3), (58, 61, 2), (58, 62, 2), (59, 62, 1), (59, 63, 2),
+        ]
+        for xx, yy, t in messy_pts:
+            tx, ty = xx + ox, yy + oy
+            if 0 <= tx < CELL and 0 <= ty < CELL:
+                dp[2 * CELL + tx, front_row_y + ty] = rgba(PRIMARY_RAMP[t])
+        # Messy tousled locks at back of head/neck
+        back_spans = [
+            (55, 53, 56), (56, 52, 56), (57, 51, 56), (58, 52, 57),
+            (59, 51, 57), (60, 52, 57), (61, 53, 57), (62, 52, 58),
+            (63, 53, 58), (64, 54, 58), (65, 55, 58), (66, 56, 58),
+        ]
+        for yy, x0, x1 in back_spans:
+            for xx in range(x0, x1 + 1):
+                tx, ty = xx + ox, yy + oy
+                if 0 <= tx < CELL and 0 <= ty < CELL:
+                    t = 3 if (xx == x0 or yy >= 65) else (1 if xx >= x1 - 1 and yy < 62 else 2)
+                    dp[2 * CELL + tx, back_row_y + ty] = rgba(PRIMARY_RAMP[t])
+
+    # Col 10 (Rabo + Costeletas): Pulled-back Nano Banana samurai hairline + crisp sideburns + flowing ponytail
+    for bi, bk in enumerate(BODY_KEYS):
+        hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
+        bpx = body_imgs[bk].load()
+        front_row_y = (bi * 2) * CELL
+        back_row_y = (bi * 2 + 1) * CELL
+        for y in range(CELL):
+            for x in range(CELL):
+                dp[10 * CELL + x, front_row_y + y] = (0, 0, 0, 0)
+                dp[10 * CELL + x, back_row_y + y] = (0, 0, 0, 0)
+        for by in range(hy0, chin_y + 1):
+            for bx in range(hx0, hx1 + 1):
+                if bpx[bx, by][3] >= 128:
+                    dp[10 * CELL + bx, front_row_y + by] = bpx[bx, by]
+
+        # 1) Copy pulled-back front hairline & loose bangs from custom_hair_samurai_v12 (skipping top bun & beard)
+        hs128 = transform_v12_slice_to_128(hair_samurai_src, bi)
+        hspx = hs128.load()
+        for y in range(hy0 - 2, chin_y - 2):
+            for x in range(max(0, hx0 - 4), min(CELL, hx1 + 5)):
+                r, g, b, a = hspx[x, y]
+                if a < 128:
+                    continue
+                is_skin = (r > g + 18 and r > b + 28 and r > 110)
+                is_white = (r > 200 and g > 200 and b > 200)
+                if is_skin or is_white:
+                    continue
+                if bpx[x, y][3] < 128 or y <= hy0 + 4 or x <= hx0 + 3 or x >= hx1 - 2:
+                    dp[10 * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
+
+        # 2) Crisp Costeletas (sideburns) tapering along jaw in front of ear
+        sb_x = 58 if bk != "heavy" else 59
+        sb_y0 = 61 if bk != "heavy" else 60
+        for dy in range(5):
+            dp[10 * CELL + sb_x, front_row_y + sb_y0 + dy] = rgba(PRIMARY_RAMP[2 if dy < 3 else 3])
+            if dy < 4:
+                dp[10 * CELL + sb_x + 1, front_row_y + sb_y0 + dy] = rgba(PRIMARY_RAMP[1 if dy < 2 else 2])
+
+        # 3) Dynamic flowing high ponytail (Rabo de Cavalo) sweeping back-left & down past shoulder
+        ox = 0 if bk != "heavy" else 0
+        oy = -2 if bk == "heavy" else 0
+        ponytail_spans = [
+            (54, 54, 57), (55, 52, 57), (56, 51, 56), (57, 50, 55),
+            (58, 50, 54), (59, 49, 54), (60, 49, 53), (61, 49, 53),
+            (62, 50, 54), (63, 50, 54), (64, 50, 54), (65, 51, 54),
+            (66, 51, 54), (67, 51, 53), (68, 52, 54), (69, 52, 53),
+            (70, 52, 53), (71, 53, 53),
+        ]
+        for yy, x0, x1 in ponytail_spans:
+            for xx in range(x0, x1 + 1):
+                tx, ty = xx + ox, yy + oy
+                if 0 <= tx < CELL and 0 <= ty < CELL:
+                    if yy in (55, 56) and xx >= x1 - 1:
+                        t = 3  # ponytail tie band
+                    elif xx == x0 or yy >= 69:
+                        t = 2
+                    elif xx == x1 and yy <= 64:
+                        t = 0
+                    else:
+                        t = 1
+                    dp[10 * CELL + tx, back_row_y + ty] = rgba(PRIMARY_RAMP[t])
 
     print("OK: all 14 unified hair+beard+baked-face styles (3 bodies) passed assertions")
     return sheet
@@ -2332,8 +2451,8 @@ def build_weapons_sheet(body_imgs, body_anchors, body_parts, sheet_hands=None):
         if 0 <= x < CELL and 0 <= y < CELL:
             sp[col * CELL + x, row * CELL + y] = color
 
-    # Col 0 (Lutador): Sculpted directly onto each body's real hands & wrists (nearHand + farHand)
-    haki_hi, haki_mid, haki_dk, haki_rim = (152, 92, 194, 255), (88, 44, 128, 255), (42, 18, 68, 255), (218, 56, 86, 255)
+    # Col 0 (Lutador): Stylish wristbands / bracers on both wrists (leaving fists & fingers cleanly visible!)
+    haki_hi, haki_mid, haki_dk, haki_rim = (152, 92, 194, 255), (88, 44, 128, 255), (42, 18, 68, 255), (234, 184, 68, 255)
     for bi in range(3):
         hcell = crop_cell(sheet_hands, bi, 0)
         hpx = hcell.load()
@@ -2349,52 +2468,47 @@ def build_weapons_sheet(body_imgs, body_anchors, body_parts, sheet_hands=None):
             gy0 = min(y for _, y in group)
             gy1 = max(y for _, y in group)
 
-            # Tier 0 (row = 0 * 3 + bi): Ataduras de Luta (faixas brancas enroladas nas mãos + pontas soltas)
+            # Identify wrist region (bottom-left of nearHand, bottom 3px of farHand)
+            def is_wrist(x, y):
+                if group is near_pts:
+                    return (x <= gx0 + 3 and y >= gy0 + 2) or (y >= gy1 - 2 and x <= gx0 + 5)
+                return y >= gy1 - 2
+
+            def is_cuff(x, y):
+                if group is near_pts:
+                    return (x <= gx0 + 4 and y >= gy0 + 1) or (y >= gy1 - 3 and x <= gx0 + 6)
+                return y >= gy1 - 3
+
+            # Tier 0 (row = 0 * 3 + bi): Pulseira / Atadura de Pulso (clean red+gold martial wristband, no checkerboard!)
             for x, y in group:
-                # Keep top-front knuckle tip slightly visible or wrap full fist cleanly with diagonal stripes
-                if (x + y) % 3 == 0:
-                    col = WHITE_HI if x > (gx0 + gx1) // 2 else WHITE_MID
-                elif (x + y) % 3 == 1:
-                    col = WHITE_MID if y < (gy0 + gy1) // 2 else WHITE_SH
-                else:
-                    col = WHITE_SH
-                put(0, 0 * 3 + bi, x, y, col)
-            # Trailing cloth tails off the wrist/bottom of each fist
+                if is_wrist(x, y):
+                    col = RED_HI if (y == gy1 - 2 or x == gx0 + 2) else (RED_MID if y == gy1 - 1 else RED_SH)
+                    put(0, 0 * 3 + bi, x, y, col)
             if group is near_pts:
-                for dx, dy, c in [(-1, 1, WHITE_MID), (-2, 2, WHITE_SH), (-2, 3, WHITE_MID), (0, 1, WHITE_SH), (0, 2, WHITE_MID)]:
-                    put(0, 0 * 3 + bi, gx0 + 1 + dx, gy1 + dy, c)
-            else:
-                for dx, dy, c in [(1, 1, WHITE_MID), (2, 2, WHITE_SH), (1, 2, WHITE_MID)]:
-                    put(0, 0 * 3 + bi, gx1 - 1 + dx, gy1 + dy, c)
+                put(0, 0 * 3 + bi, gx0, gy1 + 1, RED_MID)
+                put(0, 0 * 3 + bi, gx0 - 1, gy1 + 2, RED_SH)
 
-            # Tier 1 (row = 1 * 3 + bi): Soco-Inglês de Ferro (anéis de ferro nos nós dos dedos)
+            # Tier 1 (row = 1 * 3 + bi): Pulseira de Couro & Ferro + Soco-Inglês sutil nos nós
             for x, y in group:
-                is_front = (x >= gx1 - 2) if group is near_pts else (x >= gx1 - 2 or y <= gy0 + 1)
-                if is_front:
-                    col = STEEL_HI if (y % 2 == 0) else STEEL_MID
-                elif x >= gx0 + 2:
-                    col = DARK_MID if y <= (gy0 + gy1) // 2 else DARK_SH
-                else:
-                    continue
-                put(0, 1 * 3 + bi, x, y, col)
-            # Extra 1px outer knuckle spikes/rings on front edge
-            for y in range(gy0 + 1, gy1):
-                if (y - gy0) % 2 == 0:
-                    put(0, 1 * 3 + bi, gx1 + 1, y, STEEL_HI)
+                if is_wrist(x, y):
+                    is_stud = (x + y) % 2 == 0 and y == gy1 - 1
+                    col = STEEL_HI if is_stud else (LEATHER_MID if y <= gy1 - 1 else LEATHER_SH)
+                    put(0, 1 * 3 + bi, x, y, col)
+                elif x == gx1 and gy0 + 1 <= y <= gy1 - 2:
+                    put(0, 1 * 3 + bi, x, y, STEEL_HI if y % 2 == 0 else STEEL_MID)
 
-            # Tier 2 (row = 2 * 3 + bi): Manoplas de Haki (luvas blindadas roxo-rubras sobre punhos e pulsos)
+            # Tier 2 (row = 2 * 3 + bi): Braceletes de Haki (dark purple & gold armored wrist bracers)
             for x, y in group:
-                if y >= gy1 - 1 or x <= gx0 + 1:
-                    col = haki_rim if x == gx0 + 1 else haki_dk
-                elif x >= gx1 - 2 and y <= (gy0 + gy1) // 2:
-                    col = haki_hi
-                elif (x + y) % 2 == 0:
-                    col = haki_mid
-                else:
-                    col = haki_dk
-                put(0, 2 * 3 + bi, x, y, col)
-            for y in range(gy0 + 1, gy1):
-                put(0, 2 * 3 + bi, gx1 + 1, y, haki_rim if y % 2 == 0 else haki_hi)
+                if is_cuff(x, y):
+                    if y == gy1 - 3 or (group is near_pts and x == gx0 + 4):
+                        col = haki_rim  # gold trim edge
+                    elif x >= (gx0 + gx1) // 2 or y == gy1 - 2:
+                        col = haki_hi
+                    else:
+                        col = haki_mid
+                    put(0, 2 * 3 + bi, x, y, col)
+                elif x == gx1 and gy0 + 1 <= y <= gy1 - 2:
+                    put(0, 2 * 3 + bi, x, y, haki_hi if y % 2 == 0 else haki_mid)
 
     # Cols 1..5: Per-body aligned placements from Nano Banana custom_weapons_v12.png
     # Relative to medium (bi=1): slim shifts (+1, 0), heavy shifts (-2, 0) on waist/hip or (-2, -1) on back, (+2, 0) on frontFoot
@@ -2447,10 +2561,13 @@ def build_contact_sheets(sheets, meta):
         bmap = {**make_ramp_map(PRIMARY_RAMP, bot_r), **make_ramp_map(SECONDARY_RAMP, sec_r)}
         smap = make_ramp_map(SKIN_RAMP, skin_r)
         hmap = {**smap, **make_ramp_map(PRIMARY_RAMP, hair_r)}
+        under_hat_map = {0: 1, 1: 1, 2: 1, 7: 9, 9: 9, 10: 9, 12: 9}
+        eff_hair = under_hat_map.get(hair, hair) if (hat >= 0 and hair >= 0) else hair
+        hat_clip = (56 if bi == 2 else 58) if hat >= 0 else None
         if coat >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["coats_back"], coat, bi), 0, 0, cmap)
-        if hair >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, bi * 2 + 1), 0, 0, hmap)
+        if eff_hair >= 0:
+            apply_layer_with_swap(c, crop_cell(sheets["hairs"], eff_hair, bi * 2 + 1), 0, 0, hmap, clip_top_y=hat_clip)
         apply_layer_with_swap(c, crop_cell(sheets["bodies"], bi, 0), 0, 0, smap)
         if bot >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["bottoms"], bot, bi), 0, 0, bmap)
@@ -2458,11 +2575,10 @@ def build_contact_sheets(sheets, meta):
             apply_layer_with_swap(c, crop_cell(sheets["tops"], top, bi), 0, 0, cmap)
         if coat >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["coats"], coat, bi), 0, 0, cmap)
-        if hair >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, bi * 2), 0, 0, hmap,
-                                  clip_top_y=(clip_y_hat if hat >= 0 else None))
-        else:
+        if hat >= 0 or eff_hair < 0:
             apply_layer_with_swap(c, crop_cell(sheets["heads"], bi, 0), 0, 0, smap)
+        if eff_hair >= 0:
+            apply_layer_with_swap(c, crop_cell(sheets["hairs"], eff_hair, bi * 2), 0, 0, hmap, clip_top_y=hat_clip)
         if top in (-1, 0, 1, 3, 4, 7, 9) and coat not in (3, 4):
             apply_layer_with_swap(c, crop_cell(sheets["front_arms"], bi, 0), 0, 0, smap)
         apply_layer_with_swap(c, crop_cell(sheets["hands"], bi, 0), 0, 0, smap)
