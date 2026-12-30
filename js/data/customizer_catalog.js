@@ -107,8 +107,6 @@ export const HAIRS_CATALOG = [
   { id: 'hair_0', col: 0, label: 'Espetado' },
   { id: 'hair_1', col: 1, label: 'Raspado' },
   { id: 'hair_2', col: 2, label: 'Bagunçado' },
-  { id: 'hair_3', col: 3, label: 'Franja + Por Fazer' },
-  { id: 'hair_4', col: 4, label: 'Topete + Cavanhaque' },
   { id: 'hair_5', col: 5, label: 'Moicano + Bigodão' },
   { id: 'hair_6', col: 6, label: 'Dreads + Barba Pirata', hasBack: true },
   { id: 'hair_7', col: 7, label: 'Black Power' },
@@ -116,8 +114,7 @@ export const HAIRS_CATALOG = [
   { id: 'hair_9', col: 9, label: 'Longo Solto', hasBack: true },
   { id: 'hair_10', col: 10, label: 'Rabo + Costeletas', hasBack: true },
   { id: 'hair_11', col: 11, label: 'Coque + Barba Real' },
-  { id: 'hair_12', col: 12, label: 'Longo Ondulado', hasBack: true },
-  { id: 'hair_13', col: 13, label: 'Tranças + Trançada', hasBack: true }
+  { id: 'hair_12', col: 12, label: 'Longo Ondulado', hasBack: true }
 ];
 
 export const BEARDS_CATALOG = [

@@ -1522,195 +1522,10 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
 # 4. Hats (14x1) — Sculpted in 3/4-right perspective & upscaled via Scale2x -> 128x128
 # ---------------------------------------------------------------------------
 def build_hats_sheet():
-    """All 14 hats sculpted onto medium's 92a1533 skull then upscaled via Scale2x to native 128x128."""
-    sheet80 = Image.new("RGBA", (SRC_CELL * 14, SRC_CELL), (0, 0, 0, 0))
-    px = sheet80.load()
-
-    def fill(idx, pts):
-        for x, y, col in pts:
-            if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
-                px[idx * SRC_CELL + x, y] = col
-
-    def span(idx, y, x0, x1, fn):
-        for x in range(x0, x1 + 1):
-            if 0 <= x < SRC_CELL and 0 <= y < SRC_CELL:
-                px[idx * SRC_CELL + x, y] = fn(x, x0, x1)
-
-    def cel4(x, x0, x1, hi, mid, sh, dp=None):
-        t = (x - x0) / max(1, x1 - x0)
-        if t >= 0.68:
-            return hi
-        if t >= 0.34:
-            return mid
-        if dp and t < 0.14:
-            return dp
-        return sh
-
-    # 0: Bandana Pirata (tight cloth wrap + knotted tails trailing viewer-left)
-    span(0, 17, 38, 43, lambda x, a, b: cel4(x, a, b, RED_HI, RED_MID, RED_SH))
-    span(0, 18, 36, 44, lambda x, a, b: cel4(x, a, b, RED_HI, RED_MID, RED_SH))
-    span(0, 19, 35, 45, lambda x, a, b: WHITE_HI if x in (39, 42) else cel4(x, a, b, RED_HI, RED_MID, RED_SH))
-    span(0, 20, 35, 45, lambda x, a, b: cel4(x, a, b, RED_HI, RED_MID, RED_SH))
-    span(0, 21, 35, 45, lambda x, a, b: RED_DP if x < 38 else RED_SH)
-    fill(0, [
-        (34, 20, RED_SH), (33, 21, RED_DP), (32, 22, RED_SH), (31, 23, RED_DP),
-        (34, 21, RED_MID), (33, 22, RED_SH), (32, 23, RED_DP), (33, 23, RED_SH),
-        (35, 22, RED_SH), (34, 23, RED_DP),
-    ])
-
-    # 1: Boné Simples (snug blue-white 3/4 cap, visor projecting right x=43..50)
-    span(1, 17, 38, 43, lambda x, a, b: cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH))
-    span(1, 18, 36, 44, lambda x, a, b: WHITE_HI if 40 <= x <= 42 else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH))
-    span(1, 19, 35, 45, lambda x, a, b: WHITE_HI if 39 <= x <= 43 else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH))
-    span(1, 20, 35, 45, lambda x, a, b: WHITE_MID if 39 <= x <= 42 else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH))
-    span(1, 21, 35, 49, lambda x, a, b: NAVY_SH if x < 42 else (NAVY_HI if x < 47 else NAVY_MID))
-    span(1, 22, 42, 50, lambda x, a, b: NAVY_DP if x in (42, 50) else NAVY_SH)
-
-    # 2: Gorro / Beanie (slouchy ribbed knit cap tilted slightly back-left)
-    span(2, 15, 36, 40, lambda x, a, b: cel4(x, a, b, BEANIE_HI, BEANIE_MID, BEANIE_SH))
-    span(2, 16, 35, 42, lambda x, a, b: cel4(x, a, b, BEANIE_HI, BEANIE_MID, BEANIE_SH))
-    span(2, 17, 34, 44, lambda x, a, b: cel4(x, a, b, BEANIE_HI, BEANIE_MID, BEANIE_SH))
-    span(2, 18, 34, 45, lambda x, a, b: cel4(x, a, b, BEANIE_HI, BEANIE_MID, BEANIE_SH))
-    span(2, 19, 35, 45, lambda x, a, b: BEANIE_MID if x % 2 == 0 else BEANIE_HI)
-    span(2, 20, 35, 45, lambda x, a, b: BEANIE_HI if (x >= 40 and x % 2 == 0) else (BEANIE_MID if x % 2 else BEANIE_SH))
-    span(2, 21, 35, 45, lambda x, a, b: BEANIE_MID if (x >= 40 and x % 2 == 0) else BEANIE_SH)
-
-    # 3: Boina de Viajante (angled puffy olive beret)
-    span(3, 16, 35, 41, lambda x, a, b: cel4(x, a, b, OLIVE_HI, OLIVE_MID, OLIVE_SH))
-    span(3, 17, 34, 44, lambda x, a, b: cel4(x, a, b, OLIVE_HI, OLIVE_MID, OLIVE_SH))
-    span(3, 18, 33, 45, lambda x, a, b: cel4(x, a, b, OLIVE_HI, OLIVE_MID, OLIVE_SH))
-    span(3, 19, 33, 45, lambda x, a, b: cel4(x, a, b, OLIVE_HI, OLIVE_MID, OLIVE_SH))
-    span(3, 20, 34, 45, lambda x, a, b: OLIVE_MID if x >= 39 else OLIVE_SH)
-    span(3, 21, 35, 45, lambda x, a, b: INK if x in (35, 45) else OLIVE_SH)
-    fill(3, [(37, 15, OLIVE_SH), (38, 15, OLIVE_MID)])
-
-    # 4: Lenço Listrado (striped pirate kerchief + hanging knots)
-    for r_i, (y, x0, x1) in enumerate([(17, 38, 43), (18, 36, 44), (19, 35, 45), (20, 35, 45), (21, 35, 45)]):
-        span(4, y, x0, x1, lambda x, a, b, r=r_i: (WHITE_HI if x >= 40 else WHITE_MID) if (x + r) % 2 == 0 else cel4(x, a, b, RED_HI, RED_MID, RED_SH))
-    fill(4, [
-        (34, 20, RED_MID), (33, 21, WHITE_MID), (32, 22, RED_SH), (31, 23, WHITE_MID),
-        (34, 21, RED_SH), (33, 22, RED_DP), (32, 23, RED_SH),
-    ])
-
-    # 5: Chapéu de Palha (Luffy iconic dome + red ribbon + 3/4-right woven brim)
-    span(5, 15, 38, 43, lambda x, a, b: cel4(x, a, b, STRAW_HI, STRAW_MID, STRAW_SH))
-    span(5, 16, 36, 44, lambda x, a, b: STRAW_HI if x >= 41 else cel4(x, a, b, STRAW_HI, STRAW_MID, STRAW_SH))
-    span(5, 17, 36, 45, lambda x, a, b: cel4(x, a, b, STRAW_HI, STRAW_MID, STRAW_SH, STRAW_DP))
-    span(5, 18, 36, 45, lambda x, a, b: cel4(x, a, b, STRAW_HI, STRAW_MID, STRAW_SH, STRAW_DP))
-    span(5, 19, 36, 45, lambda x, a, b: cel4(x, a, b, RED_HI, RED_MID, RED_SH, RED_DP))
-    span(5, 20, 35, 45, lambda x, a, b: cel4(x, a, b, RED_HI, RED_MID, RED_SH, RED_DP))
-    # 3/4-right sweeping brim (slightly wider right, curved front lip shadow)
-    span(5, 21, 31, 50, lambda x, a, b: STRAW_DP if x < 34 else (STRAW_SH if x < 38 else (STRAW_MID if x < 43 else (STRAW_HI if x < 48 else STRAW_MID))))
-    span(5, 22, 32, 49, lambda x, a, b: STRAW_DP if (x < 36 or x > 47) else STRAW_SH)
-
-    # 6: Tricórnio de Capitão (dramatic upturned leather flaps + gold trim + skull dot)
-    span(6, 15, 36, 43, lambda x, a, b: cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(6, 16, 34, 46, lambda x, a, b: GOLD_HI if x in (34, 46) else cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(6, 17, 32, 49, lambda x, a, b: GOLD_HI if x in (32, 33, 48, 49) else (WHITE_HI if x in (40, 41) else cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP)))
-    span(6, 18, 32, 49, lambda x, a, b: GOLD_MID if x in (32, 49) else (GOLD_HI if x == 40 else (LEATHER_MID if x >= 40 else LEATHER_SH)))
-    span(6, 19, 33, 48, lambda x, a, b: GOLD_SH if x in (33, 48) else (LEATHER_HI if x >= 42 else LEATHER_MID))
-    span(6, 20, 34, 47, lambda x, a, b: LEATHER_DP if x < 37 else LEATHER_SH)
-    span(6, 21, 35, 46, lambda x, a, b: INK if x in (35, 46) else LEATHER_DP)
-
-    # 7: Bicórnio de Almirante (tall sweeping navy wings + gold brocade + emblem)
-    span(7, 13, 38, 42, lambda x, a, b: GOLD_HI)
-    span(7, 14, 35, 46, lambda x, a, b: GOLD_HI if x in (35, 36, 45, 46) else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP))
-    span(7, 15, 33, 48, lambda x, a, b: GOLD_MID if x in (33, 48) else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP))
-    span(7, 16, 31, 50, lambda x, a, b: GOLD_HI if x in (31, 50) else (GOLD_HI if 39 <= x <= 42 else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP)))
-    span(7, 17, 30, 51, lambda x, a, b: GOLD_MID if x in (30, 51) else (WHITE_HI if 40 <= x <= 41 else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP)))
-    span(7, 18, 31, 50, lambda x, a, b: cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP))
-    span(7, 19, 32, 49, lambda x, a, b: GOLD_SH if x in (32, 49) else cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP))
-    span(7, 20, 34, 47, lambda x, a, b: NAVY_DP if x < 37 else NAVY_SH)
-    span(7, 21, 35, 46, lambda x, a, b: GOLD_SH if x in (39, 40, 41, 42) else NAVY_DP)
-
-    # 8: Chapéu Cowboy (Ace-style pinched crown + beads band + curved brim)
-    span(8, 14, 37, 39, lambda x, a, b: LEATHER_MID)
-    span(8, 14, 42, 44, lambda x, a, b: LEATHER_HI)
-    span(8, 15, 36, 44, lambda x, a, b: LEATHER_SH if 40 <= x <= 41 else cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(8, 16, 36, 44, lambda x, a, b: cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(8, 17, 36, 45, lambda x, a, b: cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(8, 18, 36, 45, lambda x, a, b: cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(8, 19, 36, 45, lambda x, a, b: RED_HI if x % 2 == 0 else GOLD_MID)
-    span(8, 20, 32, 49, lambda x, a, b: LEATHER_HI if x in (32, 48, 49) else cel4(x, a, b, LEATHER_HI, LEATHER_MID, LEATHER_SH, LEATHER_DP))
-    span(8, 21, 31, 50, lambda x, a, b: LEATHER_DP if x < 34 else (LEATHER_SH if x < 39 else (LEATHER_MID if x < 46 else LEATHER_HI)))
-    span(8, 22, 33, 48, lambda x, a, b: LEATHER_DP if (x < 36 or x > 46) else LEATHER_SH)
-
-    # 9: Cartola c/ Óculos (Sabo-style cylinder top hat + brass goggles!)
-    for y in range(11, 20):
-        span(9, y, 36, 44, lambda x, a, b, yy=y: WHITE_HI if (yy == 11 and x >= 41) else cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    # Brass goggles strapped across cylinder
-    span(9, 17, 36, 44, lambda x, a, b: GOLD_MID if x in (36, 37, 40, 41, 44) else GLASS_HI)
-    span(9, 18, 36, 44, lambda x, a, b: GOLD_SH if x in (36, 37, 40, 41, 44) else GLASS_MID)
-    span(9, 19, 36, 44, lambda x, a, b: NAVY_HI if x >= 41 else NAVY_MID)
-    span(9, 20, 33, 48, lambda x, a, b: cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(9, 21, 32, 49, lambda x, a, b: DARK_SH if x < 43 else DARK_MID)
-
-    # 10: Boné da Marinha (crisp white cap + navy visor + blue emblem)
-    span(10, 17, 37, 43, lambda x, a, b: cel4(x, a, b, WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(10, 18, 36, 44, lambda x, a, b: cel4(x, a, b, WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(10, 19, 35, 45, lambda x, a, b: NAVY_HI if x in (40, 41, 42) else cel4(x, a, b, WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(10, 20, 35, 45, lambda x, a, b: NAVY_MID if x in (40, 42) else cel4(x, a, b, WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(10, 21, 35, 49, lambda x, a, b: NAVY_SH if x < 42 else (NAVY_HI if x < 47 else NAVY_MID))
-    span(10, 22, 42, 50, lambda x, a, b: NAVY_DP if x in (42, 50) else NAVY_SH)
-
-    # 11: Quepe de Oficial da Marinha (flared white crown + gold cord + glossy navy visor)
-    span(11, 14, 34, 46, lambda x, a, b: WHITE_HI if x >= 40 else (WHITE_MID if x >= 36 else WHITE_SH))
-    span(11, 15, 33, 47, lambda x, a, b: WHITE_HI if x >= 41 else cel4(x, a, b, WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(11, 16, 33, 47, lambda x, a, b: GOLD_HI if x in (40, 41) else cel4(x, a, b, WHITE_HI, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(11, 17, 34, 46, lambda x, a, b: NAVY_HI if x in (40, 41) else cel4(x, a, b, WHITE_MID, WHITE_SH, WHITE_DP))
-    span(11, 18, 35, 45, lambda x, a, b: cel4(x, a, b, NAVY_HI, NAVY_MID, NAVY_SH, NAVY_DP))
-    span(11, 19, 35, 45, lambda x, a, b: GOLD_HI if x % 2 == 0 else GOLD_MID)
-    span(11, 20, 35, 48, lambda x, a, b: DARK_HI if 42 <= x <= 46 else (DARK_MID if x >= 39 else DARK_SH))
-    span(11, 21, 41, 50, lambda x, a, b: WHITE_HI if x == 44 else (DARK_MID if x < 48 else DARK_SH))
-
-    # 12: Ushanka / Chapéu de Pele (plush rounded fur + ear flaps framing x=35..36)
-    span(12, 14, 37, 44, lambda x, a, b: FUR_HI if (x + 14) % 2 else FUR_MID)
-    span(12, 15, 35, 45, lambda x, a, b: cel4(x, a, b, FUR_HI, FUR_MID, FUR_SH))
-    span(12, 16, 34, 46, lambda x, a, b: LEATHER_MID if 38 <= x <= 43 else (FUR_HI if x >= 44 else FUR_SH))
-    span(12, 17, 34, 46, lambda x, a, b: LEATHER_MID if 38 <= x <= 43 else (FUR_MID if x >= 44 else FUR_SH))
-    span(12, 18, 34, 46, lambda x, a, b: FUR_HI if (x >= 41 and x % 2 == 0) else (FUR_MID if x >= 37 else FUR_SH))
-    span(12, 19, 34, 46, lambda x, a, b: FUR_HI if x >= 40 else (FUR_MID if x >= 37 else FUR_SH))
-    span(12, 20, 34, 46, lambda x, a, b: FUR_MID if x >= 39 else FUR_SH)
-    span(12, 21, 34, 45, lambda x, a, b: FUR_SH if x < 40 else FUR_MID)
-    # Plush hanging ear flaps
-    for y in range(22, 27):
-        fill(12, [
-            (34, y, FUR_SH if y % 2 else FUR_MID),
-            (35, y, FUR_MID if y < 26 else FUR_SH),
-            (36, y, FUR_HI if y < 25 else FUR_MID),
-        ])
-    fill(12, [(46, 22, FUR_MID), (46, 23, FUR_SH)])
-
-    # 13: Elmo Kabuto de Wano (lacquered dome + thick 2px golden kuwagata horns + shikoro neck guard)
-    span(13, 15, 37, 43, lambda x, a, b: cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(13, 16, 36, 44, lambda x, a, b: cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(13, 17, 35, 45, lambda x, a, b: GOLD_HI if x == 40 else cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(13, 18, 35, 45, lambda x, a, b: GOLD_MID if x in (39, 40, 41) else cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(13, 19, 34, 46, lambda x, a, b: RED_MID if x % 3 == 0 else cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(13, 20, 33, 47, lambda x, a, b: GOLD_SH if x in (33, 47) else cel4(x, a, b, DARK_HI, DARK_MID, DARK_SH))
-    span(13, 21, 33, 48, lambda x, a, b: GOLD_MID if x in (33, 47, 48) else (DARK_HI if x >= 42 else DARK_SH))
-    # Rear layered shikoro neck guard
-    for y, x0, x1 in ((22, 32, 35), (23, 31, 35), (24, 31, 35), (25, 32, 35)):
-        span(13, y, x0, x1, lambda x, a, b, yy=y: RED_MID if yy % 2 else DARK_SH)
-    # Thick 2px golden kuwagata V-horns (bold unmistakable silhouette!)
-    horn_pts = [
-        # Center crest gem
-        (40, 17, GOLD_HI), (41, 17, GOLD_HI), (40, 18, RED_HI), (41, 18, RED_MID),
-        # Left horn sweeping up-left
-        (39, 16, GOLD_HI), (38, 16, GOLD_MID), (38, 15, GOLD_HI), (37, 15, GOLD_MID),
-        (37, 14, GOLD_HI), (36, 14, GOLD_MID), (36, 13, GOLD_HI), (35, 13, GOLD_SH),
-        (35, 12, GOLD_HI), (34, 12, GOLD_SH),
-        # Right horn sweeping up-right (3/4 farther right)
-        (41, 16, GOLD_HI), (42, 16, GOLD_HI), (42, 15, GOLD_HI), (43, 15, GOLD_MID),
-        (43, 14, GOLD_HI), (44, 14, GOLD_MID), (44, 13, GOLD_HI), (45, 13, GOLD_MID),
-        (45, 12, GOLD_HI), (46, 12, GOLD_MID), (46, 11, GOLD_HI),
-    ]
-    fill(13, horn_pts)
-
-    sheet128 = Image.new("RGBA", (CELL * 14, CELL), (0, 0, 0, 0))
-    for col in range(14):
-        c80 = crop_cell(sheet80, col, 0, size=SRC_CELL)
-        sheet128.paste(c80, (col * CELL + 22, 39), c80)
+    """All 14 hats from Nano Banana 1:1 native 128x128 sheet (custom_hats_v12.png)."""
+    hat_src = SRC_DIR / "custom_hats_v12.png"
+    sheet128 = Image.open(hat_src).convert("RGBA")
+    assert sheet128.size == (CELL * 14, CELL), f"Expected {(CELL * 14, CELL)}, got {sheet128.size}"
     return sheet128
 
 
@@ -2454,146 +2269,10 @@ def build_coats_sheets(body_anchors, body_parts):
 # 7. Weapons (6x3) — Col 0 on real 92a1533 fist; Cols 1..5 from mugen_weapons_ef8b4eb
 # ---------------------------------------------------------------------------
 def build_weapons_sheet(body_imgs, body_anchors, body_parts):
-    sheet = Image.new("RGBA", (CELL * 6, CELL * 3), (0, 0, 0, 0))
-    med_img = body_imgs["medium"]
-    med_px = med_img.load()
-    med_anc = body_anchors["medium"]
-    med_foot = med_anc["frontFoot"]
-    wy = med_anc["waistY"]           # 67
-    wx0, wx1 = med_anc["waistSpan"]  # ~51..71
-    wcx = (wx0 + wx1) // 2           # ~61
-    wp = sheet.load()
-
-    def put(col, row, x, y, color):
-        if 0 <= x < CELL and 0 <= y < CELL:
-            wp[col * CELL + x, row * CELL + y] = color
-
-    def draw_seg(col, row, x0, y0, x1, y1, color, thick=1):
-        steps = max(abs(x1 - x0), abs(y1 - y0), 1)
-        for i in range(steps + 1):
-            t = i / steps
-            x = round(x0 + (x1 - x0) * t)
-            y = round(y0 + (y1 - y0) * t)
-            for dy in range(thick):
-                put(col, row, x, y + dy, color)
-
-    # Col 0 (Lutador): Faixa / Soco-Inglês / Manoplas presas na cintura (alinhamento uniforme nos 3 corpos)
-    # Row 0: Ataduras de Luta (faixa branca enrolada na cintura com pontas caindo)
-    for x in range(wx0, wx1 + 1):
-        put(0, 0, x, wy, WHITE_HI if x > wcx else WHITE_MID)
-        put(0, 0, x, wy + 1, WHITE_MID if x > wcx else WHITE_SH)
-    draw_seg(0, 0, wcx + 1, wy + 2, wcx + 4, wy + 7, WHITE_MID, thick=1)
-    draw_seg(0, 0, wcx - 1, wy + 2, wcx - 2, wy + 6, WHITE_SH, thick=1)
-    # Row 1: Soco-Inglês de Ferro preso no cinto
-    for x in range(wx0, wx1 + 1):
-        put(0, 1, x, wy, LEATHER_MID if x > wcx else LEATHER_SH)
-    for dy in range(1, 5):
-        for dx in range(-2, 3):
-            if dy == 2 and dx in (-1, 1):
-                continue
-            put(0, 1, wx0 + 2 + dx, wy + dy, STEEL_HI if dy == 1 else STEEL_MID)
-    # Row 2: Manoplas de Haki (faixa roxa/rubra + manopla de Haki no quadril)
-    haki_hi, haki_mid, haki_dk = (122, 78, 158, 255), (58, 36, 82, 255), (28, 16, 40, 255)
-    for x in range(wx0, wx1 + 1):
-        put(0, 2, x, wy, RED_HI if x > wcx else RED_MID)
-        put(0, 2, x, wy + 1, haki_mid)
-    for dy in range(1, 6):
-        for dx in range(-2, 3):
-            put(0, 2, wx0 + 2 + dx, wy + dy, haki_hi if dy <= 2 else (haki_mid if dy <= 4 else haki_dk))
-
-    # Col 1 (Espadachim): Bainha e espada presas na cintura (diagonal no quadril)
-    # Row 0: Sabre de Aço
-    draw_seg(1, 0, wx0 - 11, wy + 12, wx1 + 1, wy + 1, LEATHER_SH, thick=2)
-    draw_seg(1, 0, wx0 - 11, wy + 12, wx1 + 1, wy + 1, LEATHER_MID, thick=1)
-    put(1, 0, wx1 + 1, wy + 1, GOLD_MID); put(1, 0, wx1 + 2, wy, GOLD_HI)
-    draw_seg(1, 0, wx1 + 2, wy, wx1 + 7, wy - 4, DARK_MID, thick=2)
-    put(1, 0, wx1 + 7, wy - 4, GOLD_HI)
-    # Row 1: Katana Temperada
-    draw_seg(1, 1, wx0 - 15, wy + 13, wx1 + 2, wy + 1, DARK_SH, thick=2)
-    draw_seg(1, 1, wx0 - 15, wy + 13, wx1 + 2, wy + 1, DARK_MID, thick=1)
-    put(1, 1, wx0 - 15, wy + 13, GOLD_MID)
-    put(1, 1, wx1 + 2, wy, GOLD_HI); put(1, 1, wx1 + 2, wy + 2, GOLD_SH)
-    draw_seg(1, 1, wx1 + 3, wy, wx1 + 9, wy - 4, WHITE_MID, thick=2)
-    put(1, 1, wx1 + 9, wy - 4, GOLD_HI)
-    # Row 2: Lâmina Negra Kokuto
-    draw_seg(1, 2, wx0 - 17, wy + 15, wx1 + 3, wy, (28, 22, 42, 255), thick=3)
-    draw_seg(1, 2, wx0 - 17, wy + 15, wx1 + 3, wy, (74, 52, 112, 255), thick=1)
-    put(1, 2, wx0 - 17, wy + 15, GOLD_HI)
-    for dy in range(-2, 3):
-        put(1, 2, wx1 + 3, wy + dy, GOLD_HI if dy == 0 else GOLD_MID)
-    draw_seg(1, 2, wx1 + 4, wy - 1, wx1 + 11, wy - 6, RED_MID, thick=2)
-    put(1, 2, wx1 + 11, wy - 6, GOLD_HI)
-
-    # Col 2 (Atirador): Coldre / armas presas na cintura
-    # Row 0: Pistola Flintlock no coldre lateral
-    for dy in range(0, 7):
-        for dx in range(-2, 3):
-            put(2, 0, wx0 + dx, wy + 1 + dy, LEATHER_SH if dx < 0 else LEATHER_MID)
-    draw_seg(2, 0, wx0 - 3, wy, wx0 + 2, wy - 3, LEATHER_HI, thick=2)
-    draw_seg(2, 0, wx0 - 1, wy + 1, wx0 + 1, wy + 6, STEEL_MID, thick=1)
-    put(2, 0, wx0 + 2, wy - 3, GOLD_HI)
-    # Row 1: Estilingue Kabuto nas costas/cintura
-    draw_seg(2, 1, wx0 - 10, wy + 10, wx1 + 2, wy - 8, OLIVE_MID, thick=2)
-    draw_seg(2, 1, wx1 + 2, wy - 8, wx1 + 6, wy - 13, OLIVE_HI, thick=1)
-    draw_seg(2, 1, wx1 + 2, wy - 8, wx1 + 1, wy - 14, OLIVE_HI, thick=1)
-    put(2, 1, wx1 + 4, wy - 12, GOLD_HI)
-    # Row 2: Rifle de Precisão nas costas/cintura
-    draw_seg(2, 2, wx0 - 13, wy + 13, wx1 + 6, wy - 12, LEATHER_MID, thick=2)
-    draw_seg(2, 2, wx0 - 4, wy + 4, wx1 + 8, wy - 14, STEEL_MID, thick=1)
-    draw_seg(2, 2, wx0 + 1, wy - 2, wx0 + 6, wy - 7, GOLD_MID, thick=1)
-
-    # Col 3 (Médico): Bolsa, Maleta e Cajado na cintura
-    # Row 0: Bolsa de Ervas
-    for dy in range(0, 7):
-        for dx in range(-3, 4):
-            put(3, 0, wx0 + dx, wy + 1 + dy, LEATHER_SH if dy > 4 else LEATHER_MID)
-    put(3, 0, wx0, wy + 2, GOLD_HI); put(3, 0, wx0 - 1, wy + 1, (84, 198, 102, 255))
-    # Row 1: Maleta Médica Naval
-    for dy in range(0, 8):
-        for dx in range(-4, 5):
-            put(3, 1, wx0 + dx, wy + 1 + dy, WHITE_SH if dy > 5 else WHITE_MID)
-    for d in (-1, 0, 1):
-        put(3, 1, wx0 + d, wy + 4, RED_MID)
-        put(3, 1, wx0, wy + 4 + d, RED_MID)
-    put(3, 1, wx0, wy, LEATHER_MID)
-    # Row 2: Cajado Alquímico na cintura/costas
-    draw_seg(3, 2, wx0 - 12, wy + 14, wx1 + 5, wy - 12, LEATHER_MID, thick=2)
-    for dy in range(-2, 3):
-        for dx in range(-2, 3):
-            if abs(dx) + abs(dy) <= 3:
-                put(3, 2, wx1 + 5 + dx, wy - 13 + dy, GLASS_HI if (dx + dy) <= 0 else GLASS_MID)
-
-    # Col 4 (Navegador): Bastões presos na cintura
-    # Row 0: Bastão Bússola
-    draw_seg(4, 0, wx0 - 10, wy + 10, wx1 + 3, wy - 6, GOLD_MID, thick=2)
-    put(4, 0, wx1 + 3, wy - 6, GLASS_HI)
-    # Row 1: Clima-Tact Modular
-    draw_seg(4, 1, wx0 - 11, wy + 11, wx1 + 4, wy - 7, NAVY_HI, thick=2)
-    put(4, 1, wx0 - 5, wy + 5, GOLD_HI); put(4, 1, wx1, wy - 2, GOLD_HI); put(4, 1, wx1 + 4, wy - 7, GLASS_HI)
-    # Row 2: Cetro da Tempestade
-    draw_seg(4, 2, wx0 - 13, wy + 13, wx1 + 5, wy - 10, GOLD_MID, thick=2)
-    for d in (-1, 0, 1):
-        put(4, 2, wx1 + 5 + d, wy - 10, GLASS_HI)
-        put(4, 2, wx1 + 5, wy - 10 + d, GOLD_HI)
-
-    # Col 5 (Cozinheiro): Cutelo, Bota Flamejante, Frigideira
-    # Row 0: Cutelo do Chef na cintura
-    for dy in range(0, 8):
-        for dx in range(-2, 3):
-            put(5, 0, wx0 - 1 + dx, wy + 1 + dy, STEEL_HI if dx > 0 else STEEL_MID)
-    draw_seg(5, 0, wx0 - 1, wy - 2, wx0 - 1, wy, LEATHER_MID, thick=1)
-    # Row 1: Bota Flamejante (no pé frontal)
-    fx, fy = med_foot[0], med_foot[1] - 3
-    for dy in range(-3, 3):
-        for dx in range(-4, 5):
-            put(5, 1, fx + dx, fy + dy, EMBER if (dx + dy) % 2 == 0 else GOLD_HI)
-    # Row 2: Frigideira Lendária presa na cintura
-    for dy in range(-3, 5):
-        for dx in range(-4, 5):
-            if dx * dx + dy * dy <= 18:
-                put(5, 2, wx0 - 1 + dx, wy + 4 + dy, DARK_MID if (dx + dy) <= 0 else DARK_SH)
-    draw_seg(5, 2, wx0 - 1, wy - 4, wx0 - 1, wy, STEEL_MID, thick=2)
-
+    """All 18 class elements / weapons from Nano Banana 1:1 native 128x128 sheet (custom_weapons_v12.png)."""
+    wpn_src = SRC_DIR / "custom_weapons_v12.png"
+    sheet = Image.open(wpn_src).convert("RGBA")
+    assert sheet.size == (CELL * 6, CELL * 3), f"Expected {(CELL * 6, CELL * 3)}, got {sheet.size}"
     return sheet
 
 
@@ -2760,7 +2439,19 @@ def build_contact_sheets(sheets, meta):
         s3.alpha_composite(face_zoom(im, hx, hy, sz=40, mult=3), (x0, y0))
         d3.text((x0 + 10, y0 + 122), f"hair{hi} {BODY_KEYS[bi][0]}", fill=(160, 255, 200, 255))
     s3.save(QA_DIR / "qa_weapons_all_bodies_128.png")
-    print(f"Saved 3 v10 128x128 QA contact sheets to {QA_DIR}")
+
+    # Sheet 4: qa_hats_128.png (all 14 hats across slim/medium/heavy)
+    s4 = Image.new("RGBA", (7 * 132, 2 * 140), BG)
+    d4 = ImageDraw.Draw(s4)
+    for hi in range(14):
+        bi = hi % 3
+        hx, hy = meta["headOffsetByBody"][BODY_KEYS[bi]]
+        im = comp(bi, eye=0, hair=2, hat=hi, top=1, bot=2)
+        x0, y0 = (hi % 7) * 132 + 4, (hi // 7) * 140 + 4
+        s4.alpha_composite(face_zoom(im, hx, hy, sz=40, mult=3), (x0, y0))
+        d4.text((x0 + 10, y0 + 122), f"hat{hi} {BODY_KEYS[bi][0]}", fill=(255, 226, 128, 255))
+    s4.save(QA_DIR / "qa_hats_128.png")
+    print(f"Saved 4 v10 128x128 QA contact sheets to {QA_DIR}")
 
 
 def main():
