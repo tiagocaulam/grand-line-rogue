@@ -10828,12 +10828,12 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 
 /* ---- Transform Sprite Aura ---- */
 .arena-unit.is-transformed .arena-unit-sprite {
-  transform: scale(var(--transform-scale, 1.24)) !important;
-  filter: drop-shadow(0 0 12px var(--transform-aura, #facc15)) drop-shadow(0 0 22px var(--transform-aura, rgba(250, 204, 21, 0.7)));
-  transition: transform 0.14s ease-out, filter 0.14s ease-out;
+  transform: scale(var(--transform-scale, 1.28)) !important;
+  filter: drop-shadow(0 0 14px var(--transform-aura, #facc15)) drop-shadow(0 0 26px var(--transform-aura, rgba(250, 204, 21, 0.75)));
+  transition: transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1), filter 0.2s ease-out;
 }
 .arena-unit.is-transformed.is-facing-left .arena-unit-sprite {
-  transform: scaleX(-1) scale(var(--transform-scale, 1.24)) !important;
+  transform: scaleX(-1) scale(var(--transform-scale, 1.28)) !important;
 }
 
 /* ---- Special Cut-In Banner ---- */

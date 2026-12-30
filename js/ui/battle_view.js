@@ -1284,13 +1284,13 @@ export function renderBattleView(container, run, node, battle, actions) {
   }
 
   function triggerTransformSpriteIfNeeded(actor, usedMoveSlot, moveFruitId, holdMs) {
-    if (!actor || !usedMoveSlot) return;
+    if (!actor || !usedMoveSlot) return false;
     const fruitId = moveFruitId || actor.fruitId;
     const fruit = fruitId ? FRUITS[fruitId] : null;
-    if (!fruit?.transformSprite) return;
-    if (!Array.isArray(fruit.transformOn) || !fruit.transformOn.includes(usedMoveSlot)) return;
+    if (!fruit?.transformSprite) return false;
+    if (!Array.isArray(fruit.transformOn) || !fruit.transformOn.includes(usedMoveSlot)) return false;
     const ref = cardRefs.get(actor.uid);
-    if (!ref?.spriteEl || !ref.transformSpriteUrl) return;
+    if (!ref?.spriteEl || !ref.transformSpriteUrl) return false;
     if (ref.transformTimer) clearTimeout(ref.transformTimer);
     const aura = fruit.transformAuraColor || '#facc15';
     const center = getUnitVisualCenter(actor.uid);
@@ -1299,7 +1299,7 @@ export function renderBattleView(container, run, node, battle, actions) {
     }
     ref.spriteEl.src = ref.transformSpriteUrl;
     ref.cardEl.classList.add('is-transformed');
-    ref.cardEl.style.setProperty('--transform-scale', String(fruit.transformScale || 1.22));
+    ref.cardEl.style.setProperty('--transform-scale', String(fruit.transformScale || 1.28));
     ref.cardEl.style.setProperty('--transform-aura', aura);
     ref.transformTimer = setTimeout(() => {
       if (destroyed || !ref.spriteEl) return;
@@ -1310,7 +1310,8 @@ export function renderBattleView(container, run, node, battle, actions) {
       ref.spriteEl.src = ref.baseSpriteUrl || ref.spriteEl.src;
       ref.cardEl.classList.remove('is-transformed');
       ref.transformTimer = null;
-    }, Math.max(680, holdMs));
+    }, Math.max(840, holdMs));
+    return true;
   }
 
   function showBattleOutcome() {
@@ -1544,40 +1545,54 @@ export function renderBattleView(container, run, node, battle, actions) {
         extraDelayMs = Math.min(isImuRaid ? 620 : 1200, (hits.length - 1) * hitStepMs);
       }
 
+      let transformLeadMs = 0;
       if (step.backlineHold) {
         spawnFloatingText(step.actor.uid, 'SEM ALCANCE', 'tag', -10);
       } else if (!step.skipped) {
-        triggerTransformSpriteIfNeeded(
+        const didTransform = triggerTransformSpriteIfNeeded(
           step.actor,
           step.usedMoveSlot,
           step.moveFruitId,
-          (SPEED_DELAYS[speed] || 860) + extraDelayMs - 60
+          (SPEED_DELAYS[speed] || 860) + extraDelayMs + 380
         );
-        animateActorAttack(step.actor, hits[0], step.dmgKind, isSpecialMove);
-        if (hits.length > 0 && step.dmgKind !== 'heal') {
-          playAttackVfx(
-            { vfxLayer, stageWrap, getUnitVisualCenter, triggerScreenShake },
-            {
-              actor: step.actor,
-              hits,
-              moveName: step.moveName,
-              dmgKind: step.dmgKind,
-              usedMoveSlot: step.usedMoveSlot,
-              moveFruitId: step.moveFruitId,
-              isSpecialMove
+        if (didTransform) {
+          transformLeadMs = 420;
+          extraDelayMs += transformLeadMs;
+        }
+        const launchAttackAnim = () => {
+          if (destroyed) return;
+          animateActorAttack(step.actor, hits[0], step.dmgKind, isSpecialMove);
+          if (hits.length > 0 && step.dmgKind !== 'heal') {
+            playAttackVfx(
+              { vfxLayer, stageWrap, getUnitVisualCenter, triggerScreenShake },
+              {
+                actor: step.actor,
+                hits,
+                moveName: step.moveName,
+                dmgKind: step.dmgKind,
+                usedMoveSlot: step.usedMoveSlot,
+                moveFruitId: step.moveFruitId,
+                isSpecialMove
+              }
+            );
+          }
+          if (step.dmgKind === 'heal') {
+            playHeal();
+          } else if (hits.length > 0) {
+            if (isSpecialMove) {
+              playSpecial();
+            } else {
+              playHit(step.dmgKind);
             }
-          );
-        }
-      }
-
-      if (step.dmgKind === 'heal') {
-        playHeal();
-      } else if (hits.length > 0) {
-        if (isSpecialMove) {
-          playSpecial();
+          }
+        };
+        if (transformLeadMs > 0) {
+          setTimeout(launchAttackAnim, transformLeadMs);
         } else {
-          playHit(step.dmgKind);
+          launchAttackAnim();
         }
+      } else if (step.dmgKind === 'heal') {
+        playHeal();
       }
 
       for (const tick of step.statusTicks || []) {
@@ -1589,13 +1604,13 @@ export function renderBattleView(container, run, node, battle, actions) {
       }
 
       hits.forEach((hit, hitIdx) => {
-        const hitDelay = hitIdx * hitStepMs;
+        const hitDelay = transformLeadMs + hitIdx * hitStepMs;
         if (hitDelay === 0) {
           triggerHitEffects(step.actor.uid, hit, step.dmgKind, step.actor.type, step.actor.role, { isSpecialMove, isMultiHit, hitIndex: hitIdx });
         } else {
           setTimeout(() => {
             if (destroyed) return;
-            if (step.dmgKind !== 'heal' && hitIdx <= 3) {
+            if (step.dmgKind !== 'heal' && hitIdx > 0 && hitIdx <= 3) {
               if (isSpecialMove) {
                 playSpecial();
               } else {
