@@ -70,8 +70,8 @@ export function spawnTravelingProjectile(vfxLayer, from, to, dmgKind = 'pierce',
   proj.style.cssText = `left:${from.x}px;top:${from.y}px;--proj-color:${esc(color)};`;
 
   let svgHtml = '';
-  const w = isHeavy ? 62 : 48;
-  const h = isHeavy ? 42 : 32;
+  const w = isHeavy ? 96 : 74;
+  const h = isHeavy ? 64 : 50;
   if (dmgKind === 'slash') {
     svgHtml = `<svg viewBox="0 0 48 36" width="${w}" height="${h}" style="transform:rotate(${deg}deg)" aria-hidden="true">
       <path d="M10,32 Q34,18 10,4 Q44,18 10,32 Z" fill="#48e5ff" stroke="#ffffff" stroke-width="1.5"/>
@@ -124,7 +124,7 @@ export function spawnSlashEffect(vfxLayer, center, isHeavy = false, color = '#48
   if (!vfxLayer || !center) return;
   const angles = isHeavy ? [-42, 42] : [-38 + Math.round((Math.random() - 0.5) * 16)];
   angles.forEach((deg, idx) => {
-    const size = isHeavy ? 142 : 114;
+    const size = isHeavy ? 196 : 148;
     spawnTempEl(
       vfxLayer,
       `vfx-slash-arc ${isHeavy ? 'is-heavy' : ''}`,
@@ -134,8 +134,8 @@ export function spawnSlashEffect(vfxLayer, center, isHeavy = false, color = '#48
           <path d="M18,78 Q45,42 78,16 Q54,48 22,82 Z" fill="#ffffff" />
         </svg>
       `,
-      `left:${center.x}px;top:${center.y}px;--slash-rot:${deg}deg;animation-delay:${idx * 75}ms;`,
-      isHeavy ? 560 : 420
+      `left:${center.x}px;top:${center.y}px;--slash-rot:${deg}deg;animation-delay:${idx * 95}ms;`,
+      isHeavy ? 700 : 540
     );
   });
 }
@@ -176,10 +176,10 @@ export function spawnGatlingBarrage(vfxLayer, from, to, opts = {}) {
 
   for (let i = 0; i < count; i += 1) {
     const curveSign = i % 2 === 0 ? -1 : 1;
-    const spreadY = ((i % 2 === 0 ? -1 : 1) * (8 + (i % 3) * 9)) + (Math.random() - 0.5) * 6;
-    const delay = i * (opts.heavy ? 50 : 58);
-    const armLen = Math.round(dist * (0.86 + (i % 3) * 0.08));
-    const ctrlY = Math.round(50 + curveSign * (24 + (i % 3) * 11));
+    const spreadY = ((i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 10)) + (Math.random() - 0.5) * 6;
+    const delay = i * (opts.heavy ? 66 : 74);
+    const armLen = Math.round(dist * (0.88 + (i % 3) * 0.08));
+    const ctrlY = Math.round(50 + curveSign * (26 + (i % 3) * 11));
     const fistY = Math.round(50 + curveSign * 5);
 
     setTimeout(() => {
@@ -188,28 +188,28 @@ export function spawnGatlingBarrage(vfxLayer, from, to, opts = {}) {
         vfxLayer,
         `vfx-gatling-arm vfx-gatling-sickle ${opts.heavy ? 'is-heavy' : ''}`,
         `
-          <svg viewBox="0 0 ${armLen + 26} 100" width="${armLen + 26}" height="100" style="overflow:visible;" aria-hidden="true">
+          <svg viewBox="0 0 ${armLen + 34} 100" width="${armLen + 34}" height="100" style="overflow:visible;" aria-hidden="true">
             <path d="M 4 50 Q ${Math.round(armLen * 0.52)} ${ctrlY} ${armLen} ${fistY}"
-              stroke="${glowColor}" stroke-width="${opts.heavy ? 18 : 13}" stroke-linecap="round" fill="none" opacity="0.32"/>
+              stroke="${glowColor}" stroke-width="${opts.heavy ? 24 : 18}" stroke-linecap="round" fill="none" opacity="0.35"/>
             <path d="M 4 50 Q ${Math.round(armLen * 0.52)} ${ctrlY} ${armLen} ${fistY}"
-              stroke="${outline}" stroke-width="${opts.heavy ? 14 : 10}" stroke-linecap="round" fill="none"/>
+              stroke="${outline}" stroke-width="${opts.heavy ? 20 : 15}" stroke-linecap="round" fill="none"/>
             <path d="M 4 50 Q ${Math.round(armLen * 0.52)} ${ctrlY} ${armLen} ${fistY}"
-              stroke="${skinFill}" stroke-width="${opts.heavy ? 10 : 7}" stroke-linecap="round" fill="none"/>
+              stroke="${skinFill}" stroke-width="${opts.heavy ? 15 : 11}" stroke-linecap="round" fill="none"/>
             <path d="M ${Math.round(armLen * 0.25)} ${Math.round(50 + curveSign * 8)} Q ${Math.round(armLen * 0.58)} ${ctrlY + curveSign * 2} ${armLen - 4} ${fistY}"
-              stroke="${skinShade}" stroke-width="3" stroke-linecap="round" fill="none" opacity="0.72"/>
-            <circle cx="${armLen + 4}" cy="${fistY}" r="${opts.heavy ? 12 : 9}" fill="${skinFill}" stroke="${outline}" stroke-width="2.5"/>
-            <circle cx="${armLen + 6}" cy="${fistY - 2}" r="${opts.heavy ? 5 : 3.5}" fill="#fde6d2" opacity="0.65"/>
+              stroke="${skinShade}" stroke-width="4.5" stroke-linecap="round" fill="none" opacity="0.75"/>
+            <circle cx="${armLen + 6}" cy="${fistY}" r="${opts.heavy ? 17 : 13}" fill="${skinFill}" stroke="${outline}" stroke-width="3"/>
+            <circle cx="${armLen + 9}" cy="${fistY - 3}" r="${opts.heavy ? 7 : 5}" fill="#fde6d2" opacity="0.65"/>
           </svg>
         `,
         `left:${from.x}px;top:${from.y + spreadY * 0.4}px;transform-origin:0 50px;transform:translateY(-50px) rotate(${angleDeg + curveSign * 4}deg);`,
-        240
+        360
       );
       spawnTempEl(
         vfxLayer,
         'vfx-punch-burst is-mini',
         `<span class="vfx-impact-ring" style="--ring-color:${esc(glowColor)}"></span>`,
-        `left:${to.x + (Math.random() - 0.5) * 24}px;top:${to.y + spreadY * 0.75}px;`,
-        220
+        `left:${to.x + (Math.random() - 0.5) * 26}px;top:${to.y + spreadY * 0.75}px;`,
+        320
       );
     }, delay);
   }
@@ -432,29 +432,29 @@ export function spawnBulletProjectile(vfxLayer, from, to, color = '#ffd166', isH
   const dx = to.x - from.x;
   const dy = to.y - from.y;
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
-  const travelMs = 150;
+  const travelMs = 280;
 
   spawnTempEl(
     vfxLayer,
     'vfx-muzzle-flash',
-    `<svg viewBox="0 0 40 40" width="38" height="38" aria-hidden="true">
-      <polygon points="20,2 24,15 38,20 24,25 20,38 15,25 2,20 15,15" fill="#fef08a" stroke="#f97316" stroke-width="1.5"/>
+    `<svg viewBox="0 0 40 40" width="56" height="56" aria-hidden="true">
+      <polygon points="20,2 24,15 38,20 24,25 20,38 15,25 2,20 15,15" fill="#fef08a" stroke="#f97316" stroke-width="2"/>
     </svg>`,
     `left:${from.x}px;top:${from.y}px;`,
-    160
+    260
   );
 
   spawnTempEl(
     vfxLayer,
     `vfx-bullet-projectile ${isHeavy ? 'is-heavy' : ''}`,
-    `<svg viewBox="0 0 76 28" width="${isHeavy ? 88 : 68}" height="${isHeavy ? 32 : 24}" aria-hidden="true">
-      <line x1="2" y1="8" x2="40" y2="8" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
-      <line x1="8" y1="14" x2="48" y2="14" stroke="#bae6fd" stroke-width="2.4" stroke-linecap="round"/>
-      <line x1="2" y1="20" x2="40" y2="20" stroke="rgba(255,255,255,0.65)" stroke-width="1.8" stroke-linecap="round"/>
-      <path d="M44 9 L64 9 Q74 14 64 19 L44 19 Z" fill="${esc(color)}" stroke="#ffffff" stroke-width="1.5"/>
+    `<svg viewBox="0 0 76 28" width="${isHeavy ? 124 : 98}" height="${isHeavy ? 46 : 36}" aria-hidden="true">
+      <line x1="2" y1="8" x2="40" y2="8" stroke="rgba(255,255,255,0.75)" stroke-width="2.4" stroke-linecap="round"/>
+      <line x1="8" y1="14" x2="48" y2="14" stroke="#bae6fd" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="2" y1="20" x2="40" y2="20" stroke="rgba(255,255,255,0.75)" stroke-width="2.4" stroke-linecap="round"/>
+      <path d="M44 8 L65 8 Q75 14 65 20 L44 20 Z" fill="${esc(color)}" stroke="#ffffff" stroke-width="2"/>
     </svg>`,
     `left:${from.x}px;top:${from.y}px;--dx:${dx}px;--dy:${dy}px;--proj-angle:${angle}deg;--travel-ms:${travelMs}ms;`,
-    travelMs + 60
+    travelMs + 80
   );
 
   setTimeout(() => {
@@ -471,59 +471,59 @@ export function spawnElectricArc(vfxLayer, from, to, isHeavy = false) {
   const dist = Math.max(40, Math.hypot(dx, dy));
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
   const segments = Math.max(5, Math.min(10, Math.round(dist / 36)));
-  let pts = `0,36`;
+  let pts = `0,48`;
   let branch = '';
   for (let i = 1; i < segments; i++) {
     const px = Math.round((dist * i) / segments);
-    const py = Math.round(36 + (i % 2 === 0 ? -1 : 1) * (10 + (i % 3) * 6));
+    const py = Math.round(48 + (i % 2 === 0 ? -1 : 1) * (14 + (i % 3) * 8));
     pts += ` L${px},${py}`;
     if (i === 2 || i === segments - 2) {
       const bSign = i % 2 === 0 ? -1 : 1;
-      branch += ` M${px},${py} L${px + 18},${py + bSign * 22} L${px + 34},${py + bSign * 26}`;
+      branch += ` M${px},${py} L${px + 22},${py + bSign * 28} L${px + 42},${py + bSign * 34}`;
     }
   }
-  pts += ` L${Math.round(dist)},36`;
+  pts += ` L${Math.round(dist)},48`;
 
   spawnTempEl(
     vfxLayer,
     `vfx-electric-arc ${isHeavy ? 'is-heavy' : ''}`,
-    `<svg viewBox="0 0 ${Math.round(dist + 8)} 72" width="${Math.round(dist + 8)}" height="72" style="overflow:visible;" aria-hidden="true">
-      <path d="M${pts}${branch}" stroke="#38bdf8" stroke-width="${isHeavy ? 9 : 6}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
-      <path d="M${pts}${branch}" stroke="#fef08a" stroke-width="${isHeavy ? 3.5 : 2.5}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    `<svg viewBox="0 0 ${Math.round(dist + 8)} 96" width="${Math.round(dist + 8)}" height="96" style="overflow:visible;" aria-hidden="true">
+      <path d="M${pts}${branch}" stroke="#38bdf8" stroke-width="${isHeavy ? 16 : 12}" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+      <path d="M${pts}${branch}" stroke="#fef08a" stroke-width="${isHeavy ? 6 : 4.5}" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`,
-    `left:${from.x}px;top:${from.y}px;transform-origin:0 36px;transform:translateY(-36px) rotate(${angle}deg);`,
-    320
+    `left:${from.x}px;top:${from.y}px;transform-origin:0 48px;transform:translateY(-48px) rotate(${angle}deg);`,
+    520
   );
 
   setTimeout(() => {
     if (vfxLayer.isConnected) {
       spawnSkyLightningEffect(vfxLayer, to, isHeavy);
     }
-  }, 75);
+  }, 110);
 }
 
 export function spawnMeleeTrail(vfxLayer, from, to, color = '#ffffff', isHeavy = false, dmgKind = 'impact', hitIndex = 0) {
   if (!vfxLayer || !from || !to) return;
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  const dist = Math.max(44, Math.hypot(dx, dy));
+  const dist = Math.max(52, Math.hypot(dx, dy));
   const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
   const curveSign = hitIndex % 2 === 0 ? -1 : 1;
-  const spreadY = hitIndex === 0 ? 0 : curveSign * 9;
-  const dur = isHeavy ? 270 : 220;
+  const spreadY = hitIndex === 0 ? 0 : curveSign * 12;
+  const dur = isHeavy ? 400 : 330;
 
   const el = document.createElement('div');
   el.className = `vfx-melee-trail ${isHeavy ? 'is-heavy' : ''}`;
-  el.style.cssText = `left:${from.x}px;top:${from.y + spreadY}px;transform-origin:0 36px;`;
+  el.style.cssText = `left:${from.x}px;top:${from.y + spreadY}px;transform-origin:0 52px;`;
 
   if (dmgKind === 'slash') {
-    const ctrlY = 36 + curveSign * 26;
+    const ctrlY = 52 + curveSign * 36;
     el.innerHTML = `
-      <svg viewBox="0 0 ${Math.round(dist + 20)} 72" width="${Math.round(dist + 20)}" height="72" style="overflow:visible;" aria-hidden="true">
-        <path d="M 8 36 Q ${Math.round(dist * 0.55)} ${ctrlY} ${Math.round(dist)} 36 Q ${Math.round(dist * 0.55)} ${ctrlY + curveSign * 10} 8 36 Z"
-          fill="${esc(color)}" opacity="0.55"/>
-        <path d="M 14 36 Q ${Math.round(dist * 0.58)} ${ctrlY - curveSign * 2} ${Math.round(dist + 4)} 36"
-          stroke="#ffffff" stroke-width="${isHeavy ? 5 : 3.5}" stroke-linecap="round" fill="none"/>
+      <svg viewBox="0 0 ${Math.round(dist + 24)} 104" width="${Math.round(dist + 24)}" height="104" style="overflow:visible;" aria-hidden="true">
+        <path d="M 8 52 Q ${Math.round(dist * 0.55)} ${ctrlY} ${Math.round(dist)} 52 Q ${Math.round(dist * 0.55)} ${ctrlY + curveSign * 16} 8 52 Z"
+          fill="${esc(color)}" opacity="0.65"/>
+        <path d="M 14 52 Q ${Math.round(dist * 0.58)} ${ctrlY - curveSign * 3} ${Math.round(dist + 6)} 52"
+          stroke="#ffffff" stroke-width="${isHeavy ? 7 : 5}" stroke-linecap="round" fill="none"/>
       </svg>
     `;
   } else {
@@ -531,33 +531,33 @@ export function spawnMeleeTrail(vfxLayer, from, to, color = '#ffffff', isHeavy =
     const shade = dmgKind === 'haki' ? '#9f1239' : '#d9895b';
     const outline = dmgKind === 'haki' ? '#111827' : '#7c2d12';
     const smearColor = dmgKind === 'haki' ? '#fb7185' : color;
-    const armEnd = Math.max(24, Math.round(dist - 12));
-    const ctrlY = 36 + curveSign * 10;
+    const armEnd = Math.max(28, Math.round(dist - 12));
+    const ctrlY = 52 + curveSign * 14;
     const gradId = `smear_${Math.random().toString(36).slice(2, 8)}`;
 
     el.innerHTML = `
-      <svg viewBox="0 0 ${Math.round(dist + 28)} 72" width="${Math.round(dist + 28)}" height="72" style="overflow:visible;" aria-hidden="true">
+      <svg viewBox="0 0 ${Math.round(dist + 36)} 104" width="${Math.round(dist + 36)}" height="104" style="overflow:visible;" aria-hidden="true">
         <defs>
           <linearGradient id="${gradId}" x1="0%" y1="50%" x2="100%" y2="50%">
             <stop offset="0%" stop-color="${esc(smearColor)}" stop-opacity="0"/>
-            <stop offset="55%" stop-color="${esc(smearColor)}" stop-opacity="0.45"/>
-            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.88"/>
+            <stop offset="50%" stop-color="${esc(smearColor)}" stop-opacity="0.52"/>
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0.92"/>
           </linearGradient>
         </defs>
         <!-- Motion-blur smear cone ("borradona") -->
-        <polygon points="4,30 ${armEnd},14 ${armEnd + 8},36 ${armEnd},58 4,42" fill="url(#${gradId})" opacity="0.85"/>
-        <line x1="12" y1="22" x2="${armEnd - 4}" y2="22" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
-        <line x1="18" y1="50" x2="${armEnd - 4}" y2="50" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+        <polygon points="4,42 ${armEnd},18 ${armEnd + 12},52 ${armEnd},86 4,62" fill="url(#${gradId})" opacity="0.88"/>
+        <line x1="12" y1="30" x2="${armEnd - 4}" y2="30" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+        <line x1="18" y1="74" x2="${armEnd - 4}" y2="74" stroke="#ffffff" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
         <!-- Punching arm -->
-        <path d="M 4 36 Q ${Math.round(armEnd * 0.5)} ${ctrlY} ${armEnd} 36"
-          stroke="${outline}" stroke-width="${isHeavy ? 18 : 14}" stroke-linecap="round" fill="none" opacity="0.85"/>
-        <path d="M 4 36 Q ${Math.round(armEnd * 0.5)} ${ctrlY} ${armEnd} 36"
-          stroke="${skin}" stroke-width="${isHeavy ? 13 : 10}" stroke-linecap="round" fill="none"/>
-        <path d="M ${Math.round(armEnd * 0.25)} ${36 + curveSign * 3} Q ${Math.round(armEnd * 0.6)} ${ctrlY + curveSign * 2} ${armEnd - 4} 38"
-          stroke="${shade}" stroke-width="3.5" stroke-linecap="round" fill="none" opacity="0.75"/>
+        <path d="M 4 52 Q ${Math.round(armEnd * 0.5)} ${ctrlY} ${armEnd} 52"
+          stroke="${outline}" stroke-width="${isHeavy ? 26 : 20}" stroke-linecap="round" fill="none" opacity="0.88"/>
+        <path d="M 4 52 Q ${Math.round(armEnd * 0.5)} ${ctrlY} ${armEnd} 52"
+          stroke="${skin}" stroke-width="${isHeavy ? 20 : 15}" stroke-linecap="round" fill="none"/>
+        <path d="M ${Math.round(armEnd * 0.25)} ${52 + curveSign * 4} Q ${Math.round(armEnd * 0.6)} ${ctrlY + curveSign * 3} ${armEnd - 4} 55"
+          stroke="${shade}" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.78"/>
         <!-- Clenched fist -->
-        <circle cx="${armEnd + 4}" cy="36" r="${isHeavy ? 15 : 12}" fill="${skin}" stroke="${outline}" stroke-width="2.5"/>
-        <circle cx="${armEnd + 7}" cy="33" r="${isHeavy ? 6 : 4.5}" fill="#ffffff" opacity="0.55"/>
+        <circle cx="${armEnd + 6}" cy="52" r="${isHeavy ? 22 : 17}" fill="${skin}" stroke="${outline}" stroke-width="3"/>
+        <circle cx="${armEnd + 10}" cy="47" r="${isHeavy ? 8.5 : 6.5}" fill="#ffffff" opacity="0.6"/>
       </svg>
     `;
   }
@@ -566,9 +566,9 @@ export function spawnMeleeTrail(vfxLayer, from, to, color = '#ffffff', isHeavy =
   if (typeof el.animate === 'function') {
     const anim = el.animate(
       [
-        { transform: `translateY(-36px) rotate(${angle}deg) scaleX(0.24) scaleY(0.85)`, opacity: 0.9 },
-        { transform: `translateY(-36px) rotate(${angle}deg) scaleX(1.06) scaleY(1.08)`, opacity: 1, offset: 0.48 },
-        { transform: `translateY(-36px) rotate(${angle}deg) scaleX(0.88) scaleY(0.95)`, opacity: 0 }
+        { transform: `translateY(-52px) rotate(${angle}deg) scaleX(0.24) scaleY(0.85)`, opacity: 0.92 },
+        { transform: `translateY(-52px) rotate(${angle}deg) scaleX(1.08) scaleY(1.1)`, opacity: 1, offset: 0.48 },
+        { transform: `translateY(-52px) rotate(${angle}deg) scaleX(0.9) scaleY(0.96)`, opacity: 0 }
       ],
       { duration: dur, easing: 'cubic-bezier(0.16, 1, 0.3, 1)', fill: 'forwards' }
     );
@@ -647,7 +647,7 @@ export function playAttackVfx(ctx, payload) {
   const isLaser = moveFruitId === 'pika_pika' || actor.fruitId === 'pika_pika' || /yasakani|beam|laser|pika|radical/.test(lowerName);
 
   const isRangedActor = actor.row === 'back' || ['fire', 'ice', 'dark', 'pierce', 'explosive'].includes(dmgKind);
-  const travelMs = isSpecialMove ? 250 : 210;
+  const travelMs = isSpecialMove ? 420 : 340;
 
   const targetHitCounts = new Map();
   const hitCenters = [];

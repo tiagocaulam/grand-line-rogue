@@ -2009,37 +2009,37 @@ button {
 
 .vfx-slash-arc {
   position: absolute;
-  width: 96px;
-  height: 96px;
+  width: 140px;
+  height: 140px;
   transform: translate(-50%, -50%) rotate(var(--slash-rot, -38deg));
   pointer-events: none;
-  filter: drop-shadow(0 0 8px rgba(72, 229, 255, 0.9));
-  animation: slashArcAnim 0.26s ease-out forwards;
+  filter: drop-shadow(0 0 12px rgba(72, 229, 255, 0.95));
+  animation: slashArcAnim 0.48s ease-out forwards;
 }
 
 @keyframes slashArcAnim {
   0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--slash-rot, -38deg)) scale(0.45); }
-  25% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--slash-rot, -38deg)) scale(1.05); }
-  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--slash-rot, -38deg)) scale(1.32); }
+  22% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--slash-rot, -38deg)) scale(1.08); }
+  100% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--slash-rot, -38deg)) scale(1.38); }
 }
 
 .vfx-punch-burst {
   position: absolute;
-  width: 56px;
-  height: 56px;
+  width: 82px;
+  height: 82px;
   border-radius: 50%;
-  border: 4px solid #ffffff;
-  box-shadow: 0 0 0 4px rgba(255, 77, 77, 0.8), 0 0 18px rgba(255, 95, 60, 0.9);
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, rgba(255, 77, 77, 0.45) 45%, transparent 72%);
+  border: 5px solid #ffffff;
+  box-shadow: 0 0 0 5px rgba(255, 77, 77, 0.85), 0 0 24px rgba(255, 95, 60, 0.95);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.88) 0%, rgba(255, 77, 77, 0.5) 48%, transparent 74%);
   transform: translate(-50%, -50%);
   pointer-events: none;
-  animation: punchBurstAnim 0.26s ease-out forwards;
+  animation: punchBurstAnim 0.44s ease-out forwards;
 }
 
 @keyframes punchBurstAnim {
-  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
-  45% { opacity: 0.95; transform: translate(-50%, -50%) scale(1.08); }
-  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.55); }
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.32); }
+  40% { opacity: 0.96; transform: translate(-50%, -50%) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.62); }
 }
 
 /* VFX Layer */
@@ -10901,31 +10901,31 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
 
 /* ---- Slashes, Impact Rings, Speed Lines ---- */
 .vfx-slash-arc.is-heavy {
-  width: 144px;
-  height: 144px;
-  filter: drop-shadow(0 0 14px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 22px #38bdf8);
+  width: 196px;
+  height: 196px;
+  filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.95)) drop-shadow(0 0 26px #38bdf8);
 }
 .vfx-punch-burst.is-heavy {
-  width: 90px;
-  height: 90px;
-  border-width: 6px;
+  width: 124px;
+  height: 124px;
+  border-width: 7px;
 }
 .vfx-punch-burst.is-mini {
-  width: 34px;
-  height: 34px;
-  border-width: 3px;
+  width: 48px;
+  height: 48px;
+  border-width: 4px;
 }
 .vfx-impact-ring {
   position: absolute;
-  width: 44px;
-  height: 44px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  border: 4px solid var(--ring-color, #fde047);
+  border: 5px solid var(--ring-color, #fde047);
   transform: translate(-50%, -50%) scale(0.3);
   pointer-events: none;
   z-index: 33;
-  box-shadow: 0 0 16px var(--ring-color, #fde047);
-  animation: vfxRingExpand 0.42s ease-out forwards;
+  box-shadow: 0 0 20px var(--ring-color, #fde047);
+  animation: vfxRingExpand 0.56s ease-out forwards;
 }
 @keyframes vfxRingExpand {
   0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); }
@@ -11203,7 +11203,7 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 37;
-  animation: vfxBurstPop 0.16s ease-out forwards;
+  animation: vfxBurstPop 0.26s ease-out forwards;
 }
 
 .vfx-bullet-projectile {
@@ -11211,19 +11211,19 @@ img.recruit-hero-sprite[src*="assets/sprites/zeff.png"] {
   pointer-events: none;
   z-index: 38;
   transform-origin: center center;
-  animation: vfxBulletFly var(--travel-ms, 150ms) linear forwards;
+  animation: vfxBulletFly var(--travel-ms, 280ms) linear forwards;
 }
 @keyframes vfxBulletFly {
-  0% { opacity: 0.95; transform: translate(-50%, -50%) rotate(var(--proj-angle, 0deg)) scale(0.85); }
-  100% { opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) rotate(var(--proj-angle, 0deg)) scale(1.08); }
+  0% { opacity: 0.95; transform: translate(-50%, -50%) rotate(var(--proj-angle, 0deg)) scale(0.95); }
+  100% { opacity: 1; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) rotate(var(--proj-angle, 0deg)) scale(1.18); }
 }
 
 .vfx-electric-arc {
   position: absolute;
   pointer-events: none;
   z-index: 38;
-  filter: drop-shadow(0 0 10px #38bdf8);
-  animation: vfxArcFlash 0.32s ease-out forwards;
+  filter: drop-shadow(0 0 14px #38bdf8);
+  animation: vfxArcFlash 0.52s ease-out forwards;
 }
 @keyframes vfxArcFlash {
   0% { opacity: 0; }
