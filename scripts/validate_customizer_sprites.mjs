@@ -12,6 +12,8 @@ const CUSTOMIZER_DIR = path.join(ROOT, 'assets', 'customizer');
 const EXPECTED_SHEETS = {
   'sheet_bodies.png': [3, 1, 3],
   'sheet_front_arms.png': [3, 1, 3],
+  'sheet_heads.png': [3, 1, 3],
+  'sheet_hands.png': [3, 1, 3],
   'sheet_eyes.png': [8, 1, 8],
   'sheet_beards.png': [10, 1, 10],
   'sheet_hairs.png': [14, 6, 72],
@@ -20,7 +22,7 @@ const EXPECTED_SHEETS = {
   'sheet_tops.png': [12, 3, 36],
   'sheet_bottoms.png': [8, 3, 24],
   'sheet_coats.png': [8, 3, 24],
-  'sheet_coats_back.png': [8, 3, 15],
+  'sheet_coats_back.png': [8, 3, 12],
   'sheet_weapons.png': [6, 3, 18]
 };
 

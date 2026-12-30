@@ -6,6 +6,8 @@ export const CUSTOMIZER_CELL_SIZE = 128;
 export const CUSTOMIZER_SHEETS = {
   bodies: 'assets/customizer/sheet_bodies.png',
   frontArms: 'assets/customizer/sheet_front_arms.png',
+  heads: 'assets/customizer/sheet_heads.png',
+  hands: 'assets/customizer/sheet_hands.png',
   eyes: 'assets/customizer/sheet_eyes.png',
   beards: 'assets/customizer/sheet_beards.png',
   hairs: 'assets/customizer/sheet_hairs.png',

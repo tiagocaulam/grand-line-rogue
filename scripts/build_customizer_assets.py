@@ -478,6 +478,47 @@ def build_front_arms_sheet(body_imgs):
     return sheet
 
 
+def build_heads_sheet(body_imgs, body_anchors):
+    """Extracts each body's baked head+face (for Careca / hair_none) into a 3x1 128x128 sheet."""
+    sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
+    chin_override = {"slim": 33, "medium": 33, "heavy": 32}
+    for bi, key in enumerate(BODY_KEYS):
+        hx0, hy0, hx1, _ = body_anchors[key]["headBox"]
+        chin_y = chin_override[key]
+        bpx = body_imgs[key].load()
+        for y in range(hy0, chin_y + 1):
+            for x in range(hx0, hx1 + 1):
+                if bpx[x, y][3] >= 128:
+                    sheet.putpixel((bi * CELL + x, y), bpx[x, y])
+    print("Saved in-memory heads layer (3x1 128x128)")
+    return sheet
+
+
+def build_hands_sheet():
+    """Extracts both bare fists (near fist + far fist) from custom_arms_v12.png into a 3x1 128x128 sheet."""
+    sheet = Image.new("RGBA", (CELL * 3, CELL), (0, 0, 0, 0))
+    arms_src = Image.open(SRC_DIR / "custom_arms_v12.png").convert("RGBA")
+    near_x0 = [48, 46, 43]
+    near_y1 = [51, 52, 55]
+    far_x0 = [76, 76, 79]
+    for bi in range(3):
+        c128 = transform_v12_slice_to_128(arms_src, bi)
+        px = c128.load()
+        for y in range(CELL):
+            for x in range(CELL):
+                r, g, b, a = px[x, y]
+                if a < 128:
+                    continue
+                is_near = (near_x0[bi] <= x <= 63 and 36 <= y <= near_y1[bi])
+                is_far = (x >= far_x0[bi])
+                if not (is_near or is_far):
+                    continue
+                col = INK if max(r, g, b) < 42 else rgba(_snap_body_color((r, g, b), set(SKIN_RAMP)))
+                sheet.putpixel((bi * CELL + x, y), col)
+    print("Saved in-memory hands layer from custom_arms_v12.png (3x1 128x128)")
+    return sheet
+
+
 def segment_mugen_body(canvas, key, cfg, dark_set):
     """Read-only anatomical mask extraction using real armpit gaps & shorts mass in 128x128."""
     px = canvas.load()
@@ -1463,6 +1504,39 @@ def build_hairs_sheet(body_imgs, head_offsets, body_anchors):
                     if ty >= chin_y - 5 and 0 <= ty < CELL:
                         dp[3 * CELL + x, front_row_y + ty] = map_hair_col(r, g, b)
 
+    # Col 11: Coque + Barba Real from custom_hair_samurai_v12.png
+    hair_samurai_src = Image.open(SRC_DIR / "custom_hair_samurai_v12.png").convert("RGBA")
+    for bi, bk in enumerate(BODY_KEYS):
+        hx0, hy0, hx1, chin_y = body_anchors[bk]["headBox"]
+        bpx = body_imgs[bk].load()
+        front_row_y = (bi * 2) * CELL
+        back_row_y = (bi * 2 + 1) * CELL
+        for y in range(CELL):
+            for x in range(CELL):
+                dp[11 * CELL + x, front_row_y + y] = (0, 0, 0, 0)
+                dp[11 * CELL + x, back_row_y + y] = (0, 0, 0, 0)
+        for by in range(hy0, chin_y + 2):
+            for bx in range(hx0, hx1 + 1):
+                if bpx[bx, by][3] >= 128:
+                    dp[11 * CELL + bx, front_row_y + by] = bpx[bx, by]
+        hs128 = transform_v12_slice_to_128(hair_samurai_src, bi)
+        hspx = hs128.load()
+        for y in range(0, chin_y + 5):
+            for x in range(hx0 - 8, hx1 + 8):
+                if not (0 <= x < CELL):
+                    continue
+                r, g, b, a = hspx[x, y]
+                if a < 128:
+                    continue
+                # Skip skin pixels (warm orange/peach) and white sclera; keep dark teal/black hair & beard
+                is_skin = (r > g + 18 and r > b + 28 and r > 110)
+                is_white = (r > 200 and g > 200 and b > 200)
+                if is_skin or is_white:
+                    continue
+                # Only overwrite body outline/interior where hair/beard exists (diff or above hy0+3 or chin)
+                if bpx[x, y][3] < 128 or y <= hy0 + 4 or y >= chin_y - 4 or x <= hx0 + 3 or x >= hx1 - 2:
+                    dp[11 * CELL + x, front_row_y + y] = map_hair_col(r, g, b)
+
     print("OK: all 14 unified hair+beard+baked-face styles (3 bodies) passed assertions")
     return sheet
 
@@ -1843,7 +1917,7 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                     set_t(ti, x, y, col)
 
             # Natural continuous sleeves scaled proportionally to body height (zero vertical chest cuts!)
-            sleeve_base = {0: 0, 1: 5, 2: 5, 3: 5, 4: 0, 5: 5, 6: 13, 7: 8, 8: 0, 9: 4, 10: 12, 11: 6}[ti]
+            sleeve_base = {0: 0, 1: 5, 2: 5, 3: 5, 4: 0, 5: 5, 6: 13, 7: 0, 8: 0, 9: 4, 10: 12, 11: 6}[ti]
             if ti == 1:
                 sleeve_len = {"slim": 7, "medium": 8, "heavy": 10}[key]
             elif sleeve_base == 0:
@@ -1890,6 +1964,31 @@ def build_tops_sheet(body_anchors, body_parts, body_tone_maps):
                     luma = (r + g + b) / 3.0
                     col = DARK_HI if luma > 76 else (DARK_MID if luma > 52 else DARK_SH)
                 px[8 * CELL + x, bi * CELL + y] = col
+
+    # Stamp custom_wano_v12.png kimono upper body into top_7 (Kimono de Wano)
+    wano_src = Image.open(SRC_DIR / "custom_wano_v12.png").convert("RGBA")
+    for bi, key in enumerate(BODY_KEYS):
+        wy = body_anchors[key]["waistY"]
+        chin_y = body_anchors[key]["chinY"]
+        w128 = transform_v12_slice_to_128(wano_src, bi)
+        wpx = w128.load()
+        for y in range(chin_y + 1, wy + 3):
+            for x in range(25, 101):
+                r, g, b, a = wpx[x, y]
+                if a < 128:
+                    continue
+                # Skip bare skin (arms/chest) so skin tone stays customizable
+                if r > 155 and g > 95 and b > 55 and (r - b) > 45 and (g - b) > 25 and not (r > 180 and g > 140 and b < 70):
+                    continue
+                if max(r, g, b) < 34:
+                    col = INK
+                elif r > 165 and g > 120 and b < 75:  # Gold obi sash
+                    col = rgba(SECONDARY_RAMP[0] if r > 210 else (SECONDARY_RAMP[1] if r > 185 else SECONDARY_RAMP[2]))
+                elif r > g + 30:  # Crimson kimono
+                    col = rgba(PRIMARY_RAMP[0] if r > 195 else (PRIMARY_RAMP[1] if r > 155 else (PRIMARY_RAMP[2] if r > 110 else PRIMARY_RAMP[3])))
+                else:
+                    col = DARK_SH
+                px[7 * CELL + x, bi * CELL + y] = col
 
     return sheet
 
@@ -2027,6 +2126,48 @@ def build_bottoms_sheet(body_anchors, body_parts, body_tone_maps):
                     luma = (r + g + b) / 3.0
                     col = DARK_HI if luma > 76 else (DARK_MID if luma > 52 else DARK_SH)
                 px[5 * CELL + x, bi * CELL + y] = col
+
+    # Stamp custom_wano_v12.png hakama + geta into bottom_6 (Hakama de Wano)
+    wano_src = Image.open(SRC_DIR / "custom_wano_v12.png").convert("RGBA")
+    for bi, key in enumerate(BODY_KEYS):
+        wy = body_anchors[key]["waistY"]
+        ankle_y = body_anchors[key]["ankleY"]
+        w128 = transform_v12_slice_to_128(wano_src, bi)
+        wpx = w128.load()
+        for y in range(wy + 2, CELL):
+            for x in range(25, 101):
+                r, g, b, a = wpx[x, y]
+                if a < 128:
+                    continue
+                if max(r, g, b) < 34:
+                    col = INK
+                elif y >= ankle_y:
+                    col = LEATHER_HI if r > 170 else (LEATHER_MID if r > 120 else LEATHER_SH)
+                else:
+                    luma = (r + g + b) / 3.0
+                    col = rgba(PRIMARY_RAMP[0] if luma > 90 else (PRIMARY_RAMP[1] if luma > 68 else (PRIMARY_RAMP[2] if luma > 48 else PRIMARY_RAMP[3])))
+                px[6 * CELL + x, bi * CELL + y] = col
+
+    # Stamp custom_marine_v12.png white trousers into bottom_4 (Calça Naval Branca)
+    marine_src = Image.open(SRC_DIR / "custom_marine_v12.png").convert("RGBA")
+    for bi, key in enumerate(BODY_KEYS):
+        wy = body_anchors[key]["waistY"]
+        ankle_y = body_anchors[key]["ankleY"]
+        m128 = transform_v12_slice_to_128(marine_src, bi)
+        mpx = m128.load()
+        for y in range(wy + 2, ankle_y + 1):
+            for x in range(36, 92):
+                r, g, b, a = mpx[x, y]
+                if a < 128:
+                    continue
+                if max(r, g, b) < 34:
+                    col = INK
+                elif r > 140 and g > 140 and b > 145:
+                    luma = (r + g + b) / 3.0
+                    col = WHITE_HI if luma > 225 else (WHITE_MID if luma > 185 else WHITE_SH)
+                else:
+                    continue
+                px[4 * CELL + x, bi * CELL + y] = col
 
     return sheet
 
@@ -2172,7 +2313,7 @@ def build_coats_sheets(body_anchors, body_parts):
                 c128 = transform_v12_slice_to_128(coat_src, bi)
                 cpx = c128.load()
                 for y in range(CELL):
-                    for x in range(CELL):
+                    for x in range(25, 101):
                         r, g, b, a = cpx[x, y]
                         if a < 128:
                             continue
@@ -2189,70 +2330,35 @@ def build_coats_sheets(body_anchors, body_parts):
                             col = rgba(PRIMARY_RAMP[0] if luma > 88 else (PRIMARY_RAMP[1] if luma > 60 else (PRIMARY_RAMP[2] if luma > 42 else PRIMARY_RAMP[3])))
                         sf(ci, x, y, col)
 
-            elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (iconic Admiral coat + 正義 emblem!)
-                draw_cape_back(
-                    ci, sy - 2, sbot + 13,
-                    lambda x, y, lx, rx, t: WHITE_DP if x < lx + 3 else (WHITE_SH if (x - lx) % 7 == 0 else (WHITE_HI if x > rx - 8 else WHITE_MID)),
-                    hem_col=NAVY_MID,
-                    stripe_col=NAVY_HI,
-                )
-                # Iconic "正義" (Justice) pixel kanji emblem stamped cleanly on cape back
-                kanji_pos = [(wcx - 3, sy + 14), (wcx - 3, sy + 24)]
-                kanji_sei = [
-                    "#####",
-                    "..#..",
-                    "..###",
-                    "#.#..",
-                    "#####",
-                ]
-                kanji_gi = [
-                    ".#.#.",
-                    "#####",
-                    "..#..",
-                    ".####",
-                    "#.#.#",
-                ]
-                for (kx, ky), glyph in zip(kanji_pos, (kanji_sei, kanji_gi)):
-                    for r_i, row_s in enumerate(glyph):
-                        for c_i, ch in enumerate(row_s):
-                            if ch == "#":
-                                sb(ci, kx + c_i, ky + r_i, NAVY_DP)
-                tl0, tr0 = t_span(sy)
-                for x in range(tl0, tr0 + 1):
-                    if x <= tl0 + 3 or x >= tr0 - 3:
-                        sf(ci, x, ny, WHITE_HI)
-                        sf(ci, x, sy - 1, WHITE_MID)
-                        sf(ci, x, sy - 2, WHITE_HI)
-                # Bold golden shoulder epaulettes directly on the shoulders
-                for x in range(sh_lx - 2, sh_lx + 5):
-                    sf(ci, x, sy - 2, GOLD_HI)
-                    sf(ci, x, sy - 1, GOLD_HI)
-                    sf(ci, x, sy, GOLD_MID if x > sh_lx - 1 else GOLD_SH)
-                for x in range(sh_rx - 4, sh_rx + 3):
-                    sf(ci, x, sy - 2, GOLD_HI)
-                    sf(ci, x, sy - 1, GOLD_HI)
-                    sf(ci, x, sy, GOLD_MID if x < sh_rx + 1 else GOLD_SH)
-                # Draped empty coat sleeves on viewer-left and viewer-right
-                for y in range(sy + 1, wy + 10):
-                    ulx, urx = u_span(min(wy - 1, y))
-                    flare = max(0, (y - (wy - 3)) // 4)
-                    sxl = ulx - 3 - flare
-                    sf(ci, sxl, y, WHITE_SH)
-                    sf(ci, sxl + 1, y, WHITE_MID)
-                    sf(ci, sxl + 2, y, WHITE_MID)
-                    sf(ci, sxl + 3, y, WHITE_HI)
-                    if y in (wy + 7, wy + 8):
-                        for ox in range(4):
-                            sf(ci, sxl + ox, y, NAVY_SH if ox == 0 else (NAVY_HI if ox == 3 else NAVY_MID))
-                    if y == wy + 9:
-                        for ox in range(4):
-                            sf(ci, sxl + ox, y, GOLD_SH if ox == 0 else (GOLD_HI if ox >= 2 else GOLD_MID))
-                    if y <= wy + 7:
-                        sf(ci, urx, y, WHITE_HI)
-                        sf(ci, urx + 1, y, WHITE_HI)
-                        sf(ci, urx + 2, y, WHITE_MID if y < wy + 5 else NAVY_MID)
-                sf(ci, tl0, sy, GOLD_HI)
-                sf(ci, tl0 + 1, sy, GOLD_HI)
+            elif ci == 4:  # CASACO "JUSTIÇA" DA MARINHA (custom_marine_v12.png)
+                marine_src = Image.open(SRC_DIR / "custom_marine_v12.png").convert("RGBA")
+                m128 = transform_v12_slice_to_128(marine_src, bi)
+                mpx = m128.load()
+                chin_y_coat = body_anchors[key]["chinY"] - 1
+                ankle_y = body_anchors[key]["ankleY"]
+                for y in range(chin_y_coat, ankle_y):
+                    for x in range(24, 102):
+                        r, g, b, a = mpx[x, y]
+                        if a < 128:
+                            continue
+                        if r > 155 and g > 95 and b > 55 and (r - b) > 45 and (g - b) > 25 and not (r > 180 and g > 140 and b < 70):
+                            continue
+                        if y > wy + 2 and 44 <= x <= 84 and (r > 140 and g > 140 and b > 145):
+                            continue
+                        if max(r, g, b) < 34:
+                            col = INK
+                        elif r > 175 and g > 115 and b < 90:
+                            col = GOLD_HI if r > 215 else GOLD_MID
+                        elif r > 115 and g > 75 and b < 60:
+                            col = GOLD_SH
+                        elif b > r + 18 and r < 110:
+                            col = NAVY_HI if b > 120 else (NAVY_MID if b > 80 else NAVY_SH)
+                        elif r > 140 and g > 140 and b > 145:
+                            luma = (r + g + b) / 3.0
+                            col = WHITE_HI if luma > 225 else (WHITE_MID if luma > 185 else WHITE_SH)
+                        else:
+                            col = NAVY_SH
+                        sf(ci, x, y, col)
 
             elif ci == 5:  # Manto de Pele de Inverno
                 draw_cape_back(
@@ -2485,13 +2591,16 @@ def build_contact_sheets(sheets, meta):
             apply_layer_with_swap(c, crop_cell(sheets["bottoms"], bot, bi), 0, 0, bmap)
         if top >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["tops"], top, bi), 0, 0, cmap)
+        if coat >= 0:
+            apply_layer_with_swap(c, crop_cell(sheets["coats"], coat, bi), 0, 0, cmap)
         if hair >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["hairs"], hair, bi * 2), 0, 0, hmap,
                                   clip_top_y=(clip_y_hat if hat >= 0 else None))
-        if coat >= 0:
-            apply_layer_with_swap(c, crop_cell(sheets["coats"], coat, bi), 0, 0, cmap)
-        if top in (-1, 0, 1, 3, 4, 7, 9) and coat != 3:
+        else:
+            apply_layer_with_swap(c, crop_cell(sheets["heads"], bi, 0), 0, 0, smap)
+        if top in (-1, 0, 1, 3, 4, 7, 9) and coat not in (3, 4):
             apply_layer_with_swap(c, crop_cell(sheets["front_arms"], bi, 0), 0, 0, smap)
+        apply_layer_with_swap(c, crop_cell(sheets["hands"], bi, 0), 0, 0, smap)
         if acc >= 0:
             apply_layer_with_swap(c, crop_cell(sheets["accessories"], acc, 0), hx, hy, make_ramp_map(SECONDARY_RAMP, sec_r))
         if hat >= 0:
@@ -2641,6 +2750,8 @@ def main():
     print(f"face_safe_mask: {len(face_safe)} interior pixels shared across slim/medium/heavy")
 
     sheet_front_arms = build_front_arms_sheet(body_imgs)
+    sheet_heads = build_heads_sheet(body_imgs, body_anchors)
+    sheet_hands = build_hands_sheet()
     sheet_eyes = build_eyes_sheet(face_safe)
     sheet_beards = build_beards_sheet()
     sheet_acc = build_accessories_sheet()
@@ -2654,6 +2765,8 @@ def main():
     sheets = {
         "bodies": sheet_bodies,
         "front_arms": sheet_front_arms,
+        "heads": sheet_heads,
+        "hands": sheet_hands,
         "eyes": sheet_eyes,
         "beards": sheet_beards,
         "hairs": sheet_hairs,
