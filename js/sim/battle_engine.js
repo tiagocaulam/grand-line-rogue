@@ -24,7 +24,9 @@ import {
   getOwnedFruitIds,
   addFruitToBagUnique,
   recordRunToImuRank,
-  checkAutoConquerorHaki
+  checkAutoConquerorHaki,
+  STAT_POINTS_PER_LEVEL,
+  autoAllocateRoleStatPoints
 } from '../core/state.js';
 
 const PHYSICAL_KINDS = new Set(['impact', 'slash', 'pierce']);
@@ -301,7 +303,17 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   const fruitId = (typeof spec === 'object' && spec.fruitId !== undefined) ? spec.fruitId : (tpl.nativeFruitId || null);
   const equipId = (typeof spec === 'object' && spec.equipId) ? spec.equipId : null;
 
-  const stats = computeCharacterStats({ charId: enemyId, level, fruitId, equipId });
+  const enemyMember = {
+    charId: enemyId,
+    level,
+    fruitId,
+    equipId,
+    allocatedStats: { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 }
+  };
+  if (level > 1) {
+    autoAllocateRoleStatPoints(enemyMember, (level - 1) * STAT_POINTS_PER_LEVEL);
+  }
+  const stats = computeCharacterStats(enemyMember);
   const fp = stats.fruit?.passive || {};
   const islandScale = Math.max(0, Number(islandIndex || 0));
 
@@ -349,14 +361,14 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
     islandScale <= 0 ? 0.45
       : islandScale <= 4 ? 0.42 + islandScale * 0.009
       : islandScale <= 7 ? 0.46 + (islandScale - 4) * 0.008
-      : 0.62 + (islandScale - 7) * 0.022
+      : 0.84 + (islandScale - 7) * 0.082
   ) * bossAtkBonus * mayhemAtkMult * (1 + hakiAtkBonus) * revisitProfile.atkMult;
   const enemyHpMult = (
     effectiveIsBoss
-      ? (islandScale <= 1 ? 0.90 : islandScale <= 7 ? 0.85 : islandScale >= 15 ? 1.95 : 1.26)
+      ? (islandScale <= 1 ? 0.90 : islandScale <= 7 ? 0.85 : islandScale >= 15 ? 3.40 : 2.00)
       : tpl.isElite
-        ? (islandScale <= 0 ? 0.96 : islandScale <= 7 ? 0.80 : 1.00)
-        : (islandScale <= 0 ? 1.00 : islandScale <= 7 ? 0.80 : 0.96)
+        ? (islandScale <= 0 ? 0.96 : islandScale <= 7 ? 0.80 : 1.60)
+        : (islandScale <= 0 ? 1.00 : islandScale <= 7 ? 0.80 : 1.48)
   ) * bossHpBonus * mayhemHpMult * revisitProfile.hpMult;
   const maxHp = Math.round(stats.maxHp * enemyHpMult);
   const startShield = fp.startShieldPct ? Math.round(maxHp * fp.startShieldPct) : 0;
@@ -2358,9 +2370,7 @@ export function finalizeBattleToRun(run, battle) {
       defeatedImu: imuHpLeft <= 0,
       dateIso: new Date().toISOString()
     };
-    if (run.mode === 'chronicle') {
-      recordRunToImuRank(run);
-    }
+    recordRunToImuRank(run);
     const raidResult = {
       victory: true,
       isImuRaid: true,

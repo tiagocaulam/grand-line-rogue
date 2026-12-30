@@ -933,8 +933,8 @@ export function computeCharacterStats(member, crewOrOpts = null, benchArg = []) 
   let spd = tpl.baseStats.spd + (level - 1) * tpl.growth.spd;
   let wil = tpl.baseStats.wil + (level - 1) * tpl.growth.wil;
 
-  // Pontos de atributo alocados manualmente pelo jogador (exclusivo do protagonista criado)
-  if (member.charId === 'custom_hero' && member.allocatedStats) {
+  // Pontos de atributo alocados (manuais para custom_hero; automáticos por classe para demais tripulantes)
+  if (member.allocatedStats) {
     const al = member.allocatedStats;
     const tr = STAT_POINT_GAINS.hpTradeoff || {};
     const hpFromPts = Math.max(0, Number(al.hp || 0)) * STAT_POINT_GAINS.hp;
@@ -1629,6 +1629,28 @@ function syncMemberMaxHp(member, activeCrew = null, bench = [], scaleHp = true) 
   return stats;
 }
 
+const ROLE_AUTO_STAT_CYCLE = {
+  Lutador: ['atk', 'hp', 'def'],
+  Espadachim: ['atk', 'hp', 'def'],
+  Atirador: ['atk', 'spd', 'wil'],
+  Navegador: ['spd', 'wil', 'hp'],
+  Médico: ['hp', 'wil', 'def'],
+  Cozinheiro: ['hp', 'wil', 'def']
+};
+
+export function autoAllocateRoleStatPoints(member, points) {
+  if (!member || points <= 0) return 0;
+  const tpl = CREW_POOL[member.charId];
+  const cycle = ROLE_AUTO_STAT_CYCLE[tpl?.role] || ['hp', 'atk', 'spd'];
+  member.allocatedStats ??= { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
+  const spent = ['hp', 'atk', 'def', 'spd', 'wil'].reduce((s, k) => s + Math.max(0, Math.floor(member.allocatedStats[k] || 0)), 0);
+  for (let i = 0; i < points; i += 1) {
+    const key = cycle[(spent + i) % cycle.length];
+    member.allocatedStats[key] = Math.max(0, Math.floor(member.allocatedStats[key] || 0)) + 1;
+  }
+  return points;
+}
+
 export function createCrewMember(charId, level = 1) {
   const char = CREW_POOL[charId];
   if (!char) {
@@ -1659,13 +1681,15 @@ export function createCrewMember(charId, level = 1) {
     weaponId: null,
     armorId: null,
     equipId: null,
-    pinNeutralDeck: false
+    pinNeutralDeck: false,
+    statPoints: 0,
+    allocatedStats: { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 },
+    statPointsGrantedLevel: resolvedLevel
   };
   if (charId === 'custom_hero') {
-    member.statPoints = 0;
-    member.allocatedStats = { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 };
-    member.statPointsGrantedLevel = resolvedLevel;
     member.wardrobeGearStats = null;
+  } else if (resolvedLevel > 1) {
+    autoAllocateRoleStatPoints(member, (resolvedLevel - 1) * STAT_POINTS_PER_LEVEL);
   }
   const stats = computeCharacterStats(member);
   member.maxHp = stats.maxHp;
@@ -2647,14 +2671,17 @@ export function grantXpToCrew(run, totalXp) {
     let unlockedMoveName = null;
     let gainedStatPoints = 0;
     if (member.level > oldLevel) {
-      if (member.charId === 'custom_hero') {
-        const prevGranted = Math.max(oldLevel, member.statPointsGrantedLevel || oldLevel);
-        const levelsEarned = Math.max(0, member.level - prevGranted);
-        if (levelsEarned > 0) {
-          gainedStatPoints = levelsEarned * STAT_POINTS_PER_LEVEL;
-          member.statPoints = Math.max(0, Math.floor(member.statPoints || 0)) + gainedStatPoints;
-          member.statPointsGrantedLevel = member.level;
+      const prevGranted = Math.max(oldLevel, member.statPointsGrantedLevel || oldLevel);
+      const levelsEarned = Math.max(0, member.level - prevGranted);
+      if (levelsEarned > 0) {
+        const pts = levelsEarned * STAT_POINTS_PER_LEVEL;
+        if (member.charId === 'custom_hero') {
+          gainedStatPoints = pts;
+          member.statPoints = Math.max(0, Math.floor(member.statPoints || 0)) + pts;
+        } else {
+          autoAllocateRoleStatPoints(member, pts);
         }
+        member.statPointsGrantedLevel = member.level;
       }
       const stats = computeCharacterStats(member, { crew: run.crew, bench: run.bench, synergies });
       member.maxHp = stats.maxHp;
@@ -2877,25 +2904,28 @@ function migrateMember(member) {
     }
   }
   member.equipId = member.weaponId || member.armorId || null;
-  if (member.charId === 'custom_hero') {
-    const al = (member.allocatedStats && typeof member.allocatedStats === 'object') ? member.allocatedStats : {};
-    member.allocatedStats = {
-      hp: Math.max(0, Math.floor(al.hp || 0)),
-      atk: Math.max(0, Math.floor(al.atk || 0)),
-      def: Math.max(0, Math.floor(al.def || 0)),
-      spd: Math.max(0, Math.floor(al.spd || 0)),
-      wil: Math.max(0, Math.floor(al.wil || 0))
-    };
-    const spent = Object.values(member.allocatedStats).reduce((a, b) => a + b, 0);
-    const curLevel = Math.max(1, Math.floor(member.level || 1));
-    const grantedLevel = Math.max(1, Math.floor(member.statPointsGrantedLevel || (spent > 0 ? curLevel : 1)));
-    member.statPoints = Math.max(0, Math.floor(member.statPoints || 0));
-    if (curLevel > grantedLevel) {
-      member.statPoints += (curLevel - grantedLevel) * STAT_POINTS_PER_LEVEL;
-      member.statPointsGrantedLevel = curLevel;
+  const al = (member.allocatedStats && typeof member.allocatedStats === 'object') ? member.allocatedStats : {};
+  member.allocatedStats = {
+    hp: Math.max(0, Math.floor(al.hp || 0)),
+    atk: Math.max(0, Math.floor(al.atk || 0)),
+    def: Math.max(0, Math.floor(al.def || 0)),
+    spd: Math.max(0, Math.floor(al.spd || 0)),
+    wil: Math.max(0, Math.floor(al.wil || 0))
+  };
+  const spent = Object.values(member.allocatedStats).reduce((a, b) => a + b, 0);
+  const curLevel = Math.max(1, Math.floor(member.level || 1));
+  const grantedLevel = Math.max(1, Math.floor(member.statPointsGrantedLevel || (spent > 0 ? curLevel : 1)));
+  member.statPoints = Math.max(0, Math.floor(member.statPoints || 0));
+  if (curLevel > grantedLevel) {
+    const pts = (curLevel - grantedLevel) * STAT_POINTS_PER_LEVEL;
+    if (member.charId === 'custom_hero') {
+      member.statPoints += pts;
     } else {
-      member.statPointsGrantedLevel = grantedLevel;
+      autoAllocateRoleStatPoints(member, pts);
     }
+    member.statPointsGrantedLevel = curLevel;
+  } else {
+    member.statPointsGrantedLevel = grantedLevel;
   }
 }
 
@@ -3329,7 +3359,7 @@ export function loadImuRank() {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((entry) => entry && entry.mode === 'chronicle' && typeof entry.imuDamage === 'number' && entry.imuDamage > 0)
+      .filter((entry) => entry && typeof entry.imuDamage === 'number' && entry.imuDamage > 0)
       .sort((a, b) => b.imuDamage - a.imuDamage || (b.turnsSurvived || 0) - (a.turnsSurvived || 0))
       .slice(0, 12);
   } catch {
@@ -3339,7 +3369,7 @@ export function loadImuRank() {
 
 export function recordRunToImuRank(run) {
   const existingRank = loadImuRank();
-  if (!run || run.mode !== 'chronicle') return existingRank;
+  if (!run) return existingRank;
   const rec = run.imuRecord;
   const damage = Math.max(0, Math.round(rec?.damageDealt || 0));
   if (damage <= 0) return existingRank;
@@ -3355,7 +3385,7 @@ export function recordRunToImuRank(run) {
 
   const entry = {
     runId: run.runId || nextUid('run'),
-    mode: 'chronicle',
+    mode: run.mode || 'story',
     faction,
     captainId,
     captainName,

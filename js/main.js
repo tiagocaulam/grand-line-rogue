@@ -692,10 +692,14 @@ function renderHomeView(container) {
 
 function launchImuRaid() {
   const run = appState.run;
-  if (!run || run.mode !== 'chronicle') return;
+  if (!run) return;
   playSpecial();
   if (!run.eggheadCleared) {
-    markWorldIslandConquered(run, 'egghead');
+    if (run.mode === 'chronicle') {
+      markWorldIslandConquered(run, 'egghead');
+    } else {
+      run.eggheadCleared = true;
+    }
     saveRun(run);
   }
   appState.activeModal = null;
@@ -712,7 +716,7 @@ function renderIslandVictoryView(container, run) {
   const conqueredIsland = ISLAND_LIST[run.islandIndex] || ISLAND_LIST[0];
   const nextIsland = ISLAND_LIST[run.islandIndex + 1];
   const isMarineChronicle = run.mode === 'chronicle' && run.faction === 'marine';
-  const isEggheadChronicle = run.mode === 'chronicle' && conqueredIsland.id === 'egghead';
+  const isEggheadChronicle = conqueredIsland.id === 'egghead';
 
   const bountyReport = isMarineChronicle ? { alreadyAwarded: true, awards: [] } : awardIslandBounties(run, run.islandIndex);
   const itemReport = awardIslandClearReward(run, run.islandIndex);
@@ -821,7 +825,7 @@ function renderIslandVictoryView(container, run) {
               👑 ENFRENTAR IMU — TODO O BANDO!
             </button>
             <button type="button" class="btn btn-secondary" data-next-island="1">
-              Preparar na Carta Náutica
+              ${run.mode === 'chronicle' ? 'Preparar na Carta Náutica' : 'Concluir Campanha'}
             </button>
           ` : `
             <button type="button" class="btn btn-gold" data-next-island="1">
@@ -953,7 +957,7 @@ function renderCampaignVictoryView(container, run) {
     awardIslandBounties(run, run.islandIndex);
   }
   const rankList = recordRunToBountyRank(run);
-  const imuRankList = run.mode === 'chronicle' && run.imuRecord ? recordRunToImuRank(run) : loadImuRank();
+  const imuRankList = run.imuRecord ? recordRunToImuRank(run) : loadImuRank();
   saveRun(run);
 
   const allCrew = [...(run.crew || []), ...(run.bench || [])];
@@ -1756,10 +1760,10 @@ function render() {
           }
           if (run.islandIndex >= ISLAND_LIST.length - 1) {
             awardIslandBounties(run, run.islandIndex);
-            advanceToNextIsland(run);
-            recordRunToBountyRank(run);
+            run.eggheadCleared = true;
             saveRun(run);
-            appState.screen = 'campaign_victory';
+            appState.islandBonusMode = null;
+            appState.screen = 'island_victory';
           } else {
             appState.islandBonusMode = null;
             appState.screen = 'island_victory';

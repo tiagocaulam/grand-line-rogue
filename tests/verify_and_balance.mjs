@@ -1566,6 +1566,8 @@ function testBacklineFormation() {
   battle.allies.forEach((a) => { a.spd = 10; });
   battle.enemies.forEach((e) => { e.spd = 5; });
   battle.allies[3].spd = 99;
+  battle.enemies[0].hp = Math.max(battle.enemies[0].hp, 200);
+  battle.enemies[0].maxHp = Math.max(battle.enemies[0].maxHp, 200);
   battle.turnQueue = [battle.allies[3].uid, battle.allies[4].uid, battle.enemies[0].uid];
 
   const stepMeleeBack = stepBattle(battle);
@@ -2388,8 +2390,11 @@ function testV10Features() {
     assert.ok(synDocs.summary.lifestealPct > 0, '3+ Medicos devem conceder lifestealPct');
 
     const luffyPtsBefore = luffy.statPoints || 0;
+    const luffyLvlBefore = luffy.level;
     grantXpToCrew(luffyRun, 2500);
-    assert.equal(luffy.statPoints || 0, luffyPtsBefore, 'Personagens canônicos não devem receber pontos de atributo manuais');
+    assert.equal(luffy.statPoints || 0, luffyPtsBefore, 'Personagens canônicos não devem receber pontos manuais pendentes');
+    const luffyAllocSum = Object.values(luffy.allocatedStats || {}).reduce((s, v) => s + v, 0);
+    assert.equal(luffyAllocSum, (luffy.level - luffyLvlBefore) * 3, 'Personagens canônicos devem evoluir status automaticamente por classe a cada nível');
 
     hero.statPoints = 0;
     const heroLvlBefore = hero.level;
@@ -2477,10 +2482,10 @@ function testV10Features() {
 
       const rank = loadImuRank();
       assert.ok(rank.length >= 1 && rank[0].runId === imuRun.runId && rank[0].imuDamage === imuRun.imuRecord.damageDealt);
-      // Story mode NÃO entra no rank de dano ao Imu
-      const storyAttempt = { ...imuRun, runId: 'story_blocked', mode: 'story', imuRecord: { damageDealt: 999999, turnsSurvived: 9 } };
+      // Todos os modos (story, mayhem, chronicle) entram no rank de dano ao Imu
+      const storyAttempt = { ...imuRun, runId: 'story_allowed', mode: 'story', imuRecord: { damageDealt: 12345, turnsSurvived: 5 } };
       recordRunToImuRank(storyAttempt);
-      assert.ok(!loadImuRank().some((e) => e.runId === 'story_blocked'), 'Rank do Imu deve aceitar apenas Modo Crônica');
+      assert.ok(loadImuRank().some((e) => e.runId === 'story_allowed' && e.mode === 'story'), 'Rank do Imu deve aceitar todos os modos de jogo');
     });
   } finally {
     clearCustomHeroTemplate();
