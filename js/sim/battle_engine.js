@@ -232,7 +232,7 @@ function buildCombatantFromEnemy(spec, islandIndex, opts, hasBossInEncounter = f
   }
 
   if (tpl.isImu) {
-    const baseHp = tpl.baseStats?.hp || 20000000;
+    const baseHp = tpl.baseStats?.hp || 50000000;
     const baseAtk = tpl.baseStats?.atk || 270;
     const baseDef = tpl.baseStats?.def || 115;
     const baseSpd = tpl.baseStats?.spd || 90;
@@ -2270,8 +2270,11 @@ export function stepBattle(battle, actionOverride = null) {
       }
 
       if (actor.hp > 0) {
-        const rawKills = Math.round(22 * powerMult * (1 + (battle.imuActionsTaken || 0) * 0.08));
-        const killed = Math.min(battle.fleetHorde.count, Math.max(10, rawKills));
+        const actionsTaken = battle.imuActionsTaken || 0;
+        const flatKills = 75 * powerMult * (1 + actionsTaken * 0.14);
+        const pctKills = (battle.fleetHorde.maxCount || battle.fleetHorde.count) * (0.09 * powerMult) * (1 + actionsTaken * 0.06);
+        const rawKills = Math.round(flatKills + pctKills);
+        const killed = Math.min(battle.fleetHorde.count, Math.max(30, rawKills));
         battle.fleetHorde.count -= killed;
         battle.fleetHorde.lastLoss = killed;
         battle.log.push(`💀 ${actor.shortName} usou ${moveName} na vanguarda e dizimou ${killed} ${battle.fleetHorde.label}! (Restam ${battle.fleetHorde.count}/${battle.fleetHorde.maxCount})`);
@@ -2407,7 +2410,7 @@ export function stepBattle(battle, actionOverride = null) {
     actor.baseAtk = baseAtk;
     actor.baseSpd = baseSpd;
     actor.imuRageStacks = stacks;
-    actor.atk = Math.round(baseAtk * (1 + stacks * 0.08));
+    actor.atk = Math.round(baseAtk * (1 + stacks * 0.12));
     actor.spd = Math.round(baseSpd * (1 + stacks * 0.04));
     actor.will = Math.min(100, (actor.will || 0) + 25);
     battle.log.push(`Ira do Trono Vazio (${stacks}x): ATQ de Imu subiu para ${actor.atk}!`);

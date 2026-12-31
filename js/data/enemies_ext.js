@@ -288,7 +288,7 @@ const LIST = [
     isImu: true,
     battleScale: 2.15,
     battleFacing: 'left',
-    baseStats: { hp: 20000000, atk: 270, def: 115, spd: 90, wil: 180 },
+    baseStats: { hp: 50000000, atk: 270, def: 115, spd: 90, wil: 180 },
     growth: { hp: 0, atk: 0, def: 0, spd: 0, wil: 0 },
     basicMove: { name: 'Flechas do Abismo', dmgKind: 'dark', power: 1.15, target: 'all' },
     areaMove: { name: 'Soberania do Trono Vazio', dmgKind: 'dark', power: 1.45, target: 'all', statusEffect: 'slow', statusChance: 0.55 },

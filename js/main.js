@@ -785,7 +785,7 @@ function renderIslandVictoryView(container, run) {
       <div class="imu-record-kicker">👑 DESAFIO FINAL LIBERADO — TRONO VAZIO</div>
       <h2 class="imu-record-title">O Soberano do Mundo aguarda todo o seu bando!</h2>
       <p class="imu-record-desc">
-        <strong>Todos os ${(run.crew?.length || 0) + (run.bench?.length || 0)} tripulantes</strong> (titulares e reservas) lutarão juntos com HP cheio contra <strong>Imu</strong> (99.999.999 HP). O objetivo é sobreviver e causar o máximo de dano possível para o Ranking Global!
+        <strong>Todos os ${(run.crew?.length || 0) + (run.bench?.length || 0)} tripulantes</strong> (titulares e reservas) lutarão juntos com HP cheio contra <strong>Imu</strong> (50.000.000 HP). O objetivo é sobreviver e causar o máximo de dano possível para o Ranking Global!
       </p>
     </section>
   ` : '';

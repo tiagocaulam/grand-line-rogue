@@ -2468,7 +2468,7 @@ function testV10Features() {
       assert.ok(imuBattle.allies.every((a) => a.hp === a.maxHp && a.row === 'front'), 'Todos aliados entram na frente com HP cheio');
       const imu = imuBattle.enemies[0];
       assert.equal(imu.isImu, true);
-      assert.equal(imu.maxHp, 20000000);
+      assert.equal(imu.maxHp, 50000000);
 
       // Alcance melee, ataque do herói antes do AoE de Imu, imunidade a stun/sleep e cap de DoT <= 2500
       const heroUnit = imuBattle.allies[0];
@@ -2485,7 +2485,7 @@ function testV10Features() {
       const imuStep = stepBattle(imuBattle, { type: 'auto' });
       const burnTick = (imuStep.statusTicks || []).find((t) => t.uid === imu.uid && t.status === 'burn');
       assert.ok(burnTick && burnTick.damage <= 2500, `DoT em Imu deve ter teto <= 2500, obteve ${burnTick?.damage}`);
-      assert.ok((imu.imuRageStacks || 0) >= 1 && imu.atk > startAtk, 'Imu deve ignorar stun/sleep, agir e escalar sua Ira/ATQ');
+      assert.ok((imu.imuRageStacks || 0) >= 1 && imu.atk === Math.round(startAtk * 1.12), 'Imu deve ignorar stun/sleep, agir e escalar sua Ira/ATQ em +12% por turno');
 
       const fin = finalizeBattleToRun(imuRun, imuBattle);
       assert.ok(fin.victory && fin.isImuRaid && imuRun.status === 'victory');
@@ -2514,7 +2514,7 @@ function testV10Features() {
       assert.ok(u1.ok && u1.unit.rank === 2);
       const raidWithFleet = createImuRaidBattleState(fleetRun, { rng: makeRng(31100) });
       assert.equal(raidWithFleet.allies.length, fleetRun.crew.length + fleetRun.bench.length + 2, 'Capangas da frota devem entrar na Raid contra Imu');
-      assert.equal(raidWithFleet.enemies[0].maxHp, 20000000, 'HP do Imu deve estar rebalanceado para 135.000');
+      assert.equal(raidWithFleet.enemies[0].maxHp, 50000000, 'HP do Imu deve estar rebalanceado para 50.000.000');
       assert.equal(raidWithFleet.enemies[0].atk, 270, 'ATQ base do Imu deve estar rebalanceado para 270');
       assert.ok(dismissFleetUnit(fleetRun, r2.unit.uid).ok && fleetRun.fleet.length === 1);
 
@@ -2537,8 +2537,18 @@ function testV10Features() {
       const imuHordeUnit = hordeRaid.enemies[0];
       hordeRaid.turnQueue = [imuHordeUnit.uid];
       stepBattle(hordeRaid);
-      assert.ok(hordeRaid.fleetHorde.count < 500 && hordeRaid.fleetHorde.count > 0, 'Imu deve matar dezenas de capangas da vanguarda primeiro');
+      assert.ok(hordeRaid.fleetHorde.count < 400 && hordeRaid.fleetHorde.count > 0, 'Imu deve dizimar rapidamente mais de 100 capangas da vanguarda já no primeiro golpe');
       assert.ok(hordeRaid.allies.every((a) => a.hp === a.maxHp), 'Enquanto houver vanguarda, bando principal não sofre dano');
+      // 1000 capangas devem ser dizimados em até 4 ações de Imu
+      fleetRun.fleetHordeTier = 10;
+      const bigHordeRaid = createImuRaidBattleState(fleetRun, { rng: makeRng(31108) });
+      assert.equal(bigHordeRaid.fleetHorde.count, 1000);
+      const imuBig = bigHordeRaid.enemies[0];
+      for (let act = 0; act < 4 && bigHordeRaid.fleetHorde.count > 0; act += 1) {
+        bigHordeRaid.turnQueue = [imuBig.uid];
+        stepBattle(bigHordeRaid);
+      }
+      assert.equal(bigHordeRaid.fleetHorde.count, 0, 'Imu deve dizimar uma vanguarda de 1000 capangas em até 4 ações');
 
       // 10) Sistema Roguelike pós-Imu (3 opções aleatórias, acúmulo entre runs)
       resetRogueBuffs();
