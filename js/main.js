@@ -474,55 +474,6 @@ function renderHomeView(container) {
       }).join('')
     : '';
 
-  const storyIconSvg = `
-    <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
-      <!-- Chapéu de Palha (Straw Hat) pixel art -->
-      <rect x="5" y="3" width="6" height="1" fill="#facc15"/>
-      <rect x="4" y="4" width="8" height="3" fill="#eab308"/>
-      <rect x="5" y="4" width="3" height="2" fill="#fde047"/>
-      <rect x="4" y="7" width="8" height="2" fill="#dc2626"/>
-      <rect x="6" y="7" width="3" height="1" fill="#f87171"/>
-      <rect x="1" y="9" width="14" height="2" fill="#eab308"/>
-      <rect x="2" y="9" width="12" height="1" fill="#fde047"/>
-      <rect x="2" y="11" width="12" height="1" fill="#a16207"/>
-    </svg>
-  `;
-
-  const mayhemIconSvg = `
-    <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
-      <!-- Jolly Roger & Espadas Cruzadas pixel art -->
-      <rect x="2" y="2" width="2" height="2" fill="#94a3b8"/>
-      <rect x="12" y="2" width="2" height="2" fill="#94a3b8"/>
-      <rect x="3" y="4" width="2" height="2" fill="#cbd5e1"/>
-      <rect x="11" y="4" width="2" height="2" fill="#cbd5e1"/>
-      <rect x="5" y="3" width="6" height="6" fill="#f8fafc"/>
-      <rect x="6" y="2" width="4" height="1" fill="#f8fafc"/>
-      <rect x="6" y="5" width="1" height="2" fill="#dc2626"/>
-      <rect x="9" y="5" width="1" height="2" fill="#dc2626"/>
-      <rect x="6" y="9" width="4" height="2" fill="#e2e8f0"/>
-      <rect x="7" y="9" width="1" height="2" fill="#1e293b"/>
-      <rect x="9" y="9" width="1" height="2" fill="#1e293b"/>
-      <rect x="2" y="12" width="3" height="2" fill="#f59e0b"/>
-      <rect x="11" y="12" width="3" height="2" fill="#f59e0b"/>
-    </svg>
-  `;
-
-  const chronicleIconSvg = `
-    <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
-      <!-- Log Pose / Bússola da Grand Line pixel art -->
-      <rect x="5" y="1" width="6" height="1" fill="#f59e0b"/>
-      <rect x="7" y="2" width="2" height="1" fill="#fde047"/>
-      <rect x="4" y="3" width="8" height="2" fill="#b45309"/>
-      <rect x="3" y="5" width="10" height="7" fill="#38bdf8"/>
-      <rect x="4" y="5" width="8" height="7" fill="#0284c7"/>
-      <rect x="5" y="6" width="3" height="2" fill="#bae6fd"/>
-      <rect x="7" y="7" width="2" height="4" fill="#fde047"/>
-      <rect x="6" y="9" width="4" height="1" fill="#ffffff"/>
-      <rect x="3" y="12" width="10" height="2" fill="#92400e"/>
-      <rect x="4" y="14" width="8" height="1" fill="#451a03"/>
-    </svg>
-  `;
-
   const rankHtml = showStarters ? '' : renderGlobalRankBoard(loadBountyRank(), loadImuRank(), null, appState.rankBoardTab);
 
   container.innerHTML = `
@@ -551,45 +502,55 @@ function renderHomeView(container) {
           <h2 class="mode-select-heading">Escolha o Modo de Jogo</h2>
           <div class="mode-cards-grid">
             <button type="button" class="mode-card-btn is-story" data-enter-mode="story">
-              <div class="mode-card-head">
-                <span class="mode-card-icon">${storyIconSvg}</span>
-                <div class="mode-card-title-wrap">
-                  <span class="mode-card-title">Modo História</span>
-                  <span class="mode-card-pill">Clássico</span>
-                </div>
+              <span class="wanted-pin" aria-hidden="true"></span>
+              <div class="wanted-header">
+                <span class="wanted-banner">PROCURADO</span>
+                <span class="wanted-sub">Clássico · ${ISLAND_LIST.length} Ilhas</span>
               </div>
+              <div class="wanted-frame" style="background-image:url('assets/pixel/chart_east_blue.jpg')">
+                <img src="assets/sprites/zoro.png" class="wanted-sprite is-side" alt="" aria-hidden="true"/>
+                <img src="assets/sprites/luffy.png" class="wanted-sprite is-center" alt="" aria-hidden="true"/>
+                <img src="assets/sprites/sanji.png" class="wanted-sprite is-side" alt="" aria-hidden="true"/>
+              </div>
+              <span class="mode-card-title">Modo História</span>
               <p class="mode-card-desc">
                 Jornada pelas 15 ilhas da Grand Line começando com Luffy, Zoro ou Sanji, desbloqueando aliados ao longo da campanha.
               </p>
-              <span class="mode-card-cta">Zarpar · Modo História</span>
+              <span class="mode-card-cta">INICIAR HISTÓRIA</span>
             </button>
 
             <button type="button" class="mode-card-btn is-mayhem" data-enter-mode="mayhem">
-              <div class="mode-card-head">
-                <span class="mode-card-icon">${mayhemIconSvg}</span>
-                <div class="mode-card-title-wrap">
-                  <span class="mode-card-title">Modo Mayhem</span>
-                  <span class="mode-card-pill is-mayhem">Aleatório</span>
-                </div>
+              <span class="wanted-pin" aria-hidden="true"></span>
+              <div class="wanted-header">
+                <span class="wanted-banner is-mayhem">PERIGO</span>
+                <span class="wanted-sub">Aleatório · 56 Piratas</span>
               </div>
+              <div class="wanted-frame" style="background-image:url('assets/pixel/chart_new_world.jpg')">
+                <img src="assets/sprites/shanks.png" class="wanted-sprite is-side" alt="" aria-hidden="true"/>
+                <img src="assets/sprites/kaido_ally.png" class="wanted-sprite is-boss" alt="" aria-hidden="true"/>
+              </div>
+              <span class="mode-card-title">Modo Mayhem</span>
               <p class="mode-card-desc">
                 3 capitães sorteados aleatoriamente (sem rerolagem) e recrutamento livre de todos os 56 piratas, incluindo Yonkou e Almirantes.
               </p>
-              <span class="mode-card-cta is-mayhem">Encarar Modo Mayhem</span>
+              <span class="mode-card-cta is-mayhem">INICIAR MAYHEM</span>
             </button>
 
             <button type="button" class="mode-card-btn is-chronicle" data-enter-mode="chronicle">
-              <div class="mode-card-head">
-                <span class="mode-card-icon">${chronicleIconSvg}</span>
-                <div class="mode-card-title-wrap">
-                  <span class="mode-card-title">Modo Crônica</span>
-                  <span class="mode-card-pill is-chronicle">Novo · Custom</span>
-                </div>
+              <span class="wanted-pin" aria-hidden="true"></span>
+              <div class="wanted-header">
+                <span class="wanted-banner is-chronicle">LENDAS</span>
+                <span class="wanted-sub">Custom · ${ISLAND_LIST.length} Ilhas</span>
               </div>
+              <div class="wanted-frame is-mystery" style="background-image:url('assets/pixel/chart_paradise.jpg')">
+                <img src="assets/sprites/luffy.png" class="wanted-sprite is-silhouette" alt="" aria-hidden="true"/>
+                <span class="wanted-qmark" aria-hidden="true">?</span>
+              </div>
+              <span class="mode-card-title">Modo Crônica</span>
               <p class="mode-card-desc">
                 Crie seu próprio personagem em pixel art (Pirata ou Marinheiro), navegue livremente pelas 26 ilhas e compre roupas nas tavernas!
               </p>
-              <span class="mode-card-cta is-chronicle">Criar Personagem</span>
+              <span class="mode-card-cta is-chronicle">CRIAR PERSONAGEM</span>
             </button>
           </div>
         </section>
