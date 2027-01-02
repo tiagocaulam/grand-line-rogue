@@ -10,7 +10,7 @@ import {
   getHeroAvailableActions,
   previewActionTargets
 } from '../sim/battle_engine.js?v=11';
-import { playAttackVfx, spawnZoanTransformPoof, spawnConquerorHakiWave, spawnImpactGlance } from './battle_vfx.js?v=13';
+import { playAttackVfx, spawnZoanTransformPoof, spawnConquerorHakiWave, spawnImpactGlance } from './battle_vfx.js?v=14';
 import {
   playClick,
   playHit,
