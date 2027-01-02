@@ -514,7 +514,7 @@ function renderHomeView(container) {
               </div>
               <span class="mode-card-title">Modo História</span>
               <p class="mode-card-desc">
-                Jornada pelas 15 ilhas da Grand Line começando com Luffy, Zoro ou Sanji, desbloqueando aliados ao longo da campanha.
+                Jornada pelas 26 ilhas da Grand Line começando com Luffy, Zoro ou Sanji, desbloqueando aliados ao longo da campanha.
               </p>
               <span class="mode-card-cta">INICIAR HISTÓRIA</span>
             </button>
@@ -523,7 +523,7 @@ function renderHomeView(container) {
               <span class="wanted-pin" aria-hidden="true"></span>
               <div class="wanted-header">
                 <span class="wanted-banner is-mayhem">PERIGO</span>
-                <span class="wanted-sub">Aleatório · 56 Piratas</span>
+                <span class="wanted-sub">Mais Difícil · 76 Personagens</span>
               </div>
               <div class="wanted-frame" style="background-image:url('assets/pixel/chart_new_world.jpg')">
                 <img src="assets/sprites/shanks.png" class="wanted-sprite is-side" alt="" aria-hidden="true"/>
@@ -531,7 +531,7 @@ function renderHomeView(container) {
               </div>
               <span class="mode-card-title">Modo Mayhem</span>
               <p class="mode-card-desc">
-                3 capitães sorteados aleatoriamente (sem rerolagem) e recrutamento livre de todos os 56 piratas, incluindo Yonkou e Almirantes.
+                Mais difícil: chefes e inimigos mais fortes e com Haki. 3 capitães sorteados (sem rerolagem) e todos os 76 personagens liberados.
               </p>
               <span class="mode-card-cta is-mayhem">INICIAR MAYHEM</span>
             </button>
