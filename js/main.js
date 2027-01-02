@@ -475,20 +475,51 @@ function renderHomeView(container) {
     : '';
 
   const storyIconSvg = `
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-      <circle cx="16" cy="16" r="13" fill="#0f2544" stroke="#facc15" stroke-width="2"/>
-      <polygon points="16,5 19.5,14.5 16,12.5 12.5,14.5" fill="#facc15"/>
-      <polygon points="16,27 12.5,17.5 16,19.5 19.5,17.5" fill="#93c5fd"/>
-      <circle cx="16" cy="16" r="2.6" fill="#fff7ed" stroke="#0f172a" stroke-width="1"/>
+    <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+      <!-- Chapéu de Palha (Straw Hat) pixel art -->
+      <rect x="5" y="3" width="6" height="1" fill="#facc15"/>
+      <rect x="4" y="4" width="8" height="3" fill="#eab308"/>
+      <rect x="5" y="4" width="3" height="2" fill="#fde047"/>
+      <rect x="4" y="7" width="8" height="2" fill="#dc2626"/>
+      <rect x="6" y="7" width="3" height="1" fill="#f87171"/>
+      <rect x="1" y="9" width="14" height="2" fill="#eab308"/>
+      <rect x="2" y="9" width="12" height="1" fill="#fde047"/>
+      <rect x="2" y="11" width="12" height="1" fill="#a16207"/>
     </svg>
   `;
 
   const mayhemIconSvg = `
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
-      <path d="M6 25 L24 7 M21 6 L26 6 L26 11" fill="none" stroke="#fde047" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M26 25 L8 7 M11 6 L6 6 L6 11" fill="none" stroke="#f87171" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-      <circle cx="16" cy="15" r="4.5" fill="#991b1b" stroke="#fde047" stroke-width="1.6"/>
-      <path d="M16 12.5 L15 15 L17 15 L15.5 17.8" fill="none" stroke="#fef08a" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+    <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+      <!-- Jolly Roger & Espadas Cruzadas pixel art -->
+      <rect x="2" y="2" width="2" height="2" fill="#94a3b8"/>
+      <rect x="12" y="2" width="2" height="2" fill="#94a3b8"/>
+      <rect x="3" y="4" width="2" height="2" fill="#cbd5e1"/>
+      <rect x="11" y="4" width="2" height="2" fill="#cbd5e1"/>
+      <rect x="5" y="3" width="6" height="6" fill="#f8fafc"/>
+      <rect x="6" y="2" width="4" height="1" fill="#f8fafc"/>
+      <rect x="6" y="5" width="1" height="2" fill="#dc2626"/>
+      <rect x="9" y="5" width="1" height="2" fill="#dc2626"/>
+      <rect x="6" y="9" width="4" height="2" fill="#e2e8f0"/>
+      <rect x="7" y="9" width="1" height="2" fill="#1e293b"/>
+      <rect x="9" y="9" width="1" height="2" fill="#1e293b"/>
+      <rect x="2" y="12" width="3" height="2" fill="#f59e0b"/>
+      <rect x="11" y="12" width="3" height="2" fill="#f59e0b"/>
+    </svg>
+  `;
+
+  const chronicleIconSvg = `
+    <svg viewBox="0 0 16 16" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true">
+      <!-- Log Pose / Bússola da Grand Line pixel art -->
+      <rect x="5" y="1" width="6" height="1" fill="#f59e0b"/>
+      <rect x="7" y="2" width="2" height="1" fill="#fde047"/>
+      <rect x="4" y="3" width="8" height="2" fill="#b45309"/>
+      <rect x="3" y="5" width="10" height="7" fill="#38bdf8"/>
+      <rect x="4" y="5" width="8" height="7" fill="#0284c7"/>
+      <rect x="5" y="6" width="3" height="2" fill="#bae6fd"/>
+      <rect x="7" y="7" width="2" height="4" fill="#fde047"/>
+      <rect x="6" y="9" width="4" height="1" fill="#ffffff"/>
+      <rect x="3" y="12" width="10" height="2" fill="#92400e"/>
+      <rect x="4" y="14" width="8" height="1" fill="#451a03"/>
     </svg>
   `;
 
@@ -530,7 +561,7 @@ function renderHomeView(container) {
               <p class="mode-card-desc">
                 Jornada pelas 15 ilhas da Grand Line começando com Luffy, Zoro ou Sanji, desbloqueando aliados ao longo da campanha.
               </p>
-              <span class="mode-card-cta">Iniciar Modo História →</span>
+              <span class="mode-card-cta">Zarpar · Modo História</span>
             </button>
 
             <button type="button" class="mode-card-btn is-mayhem" data-enter-mode="mayhem">
@@ -544,12 +575,12 @@ function renderHomeView(container) {
               <p class="mode-card-desc">
                 3 capitães sorteados aleatoriamente (sem rerolagem) e recrutamento livre de todos os 56 piratas, incluindo Yonkou e Almirantes.
               </p>
-              <span class="mode-card-cta is-mayhem">Iniciar Modo Mayhem →</span>
+              <span class="mode-card-cta is-mayhem">Encarar Modo Mayhem</span>
             </button>
 
             <button type="button" class="mode-card-btn is-chronicle" data-enter-mode="chronicle">
               <div class="mode-card-head">
-                <span class="mode-card-icon">🧭</span>
+                <span class="mode-card-icon">${chronicleIconSvg}</span>
                 <div class="mode-card-title-wrap">
                   <span class="mode-card-title">Modo Crônica</span>
                   <span class="mode-card-pill is-chronicle">Novo · Custom</span>
@@ -558,7 +589,7 @@ function renderHomeView(container) {
               <p class="mode-card-desc">
                 Crie seu próprio personagem em pixel art (Pirata ou Marinheiro), navegue livremente pelas 26 ilhas e compre roupas nas tavernas!
               </p>
-              <span class="mode-card-cta is-chronicle">Criar Personagem →</span>
+              <span class="mode-card-cta is-chronicle">Criar Personagem</span>
             </button>
           </div>
         </section>
